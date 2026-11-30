@@ -9,10 +9,12 @@ Reproducible benchmark scripts, lightweight aggregate reference baselines, and d
 | Script | Stage | Status | Description |
 | :--- | :--- | :--- | :--- |
 | `01_mriqc_alignment.py` | **Stage 1A** | **Completed (v1 & v2)** | Cross-validates `ghibli extract-iqms` against official **MRIQC 24.0.2** (`group_T1w.tsv`) and human ratings (`scores.tsv`) across all 436 MR-ART scans, reporting cross-sectional & within-subject motion-delta alignment, Score 1/2/3 ROC-AUC parity, and empirical motion-delta quantiles for Stage 1B calibration. |
+| `02_motion_calibration.py` | **Stage 1B** | **Completed (v1)** | Empirically calibrates coupled CRN `motion_3d` dose-response curves against MR-ART Score 2/3 IQM delta IQRs and out-of-subject MR-ART clinical classifier transfer (`n = 25` Score 1 subjects × 8 severities = 200 scans), while verifying sub-clinical & above-Score-3 headroom and unrestricted physical parameter overrides. |
 
 Tracked aggregate reference baselines:
-- **Structural IQM v2 (current):** [`references/mrart_stage1a_v2_baseline.json`](references/mrart_stage1a_v2_baseline.json)
-- **Structural IQM v1 (pre-alignment archive):** [`references/mrart_stage1a_baseline.json`](references/mrart_stage1a_baseline.json)
+- **Stage 1A Structural IQM v2 (current):** [`references/mrart_stage1a_v2_baseline.json`](references/mrart_stage1a_v2_baseline.json)
+- **Stage 1A Structural IQM v1 (pre-alignment archive):** [`references/mrart_stage1a_baseline.json`](references/mrart_stage1a_baseline.json)
+- **Stage 1B `motion_3d` Calibration v1 (current):** [`references/mrart_stage1b_motion_calibration.json`](references/mrart_stage1b_motion_calibration.json)
 
 ---
 
@@ -98,3 +100,53 @@ uv run --no-sync python benchmarks/01_mriqc_alignment.py \
 ```
 
 Pass `--limit-subjects 30` for a quick ~90-scan preview before running all 148 subjects (436 scans). Re-running with the same `--out-dir` automatically reuses cached `ghibli_iqms.tsv` rows.
+
+---
+
+## Stage 1B Results: Empirical `motion_3d` Calibration vs. MR-ART (`n = 25` subjects, 200 scans)
+
+`benchmarks/02_motion_calibration.py` sweeps coupled Common-Random-Numbers (CRN) `motion_3d` trajectories over $s \in \{0.0, 0.15, 0.30, 0.45, 0.60, 0.75, 0.90, 1.0\}$ on `n = 25` clean MR-ART Score 1 (`acq-standard`) T1w scans (reusing cached Stage 1A v2 $s = 0$ baselines) and compares simulated IQM relative deltas and out-of-subject MR-ART clinical classifier transfer (`LogisticRegression` trained strictly on the `123` held-out MR-ART subjects / `361` scans) against empirical MR-ART Score 2 (`n = 66`) and Score 3 (`n = 158`) targets.
+
+### Before vs. After Calibration (`Motion3D`)
+
+| Configuration | Schedule & Engine | Score 2 Crossing `s*` (IQR) | Score 3 Crossing `s*` (IQR) | Below-Score-2 Headroom | Out-of-Subject Classifier Transfer `E[Score]` (`s = 0 → 0.15 → 0.30 → 0.45 → 0.60 → 1.0`) |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| **Uncalibrated baseline** *(12-subj pilot)* | `1.8 + 14.2·s^1.15` deg, `1.2 + 10.8·s^1.15` mm, `n = 4`, `linear` | `0.049` (`[0.039, 0.080]`) | `0.149` (`[0.119, 0.361]`) | 0 / 7 primary | `1.29 → 3.00 → 3.00 → 3.00 → 3.00 → 3.00` (instant saturation at `s = 0.15`) |
+| **Calibrated v1** *(25-subj validation)* | **`4.4·s^2.25` deg, `3.5·s^2.25` mm, `n = 6` (coupled), `bspline`** | **`0.441`** (`[0.404, 0.488]`) | **`0.637`** (`[0.630, 0.744]`) | **7 / 7 primary** | **`1.29 → 1.56 → 1.84 → 2.63 → 2.97 → 3.00`** (real cohort ref: Score 1 `1.29`, Score 2 `2.22`, Score 3 `2.84`) |
+
+### Per-Metric Dose-Response Alignment & Monotonicity (`calibrated_v1`, `n = 25` subjects)
+
+| Metric | Primary Anchor | MR-ART Score 2 Med | MR-ART Score 3 Med | Sim `s = 0.15` | Sim `s = 0.45` | Sim `s = 0.75` | Sim `s = 1.00` | `s*` (Score 2) | `s*` (Score 3) | Within-Subj ρ |
+| :--- | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `efc` | Yes | +2.00% | +4.93% | +0.10% | +1.65% | +3.83% | +5.10% | 0.50 | 0.96 | **1.000** |
+| `snrd_total` | Yes | -43.20% | -69.68% | +1.06% | -26.51% | -50.62% | -59.61% | 0.63 | *(in IQR)* | **0.976** |
+| `cjv` | Yes | +12.57% | +27.98% | +0.20% | +17.20% | +39.43% | +45.58% | 0.40 | 0.57 | **1.000** |
+| `cnr` | Yes | -4.35% | -13.78% | -0.00% | -3.53% | -14.04% | -20.24% | 0.48 | 0.74 | **0.976** |
+| `snr_wm` | Yes | -5.39% | -14.51% | -0.17% | -5.71% | -13.78% | -14.38% | 0.44 | *(in IQR)* | **0.952** |
+| `inu_range` | Yes | +10.21% | +37.47% | -0.24% | +17.29% | +49.43% | +65.53% | 0.38 | 0.63 | **0.976** |
+| `wm2max` | Yes | -1.33% | -7.79% | +1.54% | -2.16% | -11.29% | -13.12% | 0.41 | 0.64 | **0.929** |
+| `fwhm_avg` | No | -0.73% | -6.32% | +0.25% | +8.51% | +9.22% | +6.29% | n/a | n/a | -0.619 |
+
+- **Physics note (`bspline` vs. `linear`, and `fwhm_avg`):** Switching `Motion3D` from trilinear (`linear`) to cubic B-spline (`bspline`) interpolation cut artificial spatial resampling blur roughly in half and eliminated trilinear denoising sign-flips at mild displacements (`s <= 0.30`). Because `torchio.Motion` still applies spatial interpolation per k-space segment and takes the real component of the inverse FFT, `fwhm_avg` increases moderately (`+6%` to `+9%`) under simulation whereas real MR-ART 3D MPRAGE ringing slightly lowers AFNI `3dFWHMx` (`-6.3%` in Score 3). All 7 primary clinical motion IQMs (`efc`, `snrd_total`, `cjv`, `cnr`, `snr_wm`, `inu_range`, `wm2max`) match real MR-ART directionality and magnitude with within-subject monotonicity `ρ = 0.929–1.000`.
+
+### Single-Study Scope Note & Unrestricted Physical Overrides
+
+> **Important Scope Limitation:** MR-ART (Naras et al., 2022) is a single-site **3T Siemens Prisma** instructed-motion T1w study (`5` / `10` head nods). Anchoring `Motion3D`'s default interior severities (`s ≈ 0.40–0.50` → Score 2; `s ≈ 0.60–0.75` → Score 3) provides a realistic clinical default, NOT a hard ceiling.
+
+- **Built-in headroom:** The zero-intercept curve preserves sub-clinical motion below Score 2 (`s < 0.30`, `< 0.3° / 0.25 mm`) and extreme-motion headroom above MR-ART Score 3 (`s = 0.85–1.00`, up to `4.4° / 3.5 mm`, exceeding MR-ART Score 3 medians on 5/7 primary IQMs and sitting inside Score 3 IQR on the other 2).
+- **Unrestricted direct overrides:** Users simulating motion outside MR-ART's regime (e.g., pediatric/uncooperative `10–15°` motion or subtle sub-millimeter drift) can override any physical parameter via `ArtifactSpec.params`:
+  - `amplitude_scale`: float multiplier on the calibrated curve (e.g., `{"amplitude_scale": 2.5}` scales `s = 1.0` to `11.0° / 8.75 mm` while keeping CRN coupling).
+  - `degrees` & `translation`: scalar peak cap OR explicit `(N, 3)` per-segment Euler angles (deg) / translations (mm).
+  - `num_transforms`, `times`: custom k-space segment count and transition times in `(0, 1)`.
+  - `image_interpolation`: `"bspline"` *(default)* or `"linear"` (faster preview).
+
+### Quickstart (Stage 1B)
+
+```bash
+uv run --no-sync python benchmarks/02_motion_calibration.py \
+  --n-subjects 25 \
+  --workers 8 \
+  --tag calibrated_v1 \
+  --out-dir benchmark_output/02_motion_calibration \
+  --write-reference-json benchmarks/references/mrart_stage1b_motion_calibration.json
+```

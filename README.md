@@ -169,7 +169,7 @@ All artifacts map normalized severity $s \in [0, 1]$ monotonically to physical p
 
 | Artifact Name | Modalities | Engine | Physical Phenomenon |
 | :--- | :--- | :--- | :--- |
-| `motion_3d` | `T1w`, `T2w`, `FLAIR` | TorchIO (`RandomMotion`) | Intra-scan 3D k-space rigid head motion |
+| `motion_3d` | `T1w`, `T2w`, `FLAIR` | TorchIO (`Motion`, MR-ART calibrated) | Intra-scan 3D k-space rigid head motion (zero-intercept calibrated curve + unrestricted physical overrides) |
 | `motion_4d` | `bold`, `dwi` | Custom (`dynamic4d`) | Inter-volume 6-DOF drift + jerks, Power FD, BOLD spin-history, unrotated DWI `.bvec` |
 | `ghosting_3d` | `T1w`, `T2w`, `FLAIR` | TorchIO (`RandomGhosting`) | Periodic PE-axis k-space ghosting |
 | `nyquist_n2_ghost` | `bold`, `dwi` | Custom (`kspace`) | EPI odd/even $k_{\text{PE}}$ phase-error $N/2$-shifted ghost |
@@ -213,7 +213,9 @@ uv run --no-sync python tutorials/getting_started/run_all.py \
   - Within-subject paired motion deltas (`n = 288` pairs): `Δcjv` **+0.979**, `Δefc` **+0.967**, `Δcnr` **+0.960**, `Δinu_range` **+0.951**, `Δwm2max` **+0.887**, `Δfwhm_avg` **+0.855**, `Δsnrd_total` **+0.840**, `Δsnr_wm` **+0.771**.
 - **Human motion discrimination & multivariate 5-fold subject-grouped CV parity:** `ghibli_shared` achieves **Macro-F1 = 0.747** / **QWK = 0.842** / **AUC (1 vs 2+3) = 0.940** / **AUC (3 vs 1+2) = 0.962** (vs. official **MRIQC 24.0.2**: `0.755` / `0.849` / `0.953` / `0.969`), matching or exceeding MRIQC's univariate Score 1 vs. 3 AUC on `cjv` (`0.988`), `snrd_total` (`0.998`), `cnr` (`0.968`), and `snr_wm` (`0.973`).
 
-See [benchmarks/README.md](benchmarks/README.md) for the full v1 → v2 22-metric table, motion-delta quantiles, and tracked aggregate reference baselines ([mrart_stage1a_v2_baseline.json](benchmarks/references/mrart_stage1a_v2_baseline.json)).
+- **Stage 1B Empirical `motion_3d` Calibration (`benchmarks/02_motion_calibration.py`, `n = 25` clean MR-ART Score 1 subjects × 8 severities):** Calibrates `Motion3D` (`4.4·s^2.25` deg, `3.5·s^2.25` mm, `n = 6` coupled k-space segments, `bspline` interpolation) so interior severities anchor cleanly to empirical MR-ART clinical grades (composite Score 2 crossing `s* = 0.44`, Score 3 `s* = 0.64`, within-subject monotonicity `ρ = 0.93–1.00`, smooth out-of-subject MR-ART classifier transfer `E[Score]: 1.29 → 1.84 → 2.63 → 3.00`) while preserving sub-clinical and above-Score-3 headroom plus unrestricted physical overrides (`amplitude_scale`, `degrees`, `translation`, `num_transforms`, `times`, `image_interpolation`) for regimes outside MR-ART.
+
+See [benchmarks/README.md](benchmarks/README.md) for the full Stage 1A v1 → v2 22-metric table, Stage 1B `motion_3d` calibration results, and tracked aggregate reference baselines ([mrart_stage1a_v2_baseline.json](benchmarks/references/mrart_stage1a_v2_baseline.json), [mrart_stage1b_motion_calibration.json](benchmarks/references/mrart_stage1b_motion_calibration.json)).
 
 ---
 

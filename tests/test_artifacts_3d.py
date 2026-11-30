@@ -184,3 +184,70 @@ def test_evac_device_bridged_module_roundtrips_cpu_tensors() -> None:
     assert not out.requires_grad
     assert out.shape == (1, 2, 8, 8, 8)
     assert np.all(np.isfinite(out.numpy()))
+
+
+def test_motion_3d_calibrated_curve_and_unrestricted_overrides(bids_phantom_dir: Path) -> None:
+    """Verify Motion3D zero-intercept CRN calibration and unrestricted physical overrides."""
+    # 1. Coupled CRN trajectory: strictly monotonic pose caps and image deviation, identical times
+    degs: list[float] = []
+    diffs: list[float] = []
+    times_seen: list[list[float]] = []
+    for sev in (0.15, 0.45, 0.75, 1.0):
+        ctx, clean = _make_t1_context(bids_phantom_dir, seed=909)
+        ctx.coupled_trajectory = True
+        rec = create_artifact("motion_3d", severity=sev).apply(ctx)
+        degs.append(float(rec.params["degrees"]))
+        diffs.append(float(np.mean(np.abs(ctx.data - clean))))
+        times_seen.append(list(rec.params["times"]))
+        assert rec.params["image_interpolation"] == "bspline"
+        assert rec.params["num_transforms"] == 6
+
+    assert degs[0] < 0.25 < degs[1] < degs[2] < degs[3]
+    assert diffs[0] < diffs[1] < diffs[2] < diffs[3]
+    assert all(t == times_seen[0] for t in times_seen[1:])
+
+    # 2. amplitude_scale extends smoothly beyond MR-ART default range with identical CRN directions
+    ctx_base, _ = _make_t1_context(bids_phantom_dir, seed=909)
+    ctx_base.coupled_trajectory = True
+    rec_base = create_artifact("motion_3d", severity=0.80).apply(ctx_base)
+
+    ctx_scaled, _ = _make_t1_context(bids_phantom_dir, seed=909)
+    ctx_scaled.coupled_trajectory = True
+    rec_scaled = create_artifact(
+        "motion_3d", severity=0.80, params={"amplitude_scale": 3.0}
+    ).apply(ctx_scaled)
+    assert rec_scaled.params["degrees"] == pytest.approx(rec_base.params["degrees"] * 3.0, abs=0.01)
+    assert rec_scaled.params["translation_mm"] == pytest.approx(
+        rec_base.params["translation_mm"] * 3.0, abs=0.01
+    )
+
+    # 3. Direct unrestricted physical overrides (extreme angles, explicit arrays, custom times & interp)
+    exact_deg = [[12.0, -8.0, 5.0], [-10.0, 6.0, -4.0], [15.0, 0.0, -9.0]]
+    exact_tr = [[9.0, -4.0, 3.0], [-7.0, 5.0, -2.0], [11.0, -3.0, 6.0]]
+    exact_times = [0.22, 0.51, 0.78]
+    ctx_ext, clean_ext = _make_t1_context(bids_phantom_dir, seed=910)
+    rec_ext = create_artifact(
+        "motion_3d",
+        severity=0.25,
+        params={
+            "degrees": exact_deg,
+            "translation": exact_tr,
+            "times": exact_times,
+            "image_interpolation": "linear",
+        },
+    ).apply(ctx_ext)
+    assert rec_ext.params["num_transforms"] == 3
+    assert rec_ext.params["degrees"] == pytest.approx(15.0, abs=1e-3)
+    assert rec_ext.params["translation_mm"] == pytest.approx(11.0, abs=1e-3)
+    assert rec_ext.params["image_interpolation"] == "linear"
+    assert ctx_ext.metadata["gt_motion3d_degrees"] == exact_deg
+    assert ctx_ext.metadata["gt_motion3d_translation_mm"] == exact_tr
+    assert ctx_ext.metadata["gt_motion3d_times"] == exact_times
+    assert float(np.mean(np.abs(ctx_ext.data - clean_ext))) > 1e-2
+
+    # 4. Shape mismatch raises ValueError cleanly
+    ctx_err, _ = _make_t1_context(bids_phantom_dir, seed=911)
+    with pytest.raises(ValueError, match="times"):
+        create_artifact(
+            "motion_3d", severity=0.5, params={"num_transforms": 4, "times": [0.2, 0.6]}
+        ).apply(ctx_err)

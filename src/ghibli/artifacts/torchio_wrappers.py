@@ -44,9 +44,20 @@ def _run_torchio_transform(
 class Motion3D(BaseArtifactTransform):
     """3D k-space intra-scan rigid head motion via deterministic CRN-scaled TorchIO Motion.
 
-    Pre-samples unit rotation/translation directions and sorted k-space segment times from
-    `ctx.rng`, then scales pose amplitudes strictly monotonically with `severity` so coupled
-    dose trajectories progress smoothly from mild blur/ghosting to severe clinical ringing.
+    Pre-samples unit rotation/translation directions and stratified k-space segment times
+    from `ctx.rng`, then scales pose amplitudes smoothly from zero with a power-law curve
+    (`4.4 * s^2.25` deg, `3.5 * s^2.25` mm) using cubic B-spline resampling (`bspline`)
+    to avoid trilinear low-pass denoising/blur at mild-to-moderate displacements.
+
+    Empirical calibration note:
+        Default interior severities are anchored to MR-ART (Naras et al., 2022) clinical
+        ratings (`s ≈ 0.40–0.50` → Score 2 moderate motion; `s ≈ 0.70–0.85` → Score 3
+        severe motion) while intentionally preserving sub-clinical headroom below Score 2
+        (`s < 0.30`) and extreme-motion headroom above Score 3 (`s > 0.85`). Because
+        MR-ART is a single-site 3T Siemens Prisma instructed-motion study, all physical
+        parameters remain directly overridable via `params` (`degrees`, `translation`,
+        `amplitude_scale`, `num_transforms`, `times`, `image_interpolation`) so users can
+        simulate regimes well outside MR-ART's observed bounds.
     """
 
     name = "motion_3d"
@@ -54,31 +65,86 @@ class Motion3D(BaseArtifactTransform):
     supported_modalities = ("T1w", "T2w", "FLAIR")
     qc_weight = 1.15
 
-    def _apply_impl(self, ctx: ScanContext) -> dict[str, Any]:
-        max_deg = float(self.params.get("degrees", 1.8 + 14.2 * (self.severity**1.15)))
-        max_trans = float(self.params.get("translation", 1.2 + 10.8 * (self.severity**1.15)))
-        default_n = 4 if ctx.coupled_trajectory else max(2, int(round(2 + 4 * self.severity)))
-        num_transforms = int(self.params.get("num_transforms", default_n))
+    # Calibrated zero-intercept power-law amplitude caps (MR-ART Stage 1B)
+    DEFAULT_MAX_DEGREES: float = 4.4
+    DEFAULT_MAX_TRANSLATION_MM: float = 3.5
+    DEFAULT_SEVERITY_EXPONENT: float = 2.25
 
-        # Pre-sample CRN unit pose directions & sorted transition times spanning central k-space
+    def _apply_impl(self, ctx: ScanContext) -> dict[str, Any]:
+        amp_scale = max(0.0, float(self.params.get("amplitude_scale", 1.0)))
+        interp = str(self.params.get("image_interpolation", "bspline"))
+
+        deg_param = self.params.get("degrees")
+        trans_param = self.params.get("translation")
+        times_param = self.params.get("times")
+
+        # Infer segment count from explicit array overrides when num_transforms is omitted
+        inferred_n: int | None = None
+        if times_param is not None:
+            inferred_n = int(len(times_param))
+        elif deg_param is not None and not isinstance(deg_param, (int, float, np.integer, np.floating)):
+            inferred_n = int(np.asarray(deg_param).shape[0])
+        elif trans_param is not None and not isinstance(
+            trans_param, (int, float, np.integer, np.floating)
+        ):
+            inferred_n = int(np.asarray(trans_param).shape[0])
+
+        default_n = 6 if ctx.coupled_trajectory else max(2, int(round(3 + 5 * self.severity)))
+        num_transforms = max(1, int(self.params.get("num_transforms", inferred_n or default_n)))
+
+        # Pre-sample CRN unit pose directions & stratified k-space transition times
         signs_r = ctx.rng.choice([-1.0, 1.0], size=(num_transforms, 3))
         mags_r = ctx.rng.uniform(0.45, 1.0, size=(num_transforms, 3))
         signs_t = ctx.rng.choice([-1.0, 1.0], size=(num_transforms, 3))
         mags_t = ctx.rng.uniform(0.45, 1.0, size=(num_transforms, 3))
-        raw_times = np.sort(ctx.rng.uniform(0.18, 0.84, size=num_transforms))
-        # Guarantee at least one movement hits the central k-space energy band (0.38..0.62)
-        mid_slot = num_transforms // 2
-        raw_times[mid_slot] = float(ctx.rng.uniform(0.40, 0.60))
-        times = np.sort(np.clip(raw_times, 0.12, 0.88))
 
-        degrees_arr = signs_r * mags_r * max_deg
-        trans_arr = signs_t * mags_t * max_trans
+        if times_param is not None:
+            times = np.sort(np.clip(np.asarray(times_param, dtype=np.float64), 0.01, 0.99))
+            if len(times) != num_transforms:
+                raise ValueError(
+                    f"Motion3D `times` length ({len(times)}) must match `num_transforms` ({num_transforms})."
+                )
+        else:
+            edges = np.linspace(0.12, 0.88, num_transforms + 1)
+            times = np.array(
+                [float(ctx.rng.uniform(edges[i], edges[i + 1])) for i in range(num_transforms)],
+                dtype=np.float64,
+            )
+
+        scale_curve = self.severity**self.DEFAULT_SEVERITY_EXPONENT
+        if deg_param is None:
+            max_deg = self.DEFAULT_MAX_DEGREES * scale_curve * amp_scale
+            degrees_arr = signs_r * mags_r * max_deg
+        elif isinstance(deg_param, (int, float, np.integer, np.floating)):
+            max_deg = float(deg_param) * amp_scale
+            degrees_arr = signs_r * mags_r * max_deg
+        else:
+            degrees_arr = np.asarray(deg_param, dtype=np.float64) * amp_scale
+            if degrees_arr.shape != (num_transforms, 3):
+                raise ValueError(
+                    f"Motion3D array `degrees` must have shape ({num_transforms}, 3), got {degrees_arr.shape}."
+                )
+            max_deg = float(np.max(np.abs(degrees_arr))) if degrees_arr.size else 0.0
+
+        if trans_param is None:
+            max_trans = self.DEFAULT_MAX_TRANSLATION_MM * scale_curve * amp_scale
+            trans_arr = signs_t * mags_t * max_trans
+        elif isinstance(trans_param, (int, float, np.integer, np.floating)):
+            max_trans = float(trans_param) * amp_scale
+            trans_arr = signs_t * mags_t * max_trans
+        else:
+            trans_arr = np.asarray(trans_param, dtype=np.float64) * amp_scale
+            if trans_arr.shape != (num_transforms, 3):
+                raise ValueError(
+                    f"Motion3D array `translation` must have shape ({num_transforms}, 3), got {trans_arr.shape}."
+                )
+            max_trans = float(np.max(np.abs(trans_arr))) if trans_arr.size else 0.0
 
         tfm = tio.Motion(
             degrees=degrees_arr,
             translation=trans_arr,
             times=times,
-            image_interpolation="linear",
+            image_interpolation=interp,
         )
         ctx.data = np.maximum(
             _run_torchio_transform(tfm, ctx.data, ctx.affine, seed=ctx.spawn_seed()),
@@ -91,7 +157,9 @@ class Motion3D(BaseArtifactTransform):
             "engine": "torchio.Motion",
             "degrees": round(max_deg, 3),
             "translation_mm": round(max_trans, 3),
+            "amplitude_scale": round(amp_scale, 4),
             "num_transforms": num_transforms,
+            "image_interpolation": interp,
             "times": [round(float(t), 3) for t in times],
         }
 

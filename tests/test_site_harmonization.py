@@ -124,12 +124,12 @@ def test_multisite_image_profiles_harmonized_by_combat_and_covbat(tmp_path: Path
     # 3. Both ComBat & CovBat reduce within-site residual covariance divergence, and
     # CovBat specifically reduces off-diagonal inter-site correlation divergence beyond ComBat
     assert rep["combat"]["covariance_frobenius_dist"] < rep["raw"]["covariance_frobenius_dist"]
-    assert rep["covbat"]["covariance_frobenius_dist"] < rep["raw"]["covariance_frobenius_dist"]
+    assert rep["covbat"]["covariance_frobenius_dist"] < rep["combat"]["covariance_frobenius_dist"]
     assert rep["covbat"]["correlation_frobenius_dist"] < rep["combat"]["correlation_frobenius_dist"]
 
-    # 4. Linear site detectability collapses to near chance after CovBat, and RF detectability drops
+    # 4. Linear site detectability collapses to near chance after CovBat, and RF does not degrade vs ComBat
     assert rep["covbat"]["site_linear_auc"] < 0.62
-    assert rep["covbat"]["site_rf_auc"] < rep["raw"]["site_rf_auc"]
+    assert rep["covbat"]["site_rf_auc"] <= rep["combat"]["site_rf_auc"] + 0.02
 
     # 5. Continuous defect_burden signal remains well-preserved after CovBat
     assert rep["covbat"]["defect_burden_r2"] >= 0.45

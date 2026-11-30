@@ -145,3 +145,25 @@ def test_fov_cropping_truncate_matrix_updates_affine(bids_phantom_dir: Path) -> 
     assert rec.params["brain_voxels_clipped_pct"] > 5.0
     fid = compute_fidelity_metrics(clean, ctx.data, ctx.priors)
     assert fid["brain_mask_retention"] < 0.96
+
+
+def test_structural_iqm_v2_mriqc_identities_and_schema(bids_phantom_dir: Path) -> None:
+    """Verify Structural IQM v2 3-class identities, intensity harmonization, and schema version."""
+    from ghibli.iqm.extractor import iqm_schema_name
+
+    assert iqm_schema_name("T1w") == "nipreps_mriqc_structural_v2"
+    ctx, _ = _make_t1_context(bids_phantom_dir, seed=808)
+    iqm = extract_structural_iqms(ctx.data, zooms=ctx.zooms, affine=ctx.affine)
+
+    # Exact MRIQC snr_total identity: mean of CSF, GM, WM SNRs
+    expected_snr_total = (iqm["snr_csf"] + iqm["snr_gm"] + iqm["snr_wm"]) / 3.0
+    assert iqm["snr_total"] == pytest.approx(expected_snr_total, abs=1e-4)
+
+    # T1w tissue ordering & harmonization scale (p95(v_corr[icv]) -> 1000)
+    assert iqm["summary_csf_mean"] < iqm["summary_gm_mean"] < iqm["summary_wm_mean"]
+    assert 600.0 <= iqm["summary_wm_mean"] <= 1200.0
+    assert 0.0 < iqm["wm2max"] <= 1.2
+    assert iqm["cjv"] > 0.0 and iqm["cnr"] > 0.0
+    assert iqm["fwhm_avg"] == pytest.approx(
+        (iqm["fwhm_x"] + iqm["fwhm_y"] + iqm["fwhm_z"]) / 3.0, abs=1e-4
+    )

@@ -19,7 +19,7 @@ from ghibli.iqm.structural import extract_structural_iqms
 
 def iqm_schema_name(modality: Modality) -> str:
     if modality in ("T1w", "T2w", "FLAIR"):
-        return "nipreps_mriqc_structural_v1"
+        return "nipreps_mriqc_structural_v2"
     if modality == "bold":
         return "nipreps_mriqc_fmriprep_bold_v1"
     return "nipreps_qsiprep_mriqc_dwi_v1"
@@ -32,11 +32,12 @@ def extract_iqms(
     bvals: np.ndarray | None = None,
     bvecs: np.ndarray | None = None,
     slice_axis: int = 2,
+    affine: np.ndarray | None = None,
 ) -> dict[str, float]:
     """Dispatch to the strictly-blind modality-appropriate NiPreps-aligned IQM extractor."""
     if modality in ("T1w", "T2w", "FLAIR"):
         vol = data[..., 0] if data.ndim == 4 else data
-        return extract_structural_iqms(vol, zooms=zooms)
+        return extract_structural_iqms(vol, zooms=zooms, affine=affine, modality=modality)
     if modality == "bold":
         return extract_functional_iqms(data, zooms=zooms)
     if modality == "dwi":
@@ -52,7 +53,7 @@ def extract_iqms(
 
 def _extract_single_bids_scan(scan: BIDSScan, bids_root: Path) -> dict[str, Any]:
     loaded = load_bids_scan(scan)
-    data, _affine, zooms = canonicalize_to_ras(loaded.img)
+    data, affine, zooms = canonicalize_to_ras(loaded.img)
     _pe, _ro, sl_axis = resolve_encoding_axes(loaded.sidecar, scan.modality)
     iqms = extract_iqms(
         data,
@@ -61,6 +62,7 @@ def _extract_single_bids_scan(scan: BIDSScan, bids_root: Path) -> dict[str, Any]
         bvals=loaded.bvals,
         bvecs=loaded.bvecs,
         slice_axis=sl_axis,
+        affine=affine,
     )
     row: dict[str, Any] = {
         "scan_id": scan.base_id,

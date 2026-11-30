@@ -101,11 +101,13 @@ CORE_SCATTER_METRICS = [
 def _extract_one_scan(scan: BIDSScan) -> dict[str, Any]:
     """Compute blind ghibli structural IQMs for one BIDS T1w scan (strictly single-threaded per worker)."""
     import SimpleITK as sitk
+    import torch
 
     sitk.ProcessObject.SetGlobalDefaultNumberOfThreads(1)
+    torch.set_num_threads(1)
     loaded = load_bids_scan(scan)
-    data, _affine, zooms = canonicalize_to_ras(loaded.img)
-    iqms = extract_structural_iqms(data, zooms=zooms)
+    data, affine, zooms = canonicalize_to_ras(loaded.img)
+    iqms = extract_structural_iqms(data, zooms=zooms, affine=affine)
     row: dict[str, Any] = {
         "bids_name": scan.base_id,
         "subject": scan.subject,
@@ -372,7 +374,7 @@ def _evaluate_multivariate_qc(merged: pd.DataFrame) -> dict[str, dict[str, float
         ("ghibli_shared", ghibli_cols),
         ("ghibli_all_structural", ghibli_all_cols),
     ]:
-        x_raw = merged[cols].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=np.float64)
+        x_raw = merged[cols].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=np.float64, copy=True)
         col_meds = np.nanmedian(x_raw, axis=0)
         col_meds = np.where(np.isfinite(col_meds), col_meds, 0.0)
         inds = np.where(~np.isfinite(x_raw))
@@ -576,21 +578,32 @@ def _write_reports(
     moderate = summary_df[summary_df["alignment_tier"] == "MODERATE"]["metric"].tolist()
     gaps = summary_df[summary_df["alignment_tier"] == "GAP"]["metric"].tolist()
 
+    # Identify reference metrics with zero variance in MRIQC (e.g. qi_1 == 0 on Siemens MR-ART)
+    ref_const = summary_df[summary_df["spearman_rho"].isna()]["metric"].tolist()
+
     # Markdown report
     md_lines: list[str] = [
         "# Stage 1A Benchmark: `ghibli` vs. Official MRIQC 24.0.2 on MR-ART",
         "",
         f"- **Dataset:** MR-ART (`n={motion_ref['n_scans_total']}` scans across `{motion_ref['n_subjects']}` subjects)",
         f"- **Score distribution:** `{motion_ref['score_counts']}`",
-        f"- **Alignment summary (22 shared IQMs):** **{len(strong)} STRONG** (`|ρ| ≥ 0.75`), "
-        f"**{len(moderate)} MODERATE** (`0.45 ≤ |ρ| < 0.75`), **{len(gaps)} GAP** (`|ρ| < 0.45`)",
+        f"- **Alignment summary (22 shared IQMs):** **{len(strong)} STRONG** (`ρ ≥ 0.75`), "
+        f"**{len(moderate)} MODERATE** (`max(ρ, Δρ) ≥ 0.45`), **{len(gaps)} GAP** (`max(ρ, Δρ) < 0.45`)",
         f"- **Flagged alignment gaps:** `{gaps}`" if gaps else "- **Flagged alignment gaps:** None",
-        "",
-        "## Per-Metric Alignment & Human Score Discrimination",
-        "",
-        "| Metric | Tier | Spearman ρ | Pearson r | Δ-Motion ρ | Scale (ghibli/MRIQC) | MRIQC AUC (1v2 / 1v3) | ghibli AUC (1v2 / 1v3) |",
-        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
+    if ref_const:
+        md_lines.append(
+            f"- **Constant reference metrics in MRIQC (zero variance, ρ undefined):** `{ref_const}`"
+        )
+    md_lines.extend(
+        [
+            "",
+            "## Per-Metric Alignment & Human Score Discrimination",
+            "",
+            "| Metric | Tier | Spearman ρ | Pearson r | Δ-Motion ρ | Scale (ghibli/MRIQC) | MRIQC AUC (1v2 / 1v3) | ghibli AUC (1v2 / 1v3) |",
+            "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+    )
     for _, r in summary_df.iterrows():
         md_lines.append(
             f"| `{r['metric']}` | `{r['alignment_tier']}` | {r['spearman_rho']:+.3f} | {r['pearson_r']:+.3f} | "
@@ -753,8 +766,15 @@ def run_benchmark(
 
     cv_results = _evaluate_multivariate_qc(merged)
     motion_ref["multivariate_cv"] = cv_results
+    motion_ref["metric_alignment"] = [
+        {
+            k: (None if isinstance(v, float) and not np.isfinite(v) else v)
+            for k, v in rec.items()
+        }
+        for rec in summary_df.to_dict(orient="records")
+    ]
     (out_root / "mrart_motion_reference.json").write_text(
-        json.dumps(motion_ref, indent=2), encoding="utf-8"
+        json.dumps(motion_ref, indent=2, allow_nan=False) + "\n", encoding="utf-8"
     )
 
     fig_dir = out_root / "figures"

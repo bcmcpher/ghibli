@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import torch
@@ -12,6 +13,8 @@ from scipy import ndimage
 from ghibli.config import BrainExtractionMode
 from ghibli.io.orientation import compute_anatomical_priors
 from ghibli.synthesis.tissue import resample_nifti_to_grid
+
+_EVAC_MODEL_CACHE: dict[bool, Any] = {}
 
 
 @dataclass
@@ -52,7 +55,10 @@ def _run_dipy_evac(
         from dipy.nn.torch.evac import EVACPlus
 
         use_cuda = device == "cuda" or (device == "auto" and torch.cuda.is_available())
-        model = EVACPlus(verbose=False, use_cuda=use_cuda)
+        model = _EVAC_MODEL_CACHE.get(use_cuda)
+        if model is None:
+            model = EVACPlus(verbose=False, use_cuda=use_cuda)
+            _EVAC_MODEL_CACHE[use_cuda] = model
         raw_mask = model.predict(
             np.asarray(t1_vol, dtype=np.float32),
             np.asarray(affine, dtype=np.float64),

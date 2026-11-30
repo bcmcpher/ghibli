@@ -19,7 +19,7 @@ def _run_combatlearn(
     site_col: str,
     covar_cols: list[str] | None,
     method: str,
-    covbat_cov_thresh: float = 0.90,
+    covbat_cov_thresh: float = 0.80,
 ) -> pd.DataFrame:
     try:
         from combatlearn.sklearn_api import ComBat
@@ -52,9 +52,25 @@ def _run_combatlearn(
     if method == "chen":
         min_batch_n = int(min(np.sum(batches == b) for b in pd.unique(batches)))
         max_safe_pcs = max(2, min(X_act_std.shape[1], max(2, min_batch_n // 3)))
-        if isinstance(covbat_cov_thresh, float) and X_act_std.shape[1] > max_safe_pcs:
-            # Cap adjusted PCs on small batches so low-variance noise PCs aren't inflated
-            eff_thresh = max_safe_pcs
+        if isinstance(covbat_cov_thresh, float) and 0.0 < covbat_cov_thresh < 1.0:
+            # Estimate PC count on site-centered residuals so we cap only if it exceeds max_safe_pcs
+            resid = X_act_std.copy()
+            for b in pd.unique(batches):
+                m_b = batches == b
+                resid[m_b] -= np.mean(resid[m_b], axis=0, keepdims=True)
+            s_vals = np.linalg.svd(resid, full_matrices=False, compute_uv=False)
+            var = s_vals**2
+            tot_var = float(np.sum(var))
+            if tot_var > 0.0:
+                k_var = int(np.searchsorted(np.cumsum(var) / tot_var, covbat_cov_thresh) + 1)
+                if k_var > max_safe_pcs:
+                    eff_thresh = max_safe_pcs
+                else:
+                    eff_thresh = covbat_cov_thresh
+            else:
+                eff_thresh = min(2, max_safe_pcs)
+        elif isinstance(covbat_cov_thresh, int):
+            eff_thresh = max(1, min(covbat_cov_thresh, max_safe_pcs))
 
     est = ComBat(
         batch=batches,
@@ -96,7 +112,7 @@ def harmonize_covbat(
     feature_cols: list[str],
     site_col: str = "site_id",
     covar_cols: list[str] | None = None,
-    pca_var_threshold: float = 0.90,
+    pca_var_threshold: float = 0.80,
     backend: str = "auto",
 ) -> pd.DataFrame:
     """Harmonize location, scale, and covariance site effects via `combatlearn` CovBat (`method='chen'`)."""

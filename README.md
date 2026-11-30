@@ -204,6 +204,18 @@ uv run --no-sync python tutorials/getting_started/run_all.py \
 
 ---
 
+## Empirical Benchmarks (MR-ART vs. Official MRIQC 24.0.2)
+
+`benchmarks/01_mriqc_alignment.py` cross-validates `ghibli`'s blind structural IQM extractor against official **MRIQC 24.0.2** and human motion ratings (Score 1/2/3) across all **436 MR-ART T1w scans** (148 subjects; ~7.3 s/scan on 4 CPU workers).
+
+- **Multivariate 5-fold subject-grouped CV parity:** `ghibli_shared` achieves **Macro-F1 = 0.747** / **QWK = 0.839** / **AUC (1 vs 2+3) = 0.941** / **AUC (3 vs 1+2) = 0.956**, closely tracking full **MRIQC 24.0.2** (`0.755` / `0.849` / `0.953` / `0.969`).
+- **Strong individual alignment:** Background & SNR-D metrics (`snrd_total` $\rho = 0.922$, `summary_bg_p95` $\rho = 0.920$, `fber` $\rho = 0.786$) and within-subject motion deltas (`Δefc` $\rho = 0.967$, `Δsummary_bg_p95` $\rho = 0.947$, `Δinu_med` $\rho = 0.803$) align tightly with MRIQC 24.0.2.
+- **Diagnosed v1 gaps:** Tissue-contrast (`cjv`, `cnr`, `wm2max`, `snr_total`), N4 `inu_range`, and `fwhm_*` show clear structural gaps traced to full-head masking + hard intensity-truncated WM/GM splits, N4 normalization, and the AFNI $\sqrt{2}$ FWHM factor.
+
+See [benchmarks/README.md](benchmarks/README.md) for the full 22-metric table, root-cause breakdown, and tracked aggregate baseline ([benchmarks/references/mrart_stage1a_baseline.json](benchmarks/references/mrart_stage1a_baseline.json)).
+
+---
+
 ## Development & Quality Checks
 
 ```bash

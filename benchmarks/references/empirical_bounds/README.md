@@ -1,6 +1,6 @@
 # Step 2B: Empirical Bounds, Open Multi-Site Datasets & Site-vs-Session Variance Review
 
-> **Status:** Initial literature & open-dataset pass (working reference for independent review and user annotation prior to Stage 2 / Priority 3 synthesis).
+> **Status:** User-reviewed & synthesized — Decisions recorded below; ready for Stage 2 execution following final sign-off on Wave 1 vs. Wave 2 artifact refinements.
 > **Purpose:** Ground `ghibli`'s multi-site scanner profiles (`configs/sites_catalog.yaml`, `SiteProfileConfig`) and all 17 artifact severity curves in **real empirical ranges observed in traveling-subject ("human phantom"), physical phantom, and multi-site clinical cohorts**—avoiding circular validation against ComBat/CovBat statistical assumptions.
 
 ---
@@ -42,11 +42,27 @@
 
 ---
 
-## Independent Exploration & User Notes (To Incorporate Before Stage 2)
+## Decisions Recorded & Synthesized for Stage 2
 
-Use this checklist to record findings from your independent exploration before we finalize the Stage 2 (`benchmarks/03_harmonization_benchmark.py`) design and `sites_catalog.yaml` updates:
+- [x] **Dataset selection for Stage 2 external validation:** Agreed
+  - **ON-Harmony (`OpenNeuro ds004712`):** Primary multi-vendor 3T + within-scanner repeat anchor (`T1w`, `T2w`, `dMRI`, `rs-fMRI`, `SWI`); acquire via `datalad`.
+  - **SRPBS Traveling Subject:** 12 scanners (Siemens, GE, Philips) + precomputed MRIQC TSVs (`T1w`, `rs-fMRI`); `.tar.gz` archive currently downloading to `<local_data_dir>/`.
+  - **SPINS (`OpenNeuro ds003011`):** Longitudinal multi-vendor + **mid-study scanner upgrade (`Siemens Tim Trio → Siemens Prisma`)** quantification (`T1w`, `DWI`, `BOLD`); acquire via `datalad`.
+  - **SIMON:** **Optional / low priority** (1.5T vs. 3T is less central for modern 3T research cohorts). Only pull a tiny isolated 1.5T-vs-3T T1w comparison subset if disk footprint is minimal; otherwise rely on published 1.5T literature bounds for legacy profile checks.
+- [x] **Site-level vs. session-level decomposition priorities:**
+  - `SiteProfileConfig` **will include optional scanner-level EPI/DWI defaults in Stage 2** (`epi_susceptibility_baseline`, `nyquist_ghost_baseline`, `drift_rate_baseline`, `eddy_baseline_scale`, `epi_pe_direction`, all defaulting to backward-compatible no-ops).
+  - **Explicit site-vs-session decomposition for `bias_field` and `rician_noise`** (site coil-profile coupling, inherited `coil_count`/`g_factor_strength`, excess-variance accounting, and split variance logging in `manifest.tsv`) **will be implemented in Stage 2**.
+- [x] **Artifact bounds to refine next:** Synthesized into **Wave 1 (Stage 2 coupled)** vs. **Wave 2 (optional follow-up)** in [03_artifact_physical_bounds.md](03_artifact_physical_bounds.md#L41-L55) *(pending quick confirmation of Wave 1 vs. Wave 2 scope)*.
+- [x] **Additional papers / simulation frameworks from user review:** Synthesized into **Appendix B** of [03_artifact_physical_bounds.md](03_artifact_physical_bounds.md#L83-L95) (`SNAKE` fMRI simulator, `Khanal et al. 2017 / PMC5360759` longitudinal volumetric change, `MRIsim.jl`/`KomaMRI.jl`, Meta `active-mri-acquisition`, `CMPB 2024` U-Net acquisition mapping, and `Corsmed` 5-type simulator taxonomy).
 
-- [ ] **Dataset selection for Stage 2 external validation:** Confirm which open traveling-subject dataset(s) to download locally under `<local_data_dir>/` (e.g., `ON-Harmony ds004712` via OpenNeuro/DataLad, `SRPBS`, and/or `SPINS ds003011`).
-- [ ] **Site-level vs. session-level decomposition priorities:** Decide whether `SiteProfileConfig` should be extended to include optional scanner-level EPI/DWI defaults (and explicit site-vs-session decomposition for bias field & noise) before Stage 2, or keep Stage 2 structural-first (`T1w`) and stage 4D site parameters in a follow-up.
-- [ ] **Artifact bounds to refine next:** Flag which of the remaining 16 artifacts (if any) should be re-anchored to zero-intercept curves or empirical ranges alongside `sites_catalog.yaml` before running Stage 2.
-- [ ] **Additional papers / datasets from user review:** *(Add references, local dataset paths, or parameter notes here for synthesis.)*
+---
+
+## Refined Stage 2 Execution Plan
+
+| Phase | Deliverable | Scope & Concrete Objectives |
+| :--- | :--- | :--- |
+| **Phase 2.0** | **Local Dataset Ingestion & Inventory** | 1. Finish & unpack `SRPBS_TS.tar.gz` into `<local_data_dir>/srpbs/` and inspect its precomputed MRIQC `group_T1w.tsv` / `group_bold.tsv`.<br>2. Install `ON-Harmony (ds004712)` and `SPINS (ds003011)` via `datalad` into `<local_data_dir>/` (using selective `datalad get` on BIDS metadata + needed modalities to manage disk space).<br>3. *(Optional)* Only if tiny and self-contained, pull a minimal 1.5T-vs-3T T1w pair from `SIMON`; otherwise skip. |
+| **Phase 2.1** | **Empirical Multi-Site & Scan-Rescan Variance Extraction** (`benchmarks/03a_empirical_site_variance.py`) | 1. Extract `ghibli` IQMs on `ON-Harmony` (T1w + BOLD + DWI), `SPINS` (T1w + BOLD + DWI, isolating the **Trio → Prisma hardware upgrade**), and `SRPBS` (T1w + BOLD, cross-validating against SRPBS's precomputed MRIQC TSVs).<br>2. Decompose observed IQM variance into $\sigma^2_{\text{subject}}$, $\sigma^2_{\text{site/vendor}}$, $\sigma^2_{\text{upgrade}}$, and $\sigma^2_{\text{session/retest}}$ (location shifts, scale ratios, and **within-site IQM covariance matrices**).<br>3. Export lightweight aggregate targets to `benchmarks/references/stage2_empirical_site_targets.json` (no subject-level rows). |
+| **Phase 2.2** | **Site-vs-Session Architecture, 4D Site Defaults & Wave 1 Artifact Calibration** | 1. Extend `SiteProfileConfig` (`src/ghibli/config.py`, `src/ghibli/sites/profiles.py`) with optional, backward-compatible 4D EPI/DWI scanner baselines (`epi_susceptibility_baseline`, `nyquist_ghost_baseline`, `drift_rate_baseline`, `eddy_baseline_scale`, `epi_pe_direction`).<br>2. Implement explicit site-vs-session composition for `bias_field` (site coil-profile perturbation + `site_inu_span` / `session_inu_span` logging) and `rician_noise` (inheriting active site `coil_count` & `g_factor_strength` + 3-tier quadrature noise accounting in `manifest.tsv`).<br>3. Calibrate Wave 1 artifacts (`bias_field`, `rician_noise`, `nyquist_n2_ghost`, `temporal_drift`, `eddy_currents_dwi`, `rf_spike`) to smooth zero-intercept curves + `amplitude_scale` overrides (informed by `SNAKE` / fBIRN / traveling-subject bounds).<br>4. Re-anchor `configs/sites_catalog.yaml` to Phase 2.1 empirical targets—fixing the inverted 1.5T/3T $B_1$ bias, tuning `psf_sigma_vox`, adding 4D baselines, and adding a realistic **3T scanner-upgrade pair** (`Siemens_3T_Trio` vs. `Siemens_3T_Prisma`) alongside Siemens/GE/Philips 3T profiles. |
+| **Phase 2.3** | **Non-Circular Multi-Site Harmonization Benchmark** (`benchmarks/03_harmonization_benchmark.py`) | 1. Benchmark `ghibli`'s simulated multi-site IQM distributions (mean shift, variance ratio, covariance distance, site-decoder AUC) directly against real traveling-subject distributions from `ON-Harmony`, `SRPBS`, and `SPINS`.<br>2. Evaluate `ComBat` and `CovBat` harmonization on both **real traveling-subject cohorts** and **`ghibli` multi-site simulations** (with and without injected session artifacts): verify site-effect suppression, covariance alignment, and **preservation of true defect/QC sensitivity**.<br>3. Save tracked aggregate summary to `benchmarks/references/stage2_harmonization_baseline.json` and update `benchmarks/README.md`. |
+| **Stage 3 (Roadmap)** | **Biological Ground Truth & High-Fidelity Extensions** | Deferred until after Stage 2: (a) **Pathology/Lesion injection** (BraTS, ATLAS v2.0, WMH) to measure false-positive QC rejection; (b) **Longitudinal volumetric change / atrophy** (Khanal et al., 2017 / `PMC5360759`) to test whether harmonization & QC preserve true atrophy across scanner upgrades; (c) optional cross-validation of 4D BOLD trajectories against `SNAKE` (`mind-inria/snake-fmri`). |

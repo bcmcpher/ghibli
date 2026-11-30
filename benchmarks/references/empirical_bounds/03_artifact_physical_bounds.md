@@ -38,21 +38,31 @@ This document audits **every artifact currently implemented in `ghibli`** by pla
 
 ---
 
-## 3. Summary of Highest-Value Calibration Follow-Ups (Prioritized)
+## 3. Prioritized Artifact Calibration Waves (Stage 2 Alignment)
 
-1. **Immediate (Stage 2 multi-site focus):** Ground `configs/sites_catalog.yaml` (`bias_coeffs`, `psf_sigma_vox`, `noise_sigma_rel`, `contrast_gamma`, `g_factor_strength`) against real multi-site IQM spreads from **`ON-Harmony (ds004712)`** (and **`SIMON`** for 1.5T vs. 3T), fixing the inverted 1.5T/3T `bias_coeffs` relationship and propagating site `coil_count`/`g_factor_strength` into `rician_noise`.
-2. **Secondary (artifact zero-intercept & floor cleanup):** If desired during/after Stage 2, replace abrupt low-$s$ intercepts on `nyquist_n2_ghost`, `temporal_drift`, `rf_spike`, `bias_field`, and `rician_noise` with smooth zero-intercept curves + `amplitude_scale` overrides matching the `Motion3D` pattern.
+1. **Wave 1 — Stage 2 Coupled Refinements (Recommended Before Running Stage 2 Benchmarks):**
+   - **Site-coupled structural/shared operators:**
+     - `bias_field`: smooth zero-intercept curve + `site_perturbed` coil-profile coupling + `amplitude_scale` override.
+     - `rician_noise`: smooth zero-intercept curve + inherited site `coil_count` & `g_factor_strength` + `amplitude_scale` override.
+   - **Site-coupled 4D EPI/DWI operators (directly paired with the new Stage 2 4D `SiteProfileConfig` defaults):**
+     - `nyquist_n2_ghost`: remove abrupt `0.18` rad (`~9%`) floor so low $s$ covers the `1–5%` passing EPI regime cleanly + `amplitude_scale` override.
+     - `temporal_drift`: scale down ~`2×` with zero intercept to span `0.5–3%` healthy BOLD drift up to `15–25%` unstable/heating runs (cross-checked against fBIRN & `SNAKE` literature bounds).
+     - `eddy_currents_dwi`: zero-intercept curve spanning `0.5–3.5%` modern 3T up to `~8%` high-$b$/older hardware.
+   - **High-impact floor cleanup:**
+     - `rf_spike`: lower floor from `log_max - 2.6` (`7.4%` DC) to `log_max - 4.2` (`~1.5%` DC) so mild herringbone striping is reachable.
+2. **Wave 2 — Secondary Structural Floor Refinements (Optional in Stage 2 or Follow-Up):**
+   - `ghosting_3d` (remove `0.20` jump), `gibbs_ringing` (smooth partial-Fourier floor), `defacing_damage` (expose subtle `0.5–2%` orbitofrontal tip nicking), and lower floors on `wrap_around` / `fov_cropping`.
 
 ---
 
-## Appendix A: Future / Lower-Priority Roadmap — Pathology, Lesion & Tumor Mappings
+## Appendix A: Stage 3 Roadmap — Biological Ground Truth (Pathology & Longitudinal Volumetric Change)
 
-> **Priority:** Lower than Stage 2 multi-site harmonization and artifact bounds validation; tracked here as a structured design note for future Stage 3 extension.
+> **Priority:** Deferred to Stage 3 (after Stage 2 multi-site harmonization and empirical bounds validation); tracked here as structured design notes so Stage 2 metadata stays forward-compatible.
 
-### Motivation
+### A.1 Authentic Structural Pathology, Lesion & Tumor Mappings
 Real clinical and research cohorts frequently contain **authentic structural pathology** (gliomas, stroke infarcts, white matter hyperintensities, MS lesions, resection cavities). Blind automated QC tools and IQMs (`cjv`, `cnr`, `inu_range`, `wm2max`, `efc`) can **falsely reject pathological scans as "artifacts"** (e.g., mistaking a bright FLAIR tumor/edema or dark T1w stroke infarct for bias/motion/susceptibility). Benchmarking whether QC pipelines distinguish *acquisition artifacts* from *real pathology* requires injecting realistic, anatomically grounded lesion/tumor masks with consistent multimodal contrast shifts (e.g., T1w hypointense / T2w & FLAIR hyperintense edema and WMH, ring-enhancing or necrotic tumor core, focal DWI restricted diffusion).
 
-### Open Annotated Pathology Mask Datasets for Future Reuse
+#### Open Annotated Pathology Mask Datasets for Future Reuse
 
 | Dataset | Citation | Scale & Pathology | Modalities & Labels | Access |
 | :--- | :--- | :--- | :--- | :--- |
@@ -61,9 +71,25 @@ Real clinical and research cohorts frequently contain **authentic structural pat
 | **WMH Segmentation Challenge** | Kuijf et al. (2019, *IEEE TMI*) | **60** public train + **110** test multi-center vascular disease cases (5 scanners, 3 vendors) | Co-registered **T1w + FLAIR** with manual white matter hyperintensity masks | `wmh.isi.uu.nl` (open challenge registration) |
 | **MSSEG-2 / OpenNeuro MS Lesion Cohorts** | Commowick et al. (2021) | Multi-site longitudinal multiple sclerosis cohorts | **3D FLAIR / T1w / T2w** with consensus focal WM demyelinating lesion masks | Shanoir / OpenNeuro |
 
-### Sketch of Clean Future Integration (`ghibli` Stage 3)
-- Represent pathology as an explicit **anatomical / biological condition** applied **before** `PipelineStage.SITE_PRE` (separate from acquisition `ArtifactSpec` and excluded from `defect_burden`!), so the ground-truth `manifest.tsv` records `has_pathology`, `pathology_type`, and `lesion_volume_ml` independently of artifact severity.
-- Enables direct evaluation of **pathology false-positive QC rejection rate** alongside artifact sensitivity and site harmonization.
+### A.2 Longitudinal Volumetric Change & Atrophy Simulation
+- **Key Reference:** Khanal, Ayache & Pennec (2017, *Frontiers in Neuroscience*, [PMC5360759](https://pmc.ncbi.nlm.nih.gov/articles/PMC5360759/)) — *Simulating Longitudinal Brain MRIs with Known Volume Changes and Realistic Variations in Image Intensity*.
+- **Why it matters for `ghibli`:** Real longitudinal multi-site studies (like ADNI and SPINS) must measure subtle **true biological volume change / atrophy** across timepoints that are confounded by **scanner upgrades (e.g., Trio → Prisma)**, intensity drift, and motion. Injecting a known, diffeomorphic biophysical volume-change field **before** `PipelineStage.SITE_PRE` (independently of `defect_burden`) would allow `ghibli` to benchmark whether harmonization methods remove scanner-upgrade artifacts **without erasing true longitudinal atrophy**.
 
-### Space for Independent User Findings
-*(Record any preferred artifact bounds, clinical threshold references, or additional pathology datasets to incorporate before synthesizing Stage 2.)*
+### A.3 Clean Stage 3 Integration Pattern
+- Represent both pathology and longitudinal morphometric deformation as explicit **biological ground-truth transforms** applied **before** `PipelineStage.SITE_PRE` (separate from acquisition `ArtifactSpec` and excluded from `defect_burden`), recording `has_pathology`, `pathology_type`, `lesion_volume_ml`, and/or `known_volume_change_pct` in `manifest.tsv`.
+
+---
+
+## Appendix B: Related MRI Simulation Frameworks & Modeling Literature (User Review Synthesis)
+
+These external simulators and modeling papers (surfaced during independent user review) clarify `ghibli`'s architectural niche and provide parameter sources, cross-validation references, and future extension hooks:
+
+| Resource / Paper | Link / Citation | Simulation Layer | Concrete Relevance to `ghibli` |
+| :--- | :--- | :--- | :--- |
+| **Corsmed — *The 5 Types of MRI Simulators Compared*** | [corsmed.com](https://www.corsmed.com/) · [5 Types Compared](https://www.corsmed.com/en-ca/about-mri-simulators/the-5-types-of-mri-simulators-compared) | Educational / taxonomy (Image-Bank, Analytical, Bloch-Equation, Interactive Console) | **Ecosystem positioning:** Clearly frames `ghibli` as a fast, deterministic **image/k-space physical forward-proxy & benchmark suite** built for multi-site QC/harmonization evaluation at cohort scale (seconds/scan), complementary to slow spin-level console simulators. |
+| **SNAKE** *(Comby, Vignaud & Ciuciu, 2025, Imaging Neuroscience)* | [DOI 10.1162/IMAG.a.121](https://direct.mit.edu/imag/article/doi/10.1162/IMAG.a.121/132200/SNAKE-A-modular-realistic-fMRI-data-simulator-from) (`mind-inria/snake-fmri`, Python) | Modular 3D+time fMRI simulator: neurovascular coupling → multi-coil k-space acquisition → recon | **High-value BOLD reference (Stage 2/3):** Rich literature synthesis of realistic fMRI noise, physiological/motion confounders, and k-space trajectory parameters; candidate Python reference for cross-checking `ghibli` 4D `bold` IQMs (`tsnr`, `dvars`, `gsr`) and drift/ghosting bounds. |
+| **MRIsim.jl / KomaMRI.jl** | [juliapackages.com/p/mrisim](https://juliapackages.com/p/mrisim) (JuliaHealth, GPU-accelerated, Pulseq-compatible) | Spin-level numerical Bloch-equation pulse sequence simulator | **Offline physics verification (not a Python runtime dependency):** Useful as an independent Bloch-physics oracle if we ever want to verify sequence contrast curves, slice-selection profiles (`anisotropy`), or off-resonance warp models offline. |
+| **Meta AI `active-mri-acquisition`** | [facebookresearch.github.io/active-mri-acquisition](https://facebookresearch.github.io/active-mri-acquisition/index.html) (Python / `fastMRI`) | RL environment for accelerated k-space undersampling + reconstruction | **k-space acceleration reference:** Useful reference for realistic k-space undersampling masks and acceleration-induced reconstruction artifacts (`g`-factor / aliasing / blur) if we add an explicit undersampling/CS reconstruction artifact later. |
+| **Longitudinal Volumetric Change Simulator** *(Khanal, Ayache & Pennec, 2017)* | [PMC5360759](https://pmc.ncbi.nlm.nih.gov/articles/PMC5360759/) | Biophysical/biomechanical atrophy deformation + realistic inter-scan intensity & noise shifts | **Stage 3 roadmap addition (see Appendix A.2):** Direct blueprint for adding known ground-truth longitudinal atrophy alongside scanner-upgrade effects (complementing `SPINS` Trio → Prisma analysis). |
+| **U-Net Acquisition-Shift Mapping** *(CMPB, 2024)* | [ScienceDirect PII S0169260724001111](https://www.sciencedirect.com/science/article/pii/S0169260724001111) (*Computer Methods and Programs in Biomedicine*, 2024) | Deep-learning (U-Net) learned image-to-image acquisition/domain mapping | **Complementary paradigm / comparison baseline:** Contrasts data-driven neural acquisition transfer against `ghibli`'s explicit, interpretable, continuous-parameter physics operators (useful comparison point in benchmarks/papers; could also inspire future learned-vs-physics site transfer tests). |
+

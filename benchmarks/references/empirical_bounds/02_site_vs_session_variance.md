@@ -52,21 +52,25 @@ Inspecting [src/ghibli/sites/profiles.py](../../../src/ghibli/sites/profiles.py)
    - **Real MRI physics:** At 1.5T ($\lambda \gg$ head), $B_1^+$ is very uniform ($\pm 5\text{–}10\%$), whereas 3T dielectric standing waves + dense 32ch/64ch surface coils create substantially stronger shading ($\pm 15\text{–}30\%$) unless heavily prescan-normalized! We should verify actual `inu_range` / `inu_med` across vendors/field strengths on `ON-Harmony (ds004712)` and `SIMON` before finalizing `sites_catalog.yaml`.
 2. **Potentially excessive `psf_sigma_vox` in `configs/sites_catalog.yaml`:**
    - `GE_15T_8ch` uses `psf_sigma_vox: [0.70, 0.70, 0.95]` and `Philips_3T_16ch` uses `[0.40, 0.45, 0.75]`. Convolving a clean 1 mm T1w (already `fwhm_avg ≈ 3.6` vox) with $\sigma = 0.95$ vox adds $\text{FWHM}_{\text{kernel}} = 2.355 \times 0.95 = 2.24$ vox in quadrature (`3.6 → 4.24` vox, or even more if coupled with `voxel_scale` trilinear resampling!). Measuring real `fwhm_{x,y,z}` ratios across Siemens/GE/Philips in `ON-Harmony` / `SRPBS` will tell us exact realistic `psf_sigma_vox` values.
-3. **Composition of Site-Level Bias/Noise with Session-Level `bias_field` / `rician_noise` Artifacts:**
+3. **Composition of Site-Level Bias/Noise with Session-Level `bias_field` / `rician_noise` Artifacts *(Confirmed for Stage 2)*:**
    - Right now, if a site profile applies static coil bias (`apply_site_pre_profile`) AND a user also schedules a `bias_field` artifact in `ArtifactSpec`, the `bias_field` artifact draws a **completely unrelated random polynomial orientation** rather than perturbing/amplifying the site's coil profile (or explicitly logging `site_inu_span` vs. `session_inu_span`).
-   - Similarly, `rician_noise` defaults to `coil_count = 1, g_factor_strength = 0.0` even when running under a `32`- or `64`-channel `SiteProfileConfig` unless manually copied into `ArtifactSpec.params`! Propagating the active site's `coil_count` and `g_factor_strength` as defaults into `RicianNoiseArtifact` (when not overridden) would make site + session noise composition physically consistent.
-4. **Missing 4D EPI/DWI Site Baselines in `SiteProfileConfig` (Future / Stage 2B):**
-   - For multimodal multi-site simulations (`bold`, `dwi`), scanner-level baseline fields for `pe_direction` / `epi_bandwidth_scale` (driving site-consistent `epi_susceptibility`), `eddy_baseline_scale`, `nyquist_ghost_baseline`, and `drift_rate_baseline` are currently absent from `SiteProfileConfig`. Adding optional defaults (defaulting to `0.0` / passthrough so existing structural configs stay 100% backward compatible) is a clean architectural path once we validate structural Stage 2.
+   - Similarly, `rician_noise` defaults to `coil_count = 1, g_factor_strength = 0.0` even when running under a `32`- or `64`-channel `SiteProfileConfig` unless manually copied into `ArtifactSpec.params`! Propagating the active site's `coil_count` and `g_factor_strength` as defaults into `RicianNoiseArtifact` (when not overridden) makes site + session noise composition physically consistent.
+4. **4D EPI/DWI Site Baselines in `SiteProfileConfig` *(Confirmed for Stage 2)*:**
+   - For multimodal multi-site simulations (`bold`, `dwi`), scanner-level baseline fields for `epi_pe_direction` / `epi_susceptibility_baseline`, `eddy_baseline_scale`, `nyquist_ghost_baseline`, and `drift_rate_baseline` are currently absent from `SiteProfileConfig`. Adding optional defaults (defaulting to `0.0` / `None` passthrough so existing structural configs stay 100% backward compatible) will be implemented directly in Stage 2 and anchored against `ON-Harmony` (`dMRI`/`rs-fMRI`), `SRPBS` (`rs-fMRI`), and `SPINS` (`DWI`/`BOLD`).
+5. **Within-Vendor Scanner Upgrade Shifts (`Siemens Tim Trio → Siemens Prisma`):**
+   - Alongside cross-vendor profiles (Siemens / GE / Philips), `SPINS (ds003011)` directly captures longitudinal hardware upgrades within the same vendor. Modeling an explicit Trio → Prisma upgrade pair in `configs/sites_catalog.yaml` tests realistic longitudinal harmonization scenarios where coil count, gradient shielding, and SNR shift mid-study.
 
 ---
 
-## 4. Candidate Architectural Model for Site + Session Composition (To Discuss After User Review)
+## 4. Stage 2 Target Architecture for Site + Session Composition (Confirmed)
 
-When combining site profiles with individual session variation in `ghibli`, the cleanest hierarchical model is:
+Stage 2 will implement a three-tier hierarchical composition model across both 3D structural and 4D EPI/DWI modalities:
 
-1. **Tier 1 — Fixed Scanner/Site Profile (`SiteProfileConfig`):** Deterministic hardware baseline per `site_id` (vendor contrast gamma/gain, coil count $L$, $g$-factor map, static $B_1$ coil sensitivity polynomial, recon PSF, baseline thermal noise $\sigma_{\text{site}}$, voxel scale; and optionally EPI/DWI hardware baselines).
-2. **Tier 2 — Routine Session-to-Session Retest Jitter (`jitter_scale`):** Small zero-mean perturbations around the site baseline reflecting head positioning, coil loading, and shimming repeatability (calibrated directly against within-scanner repeat scans in `ON-Harmony ds004712`!).
-3. **Tier 3 — Individual Session / Subject Artifact Events (`ArtifactSpec`):** Pathological or subject-driven deviations (`motion_3d`, `motion_4d`, `dwi_slice_dropout`, `rf_spike`, `fov_cropping`, `defacing_damage`, or abnormal excess `bias_field` / `rician_noise` that inherits the active site's `coil_count` & `g_factor_strength` by default).
-
-### Space for Independent User Findings
-*(Record any vendor/coil-specific site effects, institutional QA observations, or preferred `SiteProfileConfig` extensions here.)*
+1. **Tier 1 — Fixed Scanner/Site Profile (`SiteProfileConfig`):** Deterministic hardware baseline per `site_id`:
+   - *Structural / shared:* `contrast_gamma`, `intensity_gain`, `intensity_offset`, `psf_sigma_vox`, `bias_order`/`bias_coeffs`, `coil_count`, `noise_sigma_rel`, `g_factor_strength`, `voxel_scale`.
+   - *4D EPI/DWI scanner baselines (new optional fields, default `0.0` / `None`):* `epi_pe_direction`, `epi_susceptibility_baseline` (`bold`/`dwi`), `nyquist_ghost_baseline` (`bold`/`dwi`), `drift_rate_baseline` (`bold`), `eddy_baseline_scale` (`dwi`).
+2. **Tier 2 — Routine Session-to-Session Retest Jitter (`jitter_scale`):** Small zero-mean perturbations around the site baseline reflecting head positioning, coil loading, and shimming repeatability (calibrated directly against within-scanner repeat scans in `ON-Harmony ds004712` and `SPINS ds003011`).
+3. **Tier 3 — Individual Session / Subject Artifact Events (`ArtifactSpec`) with Explicit Site Coupling & Provenance:**
+   - `bias_field`: By default (`mode="site_perturbed"` when a non-passthrough site profile is active; overridable to `"independent"`), perturbs/amplifies the site's realized coil sensitivity field plus a residual session component, logging `site_inu_span`, `session_inu_span`, and `total_inu_span` in `manifest.tsv`.
+   - `rician_noise`: Inherits active `SiteProfileConfig.coil_count` and `g_factor_strength` when unset in `params`, applies 3-tier quadrature excess-variance accounting (`baseline_sigma` + `site_noise_sigma_abs` + `session_noise_sigma_abs`), and logs the split in `manifest.tsv`.
+   - 4D session artifacts (`epi_susceptibility`, `nyquist_n2_ghost`, `temporal_drift`, `eddy_currents_dwi`) compose cleanly on top of the Tier 1 scanner baselines without double-counting when site baselines are `0.0`.

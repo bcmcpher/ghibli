@@ -62,11 +62,11 @@ aws s3 ls --no-sign-request s3://openneuro.org/ds000206/
 
 ---
 
-## 5. Recommended Prioritization for `ghibli`
+## 5. Finalized Stage 2 Dataset Prioritization (User-Confirmed)
 
-1. **Primary empirical calibration target for Stage 2 (`T1w` + future `T2w`/`BOLD`/`DWI`):** **`ON-Harmony (ds004712)`** — directly provides (a) all 3 major 3T vendors on the exact same 20 brains, (b) within-scanner scan-rescan repeats to measure true session-level variance $\sigma^2_{\text{session}}$ vs. site-level variance $\sigma^2_{\text{site}}$, and (c) clean BIDS sidecars with full acquisition metadata.
-2. **Secondary 1.5T-vs-3T anchor:** **`SIMON`** (CONP/INDI) — complements ON-Harmony's 3T-only coverage by providing true **1.5T vs. 3T** within-subject contrasts on the exact same brain (`GE_15T_8ch` vs. `Siemens_3T_32ch`).
-3. **Secondary precomputed MRIQC cross-check:** **`SRPBS`** — provides 12 scanners with precomputed MRIQC TSVs to sanity-check `ghibli` IQM site covariance matrices against real multi-site MRIQC covariance matrices.
+1. **Primary multimodal multi-vendor + scan-rescan anchor:** **`ON-Harmony (OpenNeuro ds004712)`** *(acquire via `datalad`)* — directly provides (a) all 3 major 3T vendors on the exact same 20 brains across `T1w`, `T2w`, `dMRI`, `rs-fMRI`, and `SWI`, (b) within-scanner scan-rescan repeats to measure true session-level variance $\sigma^2_{\text{session}}$ vs. site-level variance $\sigma^2_{\text{site}}$, and (c) clean BIDS sidecars with full acquisition metadata.
+2. **Primary broad-scanner & precomputed MRIQC cross-check:** **`SRPBS Traveling Subject`** *(local `.tar.gz` archive downloading to `<local_data_dir>/`)* — 9 subjects × 12 3T scanners (Siemens, GE, Philips) with precomputed MRIQC `group_T1w.tsv` / `group_bold.tsv` to directly validate `ghibli` multi-site IQM covariance matrices against official MRIQC.
+3. **Primary longitudinal & hardware-upgrade anchor:** **`SPINS Traveling Human Phantoms (OpenNeuro ds003011)`** *(acquire via `datalad`)* — small footprint (`T1w`, `DWI`, `BOLD`) that directly quantifies **within-vendor scanner upgrades (`Siemens Tim Trio → Siemens Prisma`)** alongside GE 750w.
+4. **Optional / low-priority legacy 1.5T contrast check:** **`SIMON`** (CONP/INDI) — 1.5T vs. 3T contrast is lower priority for modern 3T research cohorts; only pull a small, isolated 1.5T-vs-3T T1w comparison subset if disk footprint is minimal, otherwise rely on published 1.5T literature ranges for legacy catalog profiles.
 
-### Space for Independent User Findings
-*(Record any additional datasets discovered—e.g., local institutional traveling phantoms, ABCD traveling-subject subsets, OpenNeuro accessions, or dataset-specific quirks—to fold into Stage 2.)*
+> **Local Reference Papers:** Full text PDFs for `ON-Harmony (2025)`, `SRPBS`, `SPINS`, and `SIMON` are stored locally under `<local_data_dir>/articles/` (outside the git repository) for parameter and protocol verification during Phase 2.1.

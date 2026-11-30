@@ -11,10 +11,11 @@ Reproducible benchmark scripts, lightweight aggregate reference baselines, and d
 | `01_mriqc_alignment.py` | **Stage 1A** | **Completed (v1 & v2)** | Cross-validates `ghibli extract-iqms` against official **MRIQC 24.0.2** (`group_T1w.tsv`) and human ratings (`scores.tsv`) across all 436 MR-ART scans, reporting cross-sectional & within-subject motion-delta alignment, Score 1/2/3 ROC-AUC parity, and empirical motion-delta quantiles for Stage 1B calibration. |
 | `02_motion_calibration.py` | **Stage 1B** | **Completed (v1)** | Empirically calibrates coupled CRN `motion_3d` dose-response curves against MR-ART Score 2/3 IQM delta IQRs and out-of-subject MR-ART clinical classifier transfer (`n = 25` Score 1 subjects × 8 severities = 200 scans), while verifying sub-clinical & above-Score-3 headroom and unrestricted physical parameter overrides. |
 
-Tracked aggregate reference baselines:
+Tracked aggregate reference baselines & literature reviews:
 - **Stage 1A Structural IQM v2 (current):** [`references/mrart_stage1a_v2_baseline.json`](references/mrart_stage1a_v2_baseline.json)
 - **Stage 1A Structural IQM v1 (pre-alignment archive):** [`references/mrart_stage1a_baseline.json`](references/mrart_stage1a_baseline.json)
 - **Stage 1B `motion_3d` Calibration v1 (current):** [`references/mrart_stage1b_motion_calibration.json`](references/mrart_stage1b_motion_calibration.json)
+- **Step 2B Empirical Bounds, Open Multi-Site Datasets & Site-vs-Session Review (working reference):** [`references/empirical_bounds/README.md`](references/empirical_bounds/README.md)
 
 ---
 

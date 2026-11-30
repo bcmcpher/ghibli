@@ -33,11 +33,14 @@ def extract_iqms(
     bvecs: np.ndarray | None = None,
     slice_axis: int = 2,
     affine: np.ndarray | None = None,
+    device: str = "auto",
 ) -> dict[str, float]:
     """Dispatch to the strictly-blind modality-appropriate NiPreps-aligned IQM extractor."""
     if modality in ("T1w", "T2w", "FLAIR"):
         vol = data[..., 0] if data.ndim == 4 else data
-        return extract_structural_iqms(vol, zooms=zooms, affine=affine, modality=modality)
+        return extract_structural_iqms(
+            vol, zooms=zooms, affine=affine, modality=modality, device=device
+        )
     if modality == "bold":
         return extract_functional_iqms(data, zooms=zooms)
     if modality == "dwi":
@@ -51,7 +54,11 @@ def extract_iqms(
     raise ValueError(f"Unsupported modality for IQM extraction: {modality}")
 
 
-def _extract_single_bids_scan(scan: BIDSScan, bids_root: Path) -> dict[str, Any]:
+def _extract_single_bids_scan(
+    scan: BIDSScan,
+    bids_root: Path,
+    device: str = "auto",
+) -> dict[str, Any]:
     loaded = load_bids_scan(scan)
     data, affine, zooms = canonicalize_to_ras(loaded.img)
     _pe, _ro, sl_axis = resolve_encoding_axes(loaded.sidecar, scan.modality)
@@ -63,6 +70,7 @@ def _extract_single_bids_scan(scan: BIDSScan, bids_root: Path) -> dict[str, Any]
         bvecs=loaded.bvecs,
         slice_axis=sl_axis,
         affine=affine,
+        device=device,
     )
     row: dict[str, Any] = {
         "scan_id": scan.base_id,
@@ -81,6 +89,7 @@ def extract_iqms_for_bids_dir(
     out_tsv: str | Path,
     modalities: list[Modality] | None = None,
     workers: int = 1,
+    device: str = "auto",
 ) -> pd.DataFrame:
     """Independently extract blind NiPreps IQMs from all BIDS scans on disk and save as TSV."""
     root = Path(bids_dir)
@@ -89,10 +98,12 @@ def extract_iqms_for_bids_dir(
         raise ValueError(f"No matching BIDS scans found under {root}")
 
     if workers <= 1 or len(scans) <= 1:
-        rows = [_extract_single_bids_scan(s, root) for s in scans]
+        rows = [_extract_single_bids_scan(s, root, device=device) for s in scans]
     else:
+        # Avoid CUDA context fork/contention across multiple worker processes under device="auto"
+        worker_device = "cpu" if device == "auto" else device
         rows = Parallel(n_jobs=workers, prefer="processes")(
-            delayed(_extract_single_bids_scan)(s, root) for s in scans
+            delayed(_extract_single_bids_scan)(s, root, device=worker_device) for s in scans
         )
 
     df = pd.DataFrame(rows)

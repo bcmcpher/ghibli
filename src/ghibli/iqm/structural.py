@@ -285,6 +285,7 @@ def _resolve_icv_mask(
     affine: np.ndarray,
     modality: str,
     icv_mask: np.ndarray | None,
+    device: str = "auto",
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Resolve `(icv_mask, head_mask, bg_mask)` for structural IQM extraction.
 
@@ -310,7 +311,7 @@ def _resolve_icv_mask(
         and modality == "T1w"
         and _is_human_scale_volume(shape, affine)
     ):
-        evac_mask = _run_dipy_evac(vol, affine, device="cpu")
+        evac_mask = _run_dipy_evac(vol, affine, device=device)
         if evac_mask is not None and int(evac_mask.sum()) >= 128:
             resolved_icv = evac_mask
 
@@ -418,6 +419,7 @@ def extract_structural_iqms(
     affine: np.ndarray | None = None,
     modality: str = "T1w",
     icv_mask: np.ndarray | None = None,
+    device: str = "auto",
 ) -> dict[str, float]:
     """Extract MRIQC-aligned structural IQMs strictly from a single 3D volume."""
     v = np.nan_to_num(np.asarray(vol, dtype=np.float32), nan=0.0, posinf=0.0, neginf=0.0)
@@ -427,7 +429,9 @@ def extract_structural_iqms(
         else np.diag([float(zooms[0]), float(zooms[1]), float(zooms[2]), 1.0])
     )
 
-    brain, head_mask, bg = _resolve_icv_mask(v, aff, modality=modality, icv_mask=icv_mask)
+    brain, head_mask, bg = _resolve_icv_mask(
+        v, aff, modality=modality, icv_mask=icv_mask, device=device
+    )
 
     # 1. N4ITK bias field estimation inside intracranial brain mask
     bias_arr, inu_med, inu_range = _estimate_n4_bias_field(v, brain)

@@ -206,13 +206,14 @@ uv run --no-sync python tutorials/getting_started/run_all.py \
 
 ## Empirical Benchmarks (MR-ART vs. Official MRIQC 24.0.2)
 
-`benchmarks/01_mriqc_alignment.py` cross-validates `ghibli`'s blind structural IQM extractor against official **MRIQC 24.0.2** and human motion ratings (Score 1/2/3) across all **436 MR-ART T1w scans** (148 subjects; ~7.3 s/scan on 4 CPU workers).
+`benchmarks/01_mriqc_alignment.py` cross-validates `ghibli`'s blind structural IQM extractor (**v2**: EVAC+ ICV mask, 4-level N4ITK `FWHM=0.15`, spatial-MRF 3-class GMM, AFNI `3dFWHMx`) against official **MRIQC 24.0.2** and human motion ratings (Score 1/2/3) across all **436 MR-ART T1w scans** (148 subjects; **5.30 s/scan effective** on 4 CPU workers, ~100–150× faster than MRIQC).
 
-- **Multivariate 5-fold subject-grouped CV parity:** `ghibli_shared` achieves **Macro-F1 = 0.747** / **QWK = 0.839** / **AUC (1 vs 2+3) = 0.941** / **AUC (3 vs 1+2) = 0.956**, closely tracking full **MRIQC 24.0.2** (`0.755` / `0.849` / `0.953` / `0.969`).
-- **Strong individual alignment:** Background & SNR-D metrics (`snrd_total` $\rho = 0.922$, `summary_bg_p95` $\rho = 0.920$, `fber` $\rho = 0.786$) and within-subject motion deltas (`Δefc` $\rho = 0.967$, `Δsummary_bg_p95` $\rho = 0.947$, `Δinu_med` $\rho = 0.803$) align tightly with MRIQC 24.0.2.
-- **Diagnosed v1 gaps:** Tissue-contrast (`cjv`, `cnr`, `wm2max`, `snr_total`), N4 `inu_range`, and `fwhm_*` show clear structural gaps traced to full-head masking + hard intensity-truncated WM/GM splits, N4 normalization, and the AFNI $\sqrt{2}$ FWHM factor.
+- **Strong metric-level alignment (14 STRONG / 4 MODERATE / 4 GAP across 22 shared IQMs):**
+  - Cross-sectional Spearman $\rho$: `cjv` **+0.983**, `summary_bg_stdv` **+0.975**, `summary_bg_p95` **+0.971**, `snrd_total` **+0.959**, `inu_med` **+0.958**, `cnr` **+0.941**, `wm2max` **+0.923**, `inu_range` **+0.913**, `fwhm_avg` **+0.827**, `fber` **+0.820**.
+  - Within-subject paired motion deltas (`n = 288` pairs): `Δcjv` **+0.979**, `Δefc` **+0.967**, `Δcnr` **+0.960**, `Δinu_range` **+0.951**, `Δwm2max` **+0.887**, `Δfwhm_avg` **+0.855**, `Δsnrd_total` **+0.840**, `Δsnr_wm` **+0.771**.
+- **Human motion discrimination & multivariate 5-fold subject-grouped CV parity:** `ghibli_shared` achieves **Macro-F1 = 0.747** / **QWK = 0.842** / **AUC (1 vs 2+3) = 0.940** / **AUC (3 vs 1+2) = 0.962** (vs. official **MRIQC 24.0.2**: `0.755` / `0.849` / `0.953` / `0.969`), matching or exceeding MRIQC's univariate Score 1 vs. 3 AUC on `cjv` (`0.988`), `snrd_total` (`0.998`), `cnr` (`0.968`), and `snr_wm` (`0.973`).
 
-See [benchmarks/README.md](benchmarks/README.md) for the full 22-metric table, root-cause breakdown, and tracked aggregate baseline ([benchmarks/references/mrart_stage1a_baseline.json](benchmarks/references/mrart_stage1a_baseline.json)).
+See [benchmarks/README.md](benchmarks/README.md) for the full v1 → v2 22-metric table, motion-delta quantiles, and tracked aggregate reference baselines ([mrart_stage1a_v2_baseline.json](benchmarks/references/mrart_stage1a_v2_baseline.json)).
 
 ---
 

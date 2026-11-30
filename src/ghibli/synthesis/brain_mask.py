@@ -45,6 +45,25 @@ def _is_human_scale_volume(shape: tuple[int, int, int], affine: np.ndarray) -> b
     return bool(min(shape) >= 64 and float(np.max(fov_mm)) >= 140.0)
 
 
+class _DeviceBridgedModule(torch.nn.Module):
+    """Bridge DIPY EVACPlus's inner nn.Module to target device under inference_mode.
+
+    Works around upstream DIPY `EVACPlus.__predict` leaving input tensors on CPU and
+    calling `.detach().numpy()` directly on the module output when `use_cuda=True`.
+    """
+
+    def __init__(self, inner: torch.nn.Module, device: torch.device) -> None:
+        super().__init__()
+        self.inner = inner.to(device).eval()
+        self.target_device = device
+
+    def forward(self, *args: torch.Tensor) -> torch.Tensor:
+        with torch.inference_mode():
+            moved = [a.to(self.target_device, non_blocking=True) for a in args]
+            out: torch.Tensor = self.inner(*moved)
+            return out.detach().cpu()
+
+
 def _run_dipy_evac(
     t1_vol: np.ndarray,
     affine: np.ndarray,
@@ -58,6 +77,8 @@ def _run_dipy_evac(
         model = _EVAC_MODEL_CACHE.get(use_cuda)
         if model is None:
             model = EVACPlus(verbose=False, use_cuda=use_cuda)
+            target_dev = torch.device("cuda" if use_cuda else "cpu")
+            model.model = _DeviceBridgedModule(model.model, target_dev)
             _EVAC_MODEL_CACHE[use_cuda] = model
         raw_mask = model.predict(
             np.asarray(t1_vol, dtype=np.float32),

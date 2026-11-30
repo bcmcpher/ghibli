@@ -98,7 +98,7 @@ CORE_SCATTER_METRICS = [
 ]
 
 
-def _extract_one_scan(scan: BIDSScan) -> dict[str, Any]:
+def _extract_one_scan(scan: BIDSScan, device: str = "cpu") -> dict[str, Any]:
     """Compute blind ghibli structural IQMs for one BIDS T1w scan (strictly single-threaded per worker)."""
     import SimpleITK as sitk
     import torch
@@ -107,7 +107,7 @@ def _extract_one_scan(scan: BIDSScan) -> dict[str, Any]:
     torch.set_num_threads(1)
     loaded = load_bids_scan(scan)
     data, affine, zooms = canonicalize_to_ras(loaded.img)
-    iqms = extract_structural_iqms(data, zooms=zooms, affine=affine)
+    iqms = extract_structural_iqms(data, zooms=zooms, affine=affine, device=device)
     row: dict[str, Any] = {
         "bids_name": scan.base_id,
         "subject": scan.subject,

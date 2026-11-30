@@ -242,6 +242,7 @@ def extract_iqms_cmd(
         None, "--modality", help="Optional modality filter (repeatable: T1w, T2w, FLAIR, bold, dwi)."
     ),
     workers: int = typer.Option(1, "--workers", min=1, help="Parallel worker processes."),
+    device: str = typer.Option("auto", "--device", help="Device for neural brain extraction: auto | cpu | cuda."),
 ) -> None:
     """Independently compute blind NiPreps-aligned IQMs purely from NIfTI files in a BIDS directory."""
     mods: list[Modality] | None = None
@@ -258,6 +259,7 @@ def extract_iqms_cmd(
         out_tsv=out,
         modalities=mods,
         workers=workers,
+        device=device,
     )
     console.print(f"[green]Extracted blind IQMs for {len(df)} scans ->[/green] {out}")
 

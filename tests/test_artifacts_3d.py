@@ -167,3 +167,20 @@ def test_structural_iqm_v2_mriqc_identities_and_schema(bids_phantom_dir: Path) -
     assert iqm["fwhm_avg"] == pytest.approx(
         (iqm["fwhm_x"] + iqm["fwhm_y"] + iqm["fwhm_z"]) / 3.0, abs=1e-4
     )
+
+
+def test_evac_device_bridged_module_roundtrips_cpu_tensors() -> None:
+    """Verify _DeviceBridgedModule bridges CPU inputs/outputs cleanly on CPU and CUDA."""
+    import torch
+
+    from ghibli.synthesis.brain_mask import _DeviceBridgedModule
+
+    target_dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    inner = torch.nn.Conv3d(1, 2, kernel_size=3, padding=1)
+    bridged = _DeviceBridgedModule(inner, target_dev)
+    x_cpu = torch.randn(1, 1, 8, 8, 8, dtype=torch.float32)
+    out = bridged(x_cpu)
+    assert out.device.type == "cpu"
+    assert not out.requires_grad
+    assert out.shape == (1, 2, 8, 8, 8)
+    assert np.all(np.isfinite(out.numpy()))

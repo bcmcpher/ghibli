@@ -180,7 +180,12 @@ class Ghosting3D(BaseArtifactTransform):
         axis = int(self.params.get("axis", ctx.pe_axis))
         default_g = 4 if ctx.coupled_trajectory else max(2, int(round(2 + 4 * self.severity)))
         num_ghosts = int(self.params.get("num_ghosts", default_g))
-        intensity = float(self.params.get("intensity", 0.20 + 1.05 * self.severity))
+        amp_scale = float(self.params.get("amplitude_scale", 1.0))
+        # Wave 2 zero-intercept power law spans mild clinical periodic ghosting (~0.05-0.25 at low s)
+        # up to severe periodic RF/motion instability (~1.20 at s=1.0).
+        intensity = float(
+            self.params.get("intensity", (1.20 * (self.severity**1.35)) * amp_scale)
+        )
 
         tfm = tio.RandomGhosting(
             num_ghosts=(num_ghosts, num_ghosts),
@@ -196,7 +201,8 @@ class Ghosting3D(BaseArtifactTransform):
             "engine": "torchio.RandomGhosting",
             "axis": axis,
             "num_ghosts": num_ghosts,
-            "intensity": round(intensity, 3),
+            "intensity": round(intensity, 4),
+            "amplitude_scale": round(amp_scale, 4),
         }
 
 

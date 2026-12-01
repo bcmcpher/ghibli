@@ -30,7 +30,15 @@ class FOVCropping(BaseArtifactTransform):
             )
         )
         mode = str(self.params.get("mode", "zero_slab"))
-        crop_frac = float(self.params.get("crop_fraction", 0.06 + 0.22 * self.severity))
+        amp_scale = float(self.params.get("amplitude_scale", 1.0))
+        # Wave 2 zero-intercept power law spans borderline ~1-3% cerebellum/vertex clipping
+        # up to severe ~28% FOV cutoff at s=1.0.
+        crop_frac = float(
+            self.params.get(
+                "crop_fraction",
+                float(np.clip((0.28 * (self.severity**1.15)) * amp_scale, 0.01, 0.60)),
+            )
+        )
 
         axis_side_map = {
             "inferior": (2, "low"),
@@ -43,7 +51,7 @@ class FOVCropping(BaseArtifactTransform):
         axis, end = axis_side_map.get(side, (2, "low"))
         bmin, bmax = ctx.priors.bbox_min[axis], ctx.priors.bbox_max[axis]
         brain_span = max(6, bmax - bmin + 1)
-        cut_depth = max(2, int(round(brain_span * crop_frac)))
+        cut_depth = max(1, int(round(brain_span * crop_frac)))
 
         brain_total = max(1, int(ctx.priors.brain_mask.sum()))
         shape = ctx.spatial_shape
@@ -87,6 +95,7 @@ class FOVCropping(BaseArtifactTransform):
             "crop_fraction": round(crop_frac, 4),
             "cut_idx": int(cut_idx),
             "brain_voxels_clipped_pct": round(clipped_pct, 2),
+            "amplitude_scale": round(amp_scale, 4),
         }
 
 
@@ -133,39 +142,60 @@ class DefacingDamage(BaseArtifactTransform):
         if int(active_fg.sum()) < 64:
             active_fg = ctx.priors.brain_mask
 
+        amp_scale = float(self.params.get("amplitude_scale", 1.0))
+        # Wave 2 zero-intercept power law exposes subtle 0.5-2% orbitofrontal/temporal tip nicking
+        # at low s (Theyers et al. 2021; Schwarz et al. 2021) while preserving 15-25%+ catastrophic cuts.
+        s_pow = float(self.severity**1.20) * amp_scale
+        min_active_frac = float(np.clip(0.004 + 0.014 * self.severity, 0.004, 0.02))
+
         if pattern == "anterior_wedge":
             # Oblique plane slicing from anterior-superior down through orbitofrontal cortex
-            depth = float(self.params.get("depth", 0.08 + 0.30 * self.severity))
+            depth = float(self.params.get("depth", float(np.clip(0.38 * s_pow, 0.015, 0.65))))
             # Plane equation: ny - 0.35 * nz > (0.96 - depth) cuts anterior-inferior aggressively
             plane_score = ny - 0.35 * nz
             thresh = 0.96 - depth
             cut_mask = plane_score > thresh
             # On pre-defaced whole-head scans, ensure the overshoot genuinely reaches active anterior cortex
-            if float((active_fg & cut_mask).sum()) / max(1, int(active_fg.sum())) < 0.015:
-                target_pct = float(np.clip(100.0 - (3.0 + 18.0 * self.severity), 50.0, 99.0))
+            if float((active_fg & cut_mask).sum()) / max(1, int(active_fg.sum())) < min_active_frac:
+                target_cut = float(np.clip(21.0 * (self.severity**1.30) * amp_scale, 0.5, 45.0))
+                target_pct = float(np.clip(100.0 - target_cut, 50.0, 99.5))
                 thresh = float(np.percentile(plane_score[active_fg], target_pct))
                 cut_mask = plane_score > thresh
         elif pattern == "orbitofrontal_slab":
             # Rectangular/ellipsoidal facial box extending too far posterior & superior
-            y_cut = float(0.92 - (0.08 + 0.28 * self.severity))
-            z_cut = float(0.38 + 0.32 * self.severity)
+            depth_y = float(self.params.get("depth", float(np.clip(0.36 * s_pow, 0.015, 0.65))))
+            y_cut = float(0.95 - depth_y)
+            z_cut = float(np.clip(0.30 + 0.40 * (self.severity**1.10) * amp_scale, 0.20, 0.85))
             cut_mask = (ny >= y_cut) & (nz <= z_cut) & (nx >= 0.12) & (nx <= 0.88)
-            if float((active_fg & cut_mask).sum()) / max(1, int(active_fg.sum())) < 0.015:
+            if float((active_fg & cut_mask).sum()) / max(1, int(active_fg.sum())) < min_active_frac:
                 in_slab_xz = active_fg & (nz <= max(z_cut, 0.55)) & (nx >= 0.12) & (nx <= 0.88)
                 if int(in_slab_xz.sum()) >= 32:
-                    target_pct = float(np.clip(100.0 - (5.0 + 28.0 * self.severity), 40.0, 98.0))
+                    target_cut = float(np.clip(30.0 * (self.severity**1.30) * amp_scale, 0.6, 55.0))
+                    target_pct = float(np.clip(100.0 - target_cut, 40.0, 99.4))
                     y_cut = float(np.percentile(ny[in_slab_xz], target_pct))
                     cut_mask = (ny >= y_cut) & (nz <= max(z_cut, 0.55)) & (nx >= 0.12) & (nx <= 0.88)
         else:
             # Bilateral/unilateral ear-defacing overshoot clipping lateral temporal cortex
-            side = str(ctx.rng.choice(["left", "right", "both"]))
-            inset = float(0.06 + 0.20 * self.severity)
+            side = str(self.params.get("side", str(ctx.rng.choice(["left", "right", "both"]))))
+            inset = float(self.params.get("inset", float(np.clip(0.26 * s_pow, 0.015, 0.45))))
             lat_mask = np.zeros(shape, dtype=bool)
             if side in ("left", "both"):
                 lat_mask |= nx <= inset
             if side in ("right", "both"):
                 lat_mask |= nx >= (1.0 - inset)
             cut_mask = lat_mask & (ny >= 0.20) & (ny <= 0.80) & (nz >= 0.10) & (nz <= 0.65)
+            if float((active_fg & cut_mask).sum()) / max(1, int(active_fg.sum())) < min_active_frac:
+                in_temp = active_fg & (ny >= 0.20) & (ny <= 0.80) & (nz >= 0.10) & (nz <= 0.65)
+                if int(in_temp.sum()) >= 32:
+                    target_cut = float(np.clip(18.0 * (self.severity**1.30) * amp_scale, 0.5, 40.0))
+                    lat_mask = np.zeros(shape, dtype=bool)
+                    if side in ("left", "both"):
+                        q = target_cut / (2.0 if side == "both" else 1.0)
+                        lat_mask |= nx <= float(np.percentile(nx[in_temp], q))
+                    if side in ("right", "both"):
+                        q = 100.0 - target_cut / (2.0 if side == "both" else 1.0)
+                        lat_mask |= nx >= float(np.percentile(nx[in_temp], q))
+                    cut_mask = lat_mask & (ny >= 0.20) & (ny <= 0.80) & (nz >= 0.10) & (nz <= 0.65)
 
         brain_total = max(1, int(active_fg.sum()))
         damaged_voxels = int((active_fg & cut_mask).sum())
@@ -183,4 +213,5 @@ class DefacingDamage(BaseArtifactTransform):
             "engine": "custom.DefacingDamage",
             "pattern": pattern,
             "brain_voxels_damaged_pct": round(damaged_pct, 2),
+            "amplitude_scale": round(amp_scale, 4),
         }

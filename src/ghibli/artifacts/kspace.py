@@ -29,10 +29,24 @@ class WrapAround(BaseArtifactTransform):
 
         bmin, bmax = ctx.priors.bbox_min[axis], ctx.priors.bbox_max[axis]
         brain_span = max(8, bmax - bmin + 1)
-        wrap_frac = float(self.params.get("wrap_fraction", 0.08 + 0.24 * self.severity))
-        shift_vox = max(2, min(brain_span // 2, int(round(brain_span * wrap_frac))))
+        amp_scale = float(self.params.get("amplitude_scale", 1.0))
+        # Wave 2 zero-intercept power law spans subtle peripheral wrap (~2-5% at low s)
+        # up to severe undersized-FOV aliasing (~32% at s=1.0).
+        wrap_frac = float(
+            self.params.get(
+                "wrap_fraction",
+                float(np.clip((0.32 * (self.severity**1.20)) * amp_scale, 0.015, 0.50)),
+            )
+        )
+        shift_vox = max(1, min(brain_span // 2, int(round(brain_span * wrap_frac))))
         direction = int(self.params.get("direction", int(ctx.rng.choice([-1, 1]))))
-        blend_gain = float(self.params.get("blend_gain", 0.50 + 0.45 * self.severity))
+        blend_gain = float(
+            self.params.get(
+                "blend_gain",
+                float(np.clip((0.95 * (self.severity**0.75)) * amp_scale, 0.15, 1.50)),
+            )
+        )
+        edge_atten = float(np.clip(0.95 * (self.severity**0.75), 0.15, 1.0))
 
         # Reduced PE FOV length: peripheral overhang of width `shift_vox` aliases modulo `fov_len`
         fov_len = max(8, brain_span - shift_vox)
@@ -41,8 +55,12 @@ class WrapAround(BaseArtifactTransform):
         out = moved.copy()
 
         # Smooth cosine taper across the wrapped overhang (avoids sharp interior step seam)
-        taper = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, shift_vox, dtype=np.float32)))
-        taper = (0.35 + 0.65 * taper).reshape((shift_vox,) + (1,) * (moved.ndim - 1))
+        if shift_vox == 1:
+            taper_1d = np.array([1.0], dtype=np.float32)
+        else:
+            raw_taper = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, shift_vox, dtype=np.float32)))
+            taper_1d = np.asarray(0.35 + 0.65 * raw_taper, dtype=np.float32)
+        taper = taper_1d.reshape((shift_vox,) + (1,) * (moved.ndim - 1))
 
         if direction > 0:
             # High-index peripheral anatomy folds circularly onto low-index side of reduced FOV
@@ -57,7 +75,7 @@ class WrapAround(BaseArtifactTransform):
                 t_eff = taper[:eff_len]
                 out[dst_start:dst_end] = out[dst_start:dst_end] + blend_gain * slab[:eff_len] * t_eff
                 # Smoothly crop/zero the out-of-FOV peripheral overhang beyond the reduced FOV edge
-                edge_keep = (1.0 - t_eff * float(np.clip(0.35 + 0.65 * self.severity, 0.0, 1.0)))
+                edge_keep = 1.0 - t_eff * edge_atten
                 out[src_start : src_start + eff_len] = out[src_start : src_start + eff_len] * edge_keep
         else:
             # Low-index peripheral anatomy folds circularly onto high-index side of reduced FOV
@@ -71,7 +89,7 @@ class WrapAround(BaseArtifactTransform):
             if eff_len > 0:
                 t_eff = taper[-eff_len:][::-1]
                 out[dst_start:dst_end] = out[dst_start:dst_end] + blend_gain * slab[:eff_len] * t_eff
-                edge_keep = (1.0 - t_eff * float(np.clip(0.35 + 0.65 * self.severity, 0.0, 1.0)))
+                edge_keep = 1.0 - t_eff * edge_atten
                 out[src_start : src_start + eff_len] = out[src_start : src_start + eff_len] * edge_keep
 
         ctx.data = np.ascontiguousarray(np.moveaxis(out, 0, axis))
@@ -83,6 +101,7 @@ class WrapAround(BaseArtifactTransform):
             "shift_vox": shift_vox,
             "fov_len": fov_len,
             "blend_gain": round(blend_gain, 3),
+            "amplitude_scale": round(amp_scale, 4),
         }
 
 

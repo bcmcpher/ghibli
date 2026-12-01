@@ -251,3 +251,58 @@ def test_motion_3d_calibrated_curve_and_unrestricted_overrides(bids_phantom_dir:
         create_artifact(
             "motion_3d", severity=0.5, params={"num_transforms": 4, "times": [0.2, 0.6]}
         ).apply(ctx_err)
+
+
+def test_wave2_zero_intercept_and_amplitude_scale_overrides(bids_phantom_dir: Path) -> None:
+    """Wave 2 structural artifacts exhibit smooth low-severity floors and respect amplitude_scale."""
+    # ghosting_3d
+    ctx_g_lo, _ = _make_t1_context(bids_phantom_dir, seed=920)
+    rec_g_lo = create_artifact("ghosting_3d", severity=0.15).apply(ctx_g_lo)
+    ctx_g_hi, _ = _make_t1_context(bids_phantom_dir, seed=920)
+    rec_g_hi = create_artifact("ghosting_3d", severity=0.75).apply(ctx_g_hi)
+    ctx_g_sc, _ = _make_t1_context(bids_phantom_dir, seed=920)
+    rec_g_sc = create_artifact("ghosting_3d", severity=0.50, params={"amplitude_scale": 1.5}).apply(
+        ctx_g_sc
+    )
+    assert 0.0 < rec_g_lo.params["intensity"] < 0.12 < rec_g_hi.params["intensity"]
+    assert rec_g_sc.params["amplitude_scale"] == pytest.approx(1.5)
+
+    # gibbs_ringing
+    ctx_gb_lo, _ = _make_t1_context(bids_phantom_dir, seed=921)
+    rec_gb_lo = create_artifact("gibbs_ringing", severity=0.10).apply(ctx_gb_lo)
+    ctx_gb_hi, _ = _make_t1_context(bids_phantom_dir, seed=921)
+    rec_gb_hi = create_artifact("gibbs_ringing", severity=0.75).apply(ctx_gb_hi)
+    assert 0.01 < rec_gb_lo.params["alpha"] < 0.20 < rec_gb_hi.params["alpha"]
+
+    # wrap_around
+    ctx_w_lo, _ = _make_t1_context(bids_phantom_dir, seed=922)
+    rec_w_lo = create_artifact("wrap_around", severity=0.15).apply(ctx_w_lo)
+    ctx_w_hi, _ = _make_t1_context(bids_phantom_dir, seed=922)
+    rec_w_hi = create_artifact("wrap_around", severity=0.75).apply(ctx_w_hi)
+    assert 0.01 < rec_w_lo.params["wrap_fraction"] < 0.05 < rec_w_hi.params["wrap_fraction"]
+
+    # fov_cropping
+    ctx_f_lo, _ = _make_t1_context(bids_phantom_dir, seed=923)
+    rec_f_lo = create_artifact(
+        "fov_cropping", severity=0.15, params={"side": "inferior"}
+    ).apply(ctx_f_lo)
+    ctx_f_hi, _ = _make_t1_context(bids_phantom_dir, seed=923)
+    rec_f_hi = create_artifact(
+        "fov_cropping", severity=0.75, params={"side": "inferior"}
+    ).apply(ctx_f_hi)
+    assert 0.01 < rec_f_lo.params["crop_fraction"] < 0.05 < rec_f_hi.params["crop_fraction"]
+
+    # defacing_damage exposes subtle 0.5-3.5% orbitofrontal tip nicking at s=0.15
+    ctx_d_lo, _ = _make_t1_context(bids_phantom_dir, seed=924)
+    rec_d_lo = create_artifact(
+        "defacing_damage", severity=0.15, params={"pattern": "anterior_wedge"}
+    ).apply(ctx_d_lo)
+    ctx_d_hi, _ = _make_t1_context(bids_phantom_dir, seed=924)
+    rec_d_hi = create_artifact(
+        "defacing_damage", severity=0.80, params={"pattern": "anterior_wedge"}
+    ).apply(ctx_d_hi)
+    assert 0.3 <= rec_d_lo.params["brain_voxels_damaged_pct"] <= 4.0
+    assert (
+        rec_d_hi.params["brain_voxels_damaged_pct"]
+        > rec_d_lo.params["brain_voxels_damaged_pct"] + 5.0
+    )

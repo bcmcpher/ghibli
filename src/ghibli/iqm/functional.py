@@ -7,7 +7,7 @@ All metrics—including framewise motion estimates—are quantified solely from 
 from __future__ import annotations
 
 import numpy as np
-from scipy import stats
+from scipy import ndimage, stats
 
 from ghibli.io.orientation import compute_anatomical_priors
 from ghibli.iqm.structural import compute_efc, compute_fwhm, compute_gsr
@@ -15,29 +15,124 @@ from ghibli.iqm.structural import compute_efc, compute_fwhm, compute_gsr
 _EPS = 1e-6
 
 
+def _compute_epi_automask(mean_vol: np.ndarray, fallback_mask: np.ndarray) -> np.ndarray:
+    """AFNI 3dClipLevel/3dAutomask-style tight EPI brain mask for MRIQC-aligned BOLD IQMs.
+
+    Seeds the iterative half-median clip level from ``fallback_mask`` (Otsu foreground) so
+    elevated Rician background floors never capture air voxels, then applies morphological
+    opening, largest connected component extraction, and hole filling to exclude dim EPI
+    rim, scalp, and susceptibility-border voxels.
+    """
+    fg_vals = mean_vol[fallback_mask]
+    fg_pos = fg_vals[fg_vals > 0.0]
+    if fg_pos.size < 64:
+        return fallback_mask
+
+    clip = 0.5 * float(np.median(fg_pos))
+    for _ in range(10):
+        above = fg_pos[fg_pos >= clip]
+        if above.size < 32:
+            break
+        new_clip = 0.5 * float(np.median(above))
+        if abs(new_clip - clip) <= 1e-4 * max(clip, 1.0):
+            clip = new_clip
+            break
+        clip = new_clip
+
+    mask = (mean_vol >= clip) & fallback_mask
+    opened = ndimage.binary_opening(mask, iterations=1)
+    if int(opened.sum()) >= 64:
+        mask = opened
+    lbl, n_comp = ndimage.label(mask)
+    if n_comp > 0:
+        counts = np.bincount(lbl.ravel())
+        counts[0] = 0
+        mask = lbl == int(np.argmax(counts))
+    mask = ndimage.binary_fill_holes(mask)
+    return mask if int(mask.sum()) >= 64 else fallback_mask
+
+
+def _detect_dummy_trs(global_sig: np.ndarray) -> int:
+    """Detect initial non-steady-state T1 saturation TRs without triggering on smooth drift."""
+    n_t = int(global_sig.shape[0])
+    if n_t < 12:
+        return 0
+    steady_start = min(10, n_t // 4)
+    steady = global_sig[steady_start:]
+    gs_med = float(np.median(steady))
+    gs_mad = float(np.median(np.abs(steady - gs_med))) + _EPS
+    diffs = np.abs(np.diff(steady))
+    diff_med = float(np.median(diffs))
+    diff_mad = float(np.median(np.abs(diffs - diff_med))) + _EPS
+    step_thresh = max(diff_med + 3.0 * 1.4826 * diff_mad, 3.0 * diff_med, 0.02 * abs(gs_med))
+
+    max_check = min(10, n_t - 5)
+    dummy_trs = 0
+    for t in range(max_check):
+        # True T1 non-steady-state saturation starts elevated above steady state and decays downward
+        elevated = (float(global_sig[t]) - gs_med) > max(3.5 * 1.4826 * gs_mad, 0.03 * abs(gs_med))
+        steep_drop = (float(global_sig[t]) - float(global_sig[t + 1])) > step_thresh
+        if elevated and steep_drop:
+            dummy_trs = t + 1
+        else:
+            break
+    return dummy_trs
+
+
 def compute_dvars_series(
-    data_4d: np.ndarray, brain_mask: np.ndarray
+    data_4d: np.ndarray,
+    brain_mask: np.ndarray,
+    intensity_normalization: float = 1000.0,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Compute raw DVARS (dvars_nstd), standardized DVARS (dvars_std / fMRIPrep std_dvars), and voxel-std DVARS."""
+    """Compute MRIQC/Nipype-aligned DVARS (dvars_nstd, dvars_std, dvars_vstd; Nichols 2017).
+
+    Normalizes brain median intensity to ``intensity_normalization`` (default 1000.0) so
+    ``dvars_nstd`` is invariant to scanner gain/scaling (e.g. Philips floating-point scale),
+    uses robust IQR temporal SD (``IQR / 1.349``) with unclipped lag-1 autocorrelation
+    (``ar1``) to compute per-voxel expected temporal-difference SD ``sd_d``, and normalizes
+    ``dvars_std = dvars_nstd / mean(sd_d)``.
+    """
     ts = data_4d[brain_mask].astype(np.float64)  # (V, T)
-    if ts.shape[1] < 2 or ts.shape[0] < 8:
-        z = np.zeros(max(1, ts.shape[1]), dtype=np.float32)
+    n_t = ts.shape[1]
+    if n_t < 2 or ts.shape[0] < 8:
+        z = np.zeros(max(1, n_t), dtype=np.float32)
         return z, z, z
 
-    diff = np.diff(ts, axis=1)
+    if intensity_normalization > 0.0:
+        med_fg = float(np.median(ts))
+        if med_fg > _EPS:
+            ts = ts * (float(intensity_normalization) / med_fg)
+
+    q75, q25 = np.percentile(ts, [75.0, 25.0], axis=1)
+    iqr_sd = (q75 - q25) / 1.349
+    keep = iqr_sd > 1e-3
+    if int(np.sum(keep)) >= 8:
+        ts_k = ts[keep]
+        vox_sd = iqr_sd[keep]
+    else:
+        raw_sd = np.std(ts, axis=1)
+        keep_raw = raw_sd > _EPS
+        if int(np.sum(keep_raw)) < 8:
+            z = np.zeros(n_t, dtype=np.float32)
+            return z, z, z
+        ts_k = ts[keep_raw]
+        vox_sd = raw_sd[keep_raw]
+
+    diff = np.diff(ts_k, axis=1)
     dvars_nstd = np.sqrt(np.mean(diff**2, axis=0))
 
-    vox_sd = np.std(ts, axis=1)
-    v0 = ts[:, :-1] - np.mean(ts[:, :-1], axis=1, keepdims=True)
-    v1 = ts[:, 1:] - np.mean(ts[:, 1:], axis=1, keepdims=True)
+    v0 = ts_k[:, :-1] - np.mean(ts_k[:, :-1], axis=1, keepdims=True)
+    v1 = ts_k[:, 1:] - np.mean(ts_k[:, 1:], axis=1, keepdims=True)
     ar1 = np.sum(v0 * v1, axis=1) / (
-        np.sqrt(np.sum(v0**2, axis=1) * np.sum(v1**2, axis=1)) + _EPS
+        np.sqrt(np.sum(v0**2, axis=1) * np.sum(v1**2, axis=1)) + 1e-12
     )
-    ar1 = np.clip(ar1, -0.95, 0.95)
-    expected_sd = np.sqrt(np.maximum(np.mean(2.0 * (1.0 - ar1) * (vox_sd**2)), _EPS))
-    dvars_std = dvars_nstd / (expected_sd + _EPS)
+    ar1 = np.clip(ar1, -0.9999, 0.9999)
 
-    vox_norm = diff / (vox_sd[:, None] + _EPS)
+    expected_diff_sd_vox = np.sqrt(np.maximum(2.0 * (1.0 - ar1), 0.0)) * vox_sd
+    expected_sd_mean = float(np.mean(expected_diff_sd_vox))
+    dvars_std = dvars_nstd / (expected_sd_mean + _EPS)
+
+    vox_norm = diff / (expected_diff_sd_vox[:, None] + _EPS)
     dvars_vstd = np.sqrt(np.mean(vox_norm**2, axis=0))
 
     pad = np.array([0.0], dtype=np.float64)
@@ -102,11 +197,11 @@ def extract_functional_iqms(
 
     mean_vol = np.mean(arr, axis=3)
     priors = compute_anatomical_priors(mean_vol)
-    brain = priors.brain_mask
+    brain = _compute_epi_automask(mean_vol, priors.brain_mask)
     bg = priors.bg_mask
 
     fg_mean = float(np.mean(mean_vol[brain]))
-    fg_std = float(np.std(mean_vol[brain]))
+    fg_std = float(np.std(mean_vol[brain], ddof=1)) if int(brain.sum()) > 1 else 0.0
     snr = float(fg_mean / (fg_std + _EPS))
     efc = compute_efc(mean_vol)
     fg_e = float(np.mean(mean_vol[brain].astype(np.float64) ** 2))
@@ -117,8 +212,14 @@ def extract_functional_iqms(
     gsr_x = compute_gsr(mean_vol, brain, axis=0)
     gsr_y = compute_gsr(mean_vol, brain, axis=1)
 
-    ts = arr[brain].astype(np.float64)  # (V, T)
-    if n_t > 1:
+    ts_all = arr[brain].astype(np.float64)  # (V, T)
+    global_sig_all = np.mean(ts_all, axis=0)
+    dummy_trs = _detect_dummy_trs(global_sig_all)
+    steady_arr = arr[..., dummy_trs:] if 0 < dummy_trs < n_t - 4 else arr
+    ts = steady_arr[brain].astype(np.float64)
+    n_steady = ts.shape[1]
+
+    if n_steady > 1:
         t_mean = np.mean(ts, axis=1)
         t_std = np.std(ts, axis=1) + _EPS
         tsnr_vox = t_mean / t_std
@@ -127,21 +228,21 @@ def extract_functional_iqms(
     else:
         tsnr, tsnr_iqr = 0.0, 0.0
 
-    dvars_nstd_s, dvars_std_s, dvars_vstd_s = compute_dvars_series(arr, brain)
-    dvars_nstd = float(np.mean(dvars_nstd_s[1:])) if n_t > 1 else 0.0
-    dvars_std = float(np.mean(dvars_std_s[1:])) if n_t > 1 else 0.0
-    dvars_vstd = float(np.mean(dvars_vstd_s[1:])) if n_t > 1 else 0.0
+    dvars_nstd_s, dvars_std_s, dvars_vstd_s = compute_dvars_series(steady_arr, brain)
+    dvars_nstd = float(np.mean(dvars_nstd_s[1:])) if n_steady > 1 else 0.0
+    dvars_std = float(np.mean(dvars_std_s[1:])) if n_steady > 1 else 0.0
+    dvars_vstd = float(np.mean(dvars_vstd_s[1:])) if n_steady > 1 else 0.0
 
     # Strictly image-derived FD proxy (never reads simulation metadata)
-    fd_series = estimate_fd_proxy(arr, brain, zooms)
+    fd_series = estimate_fd_proxy(steady_arr, brain, zooms)
     fd_mean = float(np.mean(fd_series))
     fd_max = float(np.max(fd_series))
     fd_num = int(np.sum(fd_series > 0.2))
-    fd_perc = float(100.0 * fd_num / max(1, n_t))
+    fd_perc = float(100.0 * fd_num / max(1, n_steady))
 
     med_ts = np.median(ts, axis=1)
     aqi_vals: list[float] = []
-    for t in range(n_t):
+    for t in range(n_steady):
         r, _ = stats.spearmanr(ts[:, t], med_ts)
         if np.isfinite(r):
             aqi_vals.append(float(1.0 - r))
@@ -154,20 +255,11 @@ def extract_functional_iqms(
     global_sig = np.mean(ts, axis=0)
     gs_mean = float(np.mean(global_sig)) + _EPS
     global_signal_cv = float(np.std(global_sig) / gs_mean)
-    if n_t > 2:
-        t_norm = np.linspace(0.0, 1.0, n_t)
+    if n_steady > 2:
+        t_norm = np.linspace(0.0, 1.0, n_steady)
         slope = float(np.polyfit(t_norm, global_sig / gs_mean, 1)[0])
     else:
         slope = 0.0
-
-    gs_med = float(np.median(global_sig))
-    gs_mad = float(np.median(np.abs(global_sig - gs_med))) + _EPS
-    dummy_trs = 0
-    for t in range(min(5, n_t)):
-        if abs(global_sig[t] - gs_med) > 3.5 * 1.4826 * gs_mad:
-            dummy_trs += 1
-        else:
-            break
 
     return {
         "snr": round(snr, 5),

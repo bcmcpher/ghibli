@@ -2,7 +2,8 @@
 
 Exercises:
 - Loading curated scanner profiles from `configs/sites_catalog.yaml`
-  (`Siemens_3T_32ch`, `GE_15T_8ch`, `Philips_3T_16ch`, `Siemens_3T_64ch_HighAccel`)
+  (`Siemens_3T_32ch`, `Siemens_3T_64ch_HighAccel`, `Siemens_3T_Trio_32ch`,
+  `Philips_3T_16ch`, `GE_3T_32ch`, `GE_15T_8ch`)
   plus `NativeSite(passthrough=True)` as an untouched reference.
 - Part 4a (Clean Same-Subject Site Comparison):
   1 clean scan per site -> blind IQM extraction -> visual comparison (shared Native window,
@@ -60,7 +61,16 @@ def _render_sites_comparison(
     fig = plt.figure(figsize=(3.3 * n_sites, 11.2))
     gs = fig.add_gridspec(4, n_sites, height_ratios=[1.0, 1.0, 1.0, 1.05], hspace=0.28, wspace=0.12)
 
-    colors = ["#222222", "#1f77b4", "#d62728", "#2ca02c", "#9467bd"]
+    colors = [
+        "#222222",
+        "#1f77b4",
+        "#d62728",
+        "#2ca02c",
+        "#9467bd",
+        "#ff7f0e",
+        "#17becf",
+        "#8c564b",
+    ]
     ax_hist_brain = fig.add_subplot(gs[3, : max(1, n_sites // 2 + 1)])
     ax_hist_bg = fig.add_subplot(gs[3, max(1, n_sites // 2 + 1) :])
 
@@ -264,7 +274,9 @@ def run_step(
             common.CheckResult(
                 step="04_multisite_simulation",
                 name="clean_site_diversity",
-                status="pass" if len(site_order) == 5 else "fail",
+                status="pass"
+                if (len(curated_sites) >= 4 and len(site_order) == len(curated_sites) + 1)
+                else "fail",
                 metric=f"{len(site_order)} site conditions generated (Native + {len(curated_sites)} curated)",
                 detail="All curated scanner profiles applied cleanly to the same baseline subject.",
             )

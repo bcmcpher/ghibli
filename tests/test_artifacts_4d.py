@@ -165,3 +165,27 @@ def test_bold_motion_4d_trajectory_is_temporally_continuous(bids_phantom_dir: Pa
     series = com[best_ax]
     corr = float(np.corrcoef(series[:-1], series[1:])[0, 1])
     assert corr > 0.55
+
+
+def test_bold_iqm_v2_gain_invariant_dvars_and_dummy_tr_handling(bids_phantom_dir: Path) -> None:
+    """BOLD IQM v2 DVARS must be scanner-gain invariant, catch leading dummy TRs, and ignore smooth drift."""
+    ctx = _make_4d_context(bids_phantom_dir, "bold", seed=91)
+    # 1. Scanner-gain invariance (e.g. Philips 500x intensity scaling)
+    iqm_base = extract_functional_iqms(ctx.data, ctx.zooms)
+    iqm_scaled = extract_functional_iqms(ctx.data * 500.0, ctx.zooms)
+    for key in ("dvars_nstd", "dvars_std", "dvars_vstd", "snr", "tsnr"):
+        assert np.isclose(iqm_base[key], iqm_scaled[key], rtol=1e-3, atol=1e-3), key
+
+    # 2. Leading T1 non-steady-state dummy TRs are detected and excluded from tSNR / DVARS
+    arr_dum = ctx.data.copy()
+    arr_dum[..., 0] *= 1.45
+    arr_dum[..., 1] *= 1.20
+    iqm_dum = extract_functional_iqms(arr_dum, ctx.zooms)
+    assert iqm_dum["dummy_trs"] >= 2.0
+    assert abs(iqm_dum["tsnr"] - iqm_base["tsnr"]) / max(iqm_base["tsnr"], 1.0) < 0.15
+
+    # 3. Smooth linear temporal drift does not trigger false dummy_trs
+    ctx_drift = _make_4d_context(bids_phantom_dir, "bold", seed=92)
+    create_artifact("temporal_drift", severity=0.55).apply(ctx_drift)
+    iqm_drift = extract_functional_iqms(ctx_drift.data, ctx_drift.zooms)
+    assert iqm_drift["dummy_trs"] == 0.0

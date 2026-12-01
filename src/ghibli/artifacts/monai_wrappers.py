@@ -41,14 +41,23 @@ class GibbsRinging(BaseArtifactTransform):
     qc_weight = 0.85
 
     def _apply_impl(self, ctx: ScanContext) -> dict[str, Any]:
-        alpha = float(self.params.get("alpha", 0.25 + 0.45 * self.severity))
-        alpha = float(np.clip(alpha, 0.05, 0.80))
+        amp_scale = float(self.params.get("amplitude_scale", 1.0))
+        # Wave 2 zero-intercept curve exposes subtle partial-Fourier ringing (alpha ~0.10-0.30)
+        # while retaining heavy truncation headroom (alpha ~0.75 at s=1.0).
+        raw_alpha = float(
+            self.params.get("alpha", (0.75 * (self.severity**0.70)) * amp_scale)
+        )
+        alpha = float(np.clip(raw_alpha, 0.01, 0.85))
 
         tensor, was_4d = _to_channel_first_tensor(ctx.data, ctx.torch_device)
         transform = GibbsNoise(alpha=alpha)
         out = transform(tensor)
         ctx.data = np.maximum(_from_channel_first_tensor(out, was_4d), 0.0)
-        return {"engine": "monai.GibbsNoise", "alpha": round(alpha, 4)}
+        return {
+            "engine": "monai.GibbsNoise",
+            "alpha": round(alpha, 4),
+            "amplitude_scale": round(amp_scale, 4),
+        }
 
 
 class RFSpike(BaseArtifactTransform):

@@ -72,6 +72,27 @@ CORE_IQMS_BY_MODALITY: dict[str, list[str]] = {
         "iqm_qi1",
         "iqm_qi2",
     ],
+    "T2w": [
+        "iqm_cjv",
+        "iqm_cnr",
+        "iqm_efc",
+        "iqm_fber",
+        "iqm_fwhm_avg",
+        "iqm_fwhm_x",
+        "iqm_fwhm_y",
+        "iqm_fwhm_z",
+        "iqm_inu_med",
+        "iqm_inu_range",
+        "iqm_snr_wm",
+        "iqm_snr_gm",
+        "iqm_snr_total",
+        "iqm_snrd_total",
+        "iqm_wm2max",
+        "iqm_summary_bg_mean",
+        "iqm_summary_bg_stdv",
+        "iqm_qi1",
+        "iqm_qi2",
+    ],
     "bold": [
         "iqm_snr",
         "iqm_efc",
@@ -83,6 +104,7 @@ CORE_IQMS_BY_MODALITY: dict[str, list[str]] = {
         "iqm_tsnr_iqr",
         "iqm_dvars_nstd",
         "iqm_dvars_std",
+        "iqm_dvars_vstd",
         "iqm_fd_mean",
         "iqm_aqi",
         "iqm_aor",
@@ -707,8 +729,8 @@ def main() -> None:
     parser.add_argument(
         "--modalities",
         nargs="+",
-        default=["T1w", "bold", "dwi"],
-        choices=["T1w", "bold", "dwi"],
+        default=["T1w", "T2w", "bold", "dwi"],
+        choices=["T1w", "T2w", "bold", "dwi"],
     )
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)

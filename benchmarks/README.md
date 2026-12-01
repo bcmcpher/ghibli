@@ -260,3 +260,22 @@ Tracked in [`references/stage2c_nonlinear_and_robust_qc.json`](references/stage2
 ```bash
 uv run --no-sync python benchmarks/04b_nonlinear_and_robust_qc_transfer.py
 ```
+
+---
+
+## Stage 2D Results: External DWI (`eddy_qc`) & `T2w`/BOLD QA Cross-Check, Non-Gaussianity Audit & Seeded rs-FC
+
+Tracked in [`references/stage2d_dwi_t2w_qa_and_rsfc.json`](references/stage2d_dwi_t2w_qa_and_rsfc.json) via [`04c_dwi_t2w_qa_and_rsfc_benchmark.py`](04c_dwi_t2w_qa_and_rsfc_benchmark.py):
+
+1. **ON-Harmony External QA Cross-Check (`all_idps.csv`, 8 Scanners — Zero New Preprocessing):**
+   - **DWI vs. Official FSL `eddy_qc` (`QUAD`, `n = 165`):** `mean_fd` vs. `dMRI_qc_mot_rel` (`scan ρ = +0.579`, **site-median `+0.786`**), `raw_num_bad_slices` vs. `dMRI_eddy_outlier` (`+0.463`, **site-median `+0.788`**), `raw_neighbor_corr` vs. `dMRI_qc_cnr_avg_2` (`+0.585`), `raw_b0_snr` vs. `dMRI_qc_cnr_avg_1` (`+0.516`).
+   - **BOLD vs. MRIQC/UKB (`n = 99`):** `fwhm_avg` (`+0.979`), `efc` (`+0.977`), `snr` (`+0.962`), `tsnr` (`+0.849`), `fd_mean` vs. `rfMRI_head_motion` (`+0.738`).
+   - **`T2w` vs. MRIQC `T2w_*` (`n = 165`):** `snrd_total` (`+0.628`), `efc` (`+0.552`), `fwhm_y` (`+0.690` / `+0.833` site-median); also flagged `T2w` inverted tissue polarity (`WM < GM < CSF`) for future tissue-class SNR ordering.
+2. **Multi-Modality Non-Gaussianity Audit (`ON-Harmony`):** `79.3%–86.4%` of acquisition IQMs across `T1w`/`T2w`/`bold`/`dwi` reject Shapiro-Wilk normality (`p < 0.01`, `|Skew| = 0.83–1.69`, `|Kurt| = 1.45–5.17`), vs. only `5.0%` of Fisher-$z$ `RestingState_fMRI_FC_d25` (`|Skew| = 0.197`, `|Kurt| = 0.453`) and `30.0%` of `FreeSurfer_Cortical_Thickness` (`|Skew| = 0.286`).
+3. **Seeded Resting-State FC Preservation (`6 subj × 6 sites × 3 conditions = 108` runs):** Blind `ghibli` BOLD IQMs achieved **`100.0%` severe-corruption recall** and **`100.0%` clean retention**; ungated ComBat/CovBat barely improved corrupted rs-FC (`r = 0.626 → 0.633`, fingerprinting `45.4%`), whereas **Blind QC-Gated + CovBat** raised `Mean FC r` to **`0.723`**, cut Fisher-$z$ MAE by **`-20.0%`** (`0.392 → 0.314`), and lifted cross-site subject fingerprinting accuracy from **`45.4% → 59.7%`**.
+
+### Quickstart (Stage 2D)
+
+```bash
+uv run --no-sync python benchmarks/04c_dwi_t2w_qa_and_rsfc_benchmark.py --n-subjects 6 --workers 6
+```

@@ -21,6 +21,8 @@ benchmark_output/
 *.nii.gz
 !tests/**/*.nii
 !tests/**/*.nii.gz
+*.docx
+*.pdf
 
 # OS / editor artifacts
 .DS_Store

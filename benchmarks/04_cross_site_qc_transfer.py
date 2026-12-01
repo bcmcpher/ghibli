@@ -143,7 +143,7 @@ def _load_mrart_labeled(mrart_iqms_tsv: Path, mrart_scores_tsv: Path) -> pd.Data
         scores = scores.rename(columns={scores.columns[0]: "bids_name"})
     df = iqm.merge(scores[["bids_name", "score"]], on="bids_name", how="inner")
     df["scan_id"] = df["bids_name"].astype(str)
-    df["subject"] = df["subject"].astype(str).str.strip()
+    df["subject"] = df["subject"].astype(str).str.strip().str.zfill(6)
     df["site_id"] = "MRART_Prisma"
     df["score"] = pd.to_numeric(df["score"], errors="coerce").astype(int)
     return df

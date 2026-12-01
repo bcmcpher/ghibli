@@ -1,6 +1,6 @@
 # Step 2B: Empirical Bounds, Open Multi-Site Datasets & Site-vs-Session Variance Review
 
-> **Status:** User-reviewed & synthesized — Decisions recorded below; ready for Stage 2 execution following final sign-off on Wave 1 vs. Wave 2 artifact refinements.
+> **Status:** Completed — Stage 2 (Phases 2.0–2.3), Stage 2B cross-site QC transfer, deterministic `ghibli replay`, BOLD IQM v2 alignment, and both Wave 1 & Wave 2 artifact calibrations are implemented and verified (`55/55` tests passing). Retained here as the permanent empirical reference archive.
 > **Purpose:** Ground `ghibli`'s multi-site scanner profiles (`configs/sites_catalog.yaml`, `SiteProfileConfig`) and all 17 artifact severity curves in **real empirical ranges observed in traveling-subject ("human phantom"), physical phantom, and multi-site clinical cohorts**—avoiding circular validation against ComBat/CovBat statistical assumptions.
 
 ---

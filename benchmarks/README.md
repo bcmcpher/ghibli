@@ -189,10 +189,10 @@ Tracked in [`references/stage2_empirical_site_targets.json`](references/stage2_e
 | **SRPBS Real `T1w` (`ghibli` / MRIQC)** | 106 | 12 | `55.6 → 0.04 → 0.03` / `103.7 → 0.03 → 0.02` | 0.788 / 0.802 | `21.40 → 13.28 → 12.38` / `18.56 → 13.96 → 13.54` | `0.980 → 0.119` / `0.977 → 0.093` | `0.978 → 0.845 → 0.797` / `0.976 → 0.922 → 0.815` | *(clean real)* |
 | **SPINS Real `T1w`** *(upgrades)* | 42 | 4 | `222.1 → 0.02 → 0.02` | 0.770 | `20.30 → 16.61 → 16.73` | `1.000 → 0.107` | `1.000 → 0.866 → 0.858` | *(clean real)* |
 | **ghibli Sim Clean `T1w`** | 72 | 6 | `44.3 → 0.06 → 0.04` | 0.494 | `4.47 → 4.01 → 4.05` | `0.976 → 0.158` | `0.981 → 0.282 → 0.280` | *(clean sim)* |
-| **ghibli Sim `T1w` + Artifacts** | 216 | 6 | `8.5 → 0.14 → 0.09` | 0.153 | `3.81 → 2.86 → 2.63` | `0.898 → 0.354` | `0.915 → 0.871 → 0.869` | **`0.724 → 0.828`** |
-| **ON-Harmony Real `bold`** | 106 | 8 | `21.2 → 0.09 → 0.09` | 0.439 | `13.73 → 9.00 → 8.77` | `0.987 → 0.210` | `0.997 → 0.800 → 0.719` | *(clean real)* |
-| **SRPBS Real `bold` (`ghibli` / MRIQC)** | 405 | 12 | `152.1 → 0.03 → 0.02` / `75.7 → 0.04 → 0.03` | 0.564 / 0.514 | `12.08 → 6.69 → 6.45` / `8.68 → 5.65 → 5.49` | `0.987 → 0.198` / `0.992 → 0.233` | `0.991 → 0.927 → 0.861` / `0.997 → 0.879 → 0.853` | *(clean real)* |
-| **ghibli Sim `bold` + Artifacts** | 72 | 6 | `1.1 → 0.16 → 0.07` | 0.074 | `5.59 → 5.13 → 4.72` | `0.637 → 0.292` | `0.641 → 0.757 → 0.751` | **`0.874 → 0.892`** |
+| **ghibli Sim `T1w` + Artifacts** | 216 | 6 | `8.5 → 0.14 → 0.09` | 0.153 | `3.78 → 2.86 → 2.64` | `0.897 → 0.356` | `0.919 → 0.869 → 0.867` | **`0.727 → 0.825`** |
+| **ON-Harmony Real `bold`** | 106 | 8 | `25.1 → 0.08 → 0.07` | 0.440 | `14.35 → 8.70 → 8.17` | `0.937 → 0.178` | `0.970 → 0.594 → 0.572` | *(clean real)* |
+| **SRPBS Real `bold` (`ghibli` / MRIQC)** | 405 | 12 | `76.5 → 0.02 → 0.02` / `70.2 → 0.04 → 0.03` | 0.476 / 0.484 | `11.67 → 6.43 → 6.27` / `9.63 → 6.75 → 6.57` | `0.995 → 0.197` / `0.989 → 0.247` | `0.996 → 0.768 → 0.758` / `0.997 → 0.888 → 0.842` | *(clean real)* |
+| **ghibli Sim `bold` + Artifacts** | 72 | 6 | `1.0 → 0.16 → 0.06` | 0.069 | `5.68 → 5.13 → 4.55` | `0.595 → 0.257` | `0.619 → 0.707 → 0.657` | **`0.854 → 0.873`** |
 | **ON-Harmony Real `dwi`** | 165 | 8 | `128.4 → 0.05 → 0.05` | 0.638 | `7.87 → 5.57 → 5.47` | `0.976 → 0.195` | `0.997 → 0.968 → 0.809` | *(clean real)* |
 | **ghibli Sim `dwi` + Artifacts** | 72 | 6 | `2.8 → 0.22 → 0.10` | 0.163 | `5.96 → 4.22 → 3.90` | `0.868 → 0.312` | `0.890 → 0.741 → 0.767` | **`0.618 → 0.717`** |
 
@@ -222,14 +222,14 @@ Tracked in [`references/stage2b_cross_site_qc_transfer.json`](references/stage2b
 1. **Experiment 1 — Real MR-ART Prisma Classifier → 26 Real Unseen Scanners (`ON-Harmony`, `SRPBS`, `SPINS`):**
    - **Raw deployment fails catastrophically on unseen scanners** (reproducing Esteban et al., 2017): clean traveling-subject false-positive rates hit **`73.9%`** on `ON-Harmony` (100% cross-site FPR range), **`80.2%`** on `SRPBS` (`18.9%` severe), and **`100.0%`** on `SPINS` (`64.3%` severe).
    - **Prevalence-mismatch warning:** Naive unlabeled pooling of motion-heavy MR-ART with 100%-clean unseen sites shifts the clean sites toward MR-ART's motion-heavy mean (`76%–100%` FPR). **Clean-anchored ComBat/CovBat** collapses clean FPR to **`7.1%–29.1%`** (ComBat) / **`26.2%–37.0%`** (CovBat), reduces severe FPR to **`0.0%–0.9%`**, and cuts `Site E[Score] SD` by **12×–22×** while keeping MR-ART CV AUC at **`0.963–0.992`**.
-2. **Experiment 2 — Zero-Shot Transfer of Real MR-ART Classifier → 6 Curated Simulated Scanners (`n = 144` held-out scans):**
-   - **Raw:** `Macro-F1 = 0.187`, `QWK = 0.192`, `Clean FPR = 100.0%` (despite `AUC = 0.949`).
-   - **Unsupervised ComBat / CovBat (zero target QC labels):** Rescues clinical transfer to **`Macro-F1 = 0.706 / 0.697`**, **`QWK = 0.778 / 0.788`**, **`Clean FPR = 50.0% / 37.5%`**, with **`94.8%–99.0%` motion recall**.
-   - **Prevalence-shift stress test** (1 site at ~89% motion, 1 site at ~20% motion): Still rescues overall transfer (`Macro-F1 = 0.687 / 0.668`, `QWK = 0.765 / 0.770`), while transparently quantifying the prevalence-confounding penalty on worst-site F1 (`0.648 → 0.468`, with CovBat bounding `Site FPR Range` at `0.375` vs. ComBat `0.625`).
+2. **Experiment 2 — Zero-Shot Transfer of Real MR-ART Classifier → 6 Curated Simulated Scanners (`n = 144` held-out scans, `400` strictly non-overlapping MR-ART training scans):**
+   - **Raw:** `Macro-F1 = 0.213`, `QWK = 0.245`, `Clean FPR = 100.0%` (despite `AUC = 0.935`).
+   - **Unsupervised ComBat / CovBat (zero target QC labels):** Rescues clinical transfer to **`Macro-F1 = 0.744 / 0.712`**, **`QWK = 0.809 / 0.798`**, **`Clean FPR = 41.7% / 35.4%`** with **`95.8%–99.0%` motion recall** (`Site FPR Range = 0.375 / 0.250`).
+   - **Prevalence-shift stress test** (1 site at ~89% motion, 1 site at ~20% motion): Still rescues overall transfer (`Macro-F1 = 0.731 / 0.686`, `QWK = 0.797 / 0.781`), while transparently quantifying the prevalence-confounding penalty on worst-site F1 (`0.689 → 0.468`, with CovBat bounding `Site FPR Range` at `0.375` vs. ComBat `0.750`).
 3. **Experiment 3 — Multimodal Leave-One-Site-Out (5→1) & Single-Site-Trained (1→5) `defect_burden R²`:**
-   - **`T1w` (`n = 216`):** LOSO `R²` jumps **`0.604 → 0.816` (ComBat) / `0.813` (CovBat)** (`Worst-Site R²`: **`-0.057 → +0.734`**); Single-Site (1→5) Mean `R²` jumps **`0.516 → 0.770`**.
+   - **`T1w` (`n = 216`):** LOSO `R²` jumps **`0.618 → 0.816` (ComBat) / `0.814` (CovBat)** (`Worst-Site R²`: **`+0.019 → +0.749`**); Single-Site (1→5) Mean `R²` jumps **`0.535 → 0.773`**.
    - **`dwi` (`n = 72`):** LOSO `R²` jumps **`0.577 → 0.721` / `0.700`** (`Worst-Site R²`: **`0.243 → 0.522`**); Single-Site (1→5) Mean `R²` jumps **`0.411 → 0.632`**.
-   - **`bold` (`n = 72`):** High baseline out-of-site transfer (`LOSO R² = 0.895 → 0.902` oracle), with Single-Site (1→5) Mean `R²` improving **`0.692 → 0.708 → 0.712`**.
+   - **`bold` (`n = 72`):** High baseline out-of-site transfer (`LOSO R² = 0.892 → 0.898` oracle), with Single-Site (1→5) Mean `R²` improving **`0.673 → 0.701 → 0.702`** (`0.759` oracle).
 
 ### Quickstart (Stage 2B)
 

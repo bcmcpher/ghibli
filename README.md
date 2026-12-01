@@ -125,6 +125,15 @@ uv run --no-sync ghibli generate \
   --device auto
 ```
 
+### 3b. (Optional) Deterministic Zero-Disk Replay (`ghibli replay`)
+Every `manifest.tsv` row records complete deterministic replay provenance (`seed`, `site_seed`, `coupled_trajectory`, `rotate_dwi_bvecs`, `noise_calibration`, `planned_artifacts_json`, and `brain_mask_path`) alongside `simulation_config_resolved.yaml`, with CPU-anchored Gaussian RNG draws for cross-device reproducibility. When running large sweeps with `output.save_nifti: false`, any simulated scan can be recreated bit-for-bit on demand from the read-only source NIfTI:
+```bash
+uv run --no-sync ghibli replay \
+  --manifest ./demo_manifest.tsv \
+  --scan-id sub-01_run-01_desc-Siemens3T32ch_T1w \
+  --out ./replayed_scan.nii.gz
+```
+
 ### 4. Independently Extract Blind NiPreps IQMs (or Run Real MRIQC / fMRIPrep / QSIPrep)
 ```bash
 uv run --no-sync ghibli extract-iqms \
@@ -215,7 +224,11 @@ uv run --no-sync python tutorials/getting_started/run_all.py \
 
 - **Stage 1B Empirical `motion_3d` Calibration (`benchmarks/02_motion_calibration.py`, `n = 25` clean MR-ART Score 1 subjects × 8 severities):** Calibrates `Motion3D` (`4.4·s^2.25` deg, `3.5·s^2.25` mm, `n = 6` coupled k-space segments, `bspline` interpolation) so interior severities anchor cleanly to empirical MR-ART clinical grades (composite Score 2 crossing `s* = 0.44`, Score 3 `s* = 0.64`, within-subject monotonicity `ρ = 0.93–1.00`, smooth out-of-subject MR-ART classifier transfer `E[Score]: 1.29 → 1.84 → 2.63 → 3.00`) while preserving sub-clinical and above-Score-3 headroom plus unrestricted physical overrides (`amplitude_scale`, `degrees`, `translation`, `num_transforms`, `times`, `image_interpolation`) for regimes outside MR-ART.
 
-See [benchmarks/README.md](benchmarks/README.md) for the full Stage 1A v1 → v2 22-metric table, Stage 1B `motion_3d` calibration results, and tracked aggregate reference baselines ([mrart_stage1a_v2_baseline.json](benchmarks/references/mrart_stage1a_v2_baseline.json), [mrart_stage1b_motion_calibration.json](benchmarks/references/mrart_stage1b_motion_calibration.json)).
+- **Stage 2 Multi-Site Empirical Grounding, BOLD IQM v2 & Wave 1/2 Calibration (`benchmarks/03a_empirical_site_variance.py`, `benchmarks/03_harmonization_benchmark.py`):** Grounded across **1,230 real traveling-subject scans** (**ON-Harmony `ds004712`** `T1w`/`T2w`/`bold`/`dwi`, **SRPBS** 12 scanners `T1w`/`bold` + official MRIQC, and **SPINS `ds003011`** 3 mid-study scanner upgrades). Upgraded `SiteProfileConfig` with optional 4D EPI/DWI baselines and explicit site-vs-session `bias_field`/`rician_noise` decomposition, re-anchored Wave 1 & Wave 2 artifacts to smooth zero-intercept curves with `amplitude_scale` overrides, grounded `configs/sites_catalog.yaml` to 6 calibrated scanner profiles, and aligned **BOLD IQM v2** (`3dClipLevel` EPI automask + Nichols 2017 / Nipype robust DVARS) across all 405 SRPBS scans (`dvars_std` ρ `+0.947`, `dvars_nstd` `+0.962`, `tsnr` `+0.944`, `snr` `+0.854`, image-only `fd_mean` `+0.867`).
+
+- **Stage 2B Cross-Site Automated QC Transfer (`benchmarks/04_cross_site_qc_transfer.py`):** Quantifies raw cross-site QC failure (`73.9%–100%` clean FPR across 26 real unseen scanners) and demonstrates how clean-anchored / unsupervised ComBat & CovBat rescue zero-shot transfer and out-of-site `defect_burden R²` across `T1w`, `bold`, and `dwi` while characterizing prevalence-shift sensitivity.
+
+See [benchmarks/README.md](benchmarks/README.md) for the full Stage 1A–2B tables and tracked aggregate reference baselines ([mrart_stage1a_v2_baseline.json](benchmarks/references/mrart_stage1a_v2_baseline.json), [mrart_stage1b_motion_calibration.json](benchmarks/references/mrart_stage1b_motion_calibration.json), [stage2_empirical_site_targets.json](benchmarks/references/stage2_empirical_site_targets.json), [stage2_harmonization_baseline.json](benchmarks/references/stage2_harmonization_baseline.json), [stage2b_cross_site_qc_transfer.json](benchmarks/references/stage2b_cross_site_qc_transfer.json)).
 
 ---
 

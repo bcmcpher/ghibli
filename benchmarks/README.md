@@ -12,6 +12,7 @@ Reproducible benchmark scripts, lightweight aggregate reference baselines, and d
 | `02_motion_calibration.py` | **Stage 1B** | **Completed (v1)** | Empirically calibrates coupled CRN `motion_3d` dose-response curves against MR-ART Score 2/3 IQM delta IQRs and out-of-subject MR-ART clinical classifier transfer (`n = 25` Score 1 subjects × 8 severities = 200 scans), while verifying sub-clinical & above-Score-3 headroom and unrestricted physical parameter overrides. |
 | `03a_empirical_site_variance.py` | **Stage 2 (2.1)** | **Completed (v1)** | Extracts blind `ghibli` IQMs across **1,055 real traveling-subject scans** (`ON-Harmony ds004712`, `SRPBS`, `SPINS ds003011`) across `T1w`, `bold`, and `dwi`, decomposing between-scanner, hardware-upgrade (`Trio → Prisma`), and within-scanner scan-rescan variance, plus 12-scanner `T1w` & `bold` cross-validation against official SRPBS MRIQC TSVs. |
 | `03_harmonization_benchmark.py` | **Stage 2 (2.3)** | **Completed (v1)** | Non-circular validation of `configs/sites_catalog.yaml` (6 empirically grounded profiles), 4D EPI/DWI scanner baselines, and site-vs-session `bias_field`/`rician_noise` decomposition against real traveling-subject cohorts, comparing `Raw → ComBat → CovBat` site removal and `defect_burden R²` preservation across `T1w`, `bold`, and `dwi`. |
+| `04_cross_site_qc_transfer.py` | **Stage 2B** | **Completed (v1)** | Benchmarks cross-site automated QC transfer (`Raw` vs. `ComBat` vs. `CovBat`) across 3 regimes: (1) real MR-ART Prisma QC model deployed onto 26 real unseen scanners (`ON-Harmony`, `SRPBS`, `SPINS`), (2) zero-shot MR-ART transfer onto 6 curated simulated scanners + prevalence-shift stress test, and (3) multimodal `T1w`/`bold`/`dwi` Leave-One-Site-Out & single-site defect regression. |
 
 Tracked aggregate reference baselines & literature reviews:
 - **Stage 1A Structural IQM v2 (current):** [`references/mrart_stage1a_v2_baseline.json`](references/mrart_stage1a_v2_baseline.json)
@@ -20,6 +21,7 @@ Tracked aggregate reference baselines & literature reviews:
 - **Step 2B Empirical Bounds, Open Multi-Site Datasets & Site-vs-Session Review:** [`references/empirical_bounds/README.md`](references/empirical_bounds/README.md)
 - **Stage 2 Empirical Traveling-Subject Site/Upgrade/Retest Targets (1,055 real scans):** [`references/stage2_empirical_site_targets.json`](references/stage2_empirical_site_targets.json)
 - **Stage 2 Non-Circular Multi-Site & Harmonization Baseline (`T1w`, `bold`, `dwi`):** [`references/stage2_harmonization_baseline.json`](references/stage2_harmonization_baseline.json)
+- **Stage 2B Cross-Site Automated QC Transfer Baseline:** [`references/stage2b_cross_site_qc_transfer.json`](references/stage2b_cross_site_qc_transfer.json)
 
 ---
 
@@ -207,5 +209,31 @@ uv run --no-sync python benchmarks/03_harmonization_benchmark.py \
   --modalities T1w bold dwi \
   --n-t1-subjects 12 \
   --n-4d-subjects 6 \
+  --workers 6
+```
+
+---
+
+## Stage 2B Results: Cross-Site Automated QC Transfer (`Raw` vs. `ComBat` vs. `CovBat`)
+
+Tracked in [`references/stage2b_cross_site_qc_transfer.json`](references/stage2b_cross_site_qc_transfer.json) (all simulated outputs strictly isolated under `benchmark_output/04_cross_site_qc_transfer/`):
+
+1. **Experiment 1 — Real MR-ART Prisma Classifier → 26 Real Unseen Scanners (`ON-Harmony`, `SRPBS`, `SPINS`):**
+   - **Raw deployment fails catastrophically on unseen scanners** (reproducing Esteban et al., 2017): clean traveling-subject false-positive rates hit **`73.9%`** on `ON-Harmony` (100% cross-site FPR range), **`80.2%`** on `SRPBS` (`18.9%` severe), and **`100.0%`** on `SPINS` (`64.3%` severe).
+   - **Prevalence-mismatch warning:** Naive unlabeled pooling of motion-heavy MR-ART with 100%-clean unseen sites shifts the clean sites toward MR-ART's motion-heavy mean (`76%–100%` FPR). **Clean-anchored ComBat/CovBat** collapses clean FPR to **`7.1%–29.1%`** (ComBat) / **`26.2%–37.0%`** (CovBat), reduces severe FPR to **`0.0%–0.9%`**, and cuts `Site E[Score] SD` by **12×–22×** while keeping MR-ART CV AUC at **`0.963–0.992`**.
+2. **Experiment 2 — Zero-Shot Transfer of Real MR-ART Classifier → 6 Curated Simulated Scanners (`n = 144` held-out scans):**
+   - **Raw:** `Macro-F1 = 0.187`, `QWK = 0.192`, `Clean FPR = 100.0%` (despite `AUC = 0.949`).
+   - **Unsupervised ComBat / CovBat (zero target QC labels):** Rescues clinical transfer to **`Macro-F1 = 0.706 / 0.697`**, **`QWK = 0.778 / 0.788`**, **`Clean FPR = 50.0% / 37.5%`**, with **`94.8%–99.0%` motion recall**.
+   - **Prevalence-shift stress test** (1 site at ~89% motion, 1 site at ~20% motion): Still rescues overall transfer (`Macro-F1 = 0.687 / 0.668`, `QWK = 0.765 / 0.770`), while transparently quantifying the prevalence-confounding penalty on worst-site F1 (`0.648 → 0.468`, with CovBat bounding `Site FPR Range` at `0.375` vs. ComBat `0.625`).
+3. **Experiment 3 — Multimodal Leave-One-Site-Out (5→1) & Single-Site-Trained (1→5) `defect_burden R²`:**
+   - **`T1w` (`n = 216`):** LOSO `R²` jumps **`0.604 → 0.816` (ComBat) / `0.813` (CovBat)** (`Worst-Site R²`: **`-0.057 → +0.734`**); Single-Site (1→5) Mean `R²` jumps **`0.516 → 0.770`**.
+   - **`dwi` (`n = 72`):** LOSO `R²` jumps **`0.577 → 0.721` / `0.700`** (`Worst-Site R²`: **`0.243 → 0.522`**); Single-Site (1→5) Mean `R²` jumps **`0.411 → 0.632`**.
+   - **`bold` (`n = 72`):** High baseline out-of-site transfer (`LOSO R² = 0.895 → 0.902` oracle), with Single-Site (1→5) Mean `R²` improving **`0.692 → 0.708 → 0.712`**.
+
+### Quickstart (Stage 2B)
+
+```bash
+uv run --no-sync python benchmarks/04_cross_site_qc_transfer.py \
+  --n-exp2-subjects 12 \
   --workers 6
 ```

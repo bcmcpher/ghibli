@@ -209,6 +209,9 @@ def extract_functional_iqms(
     fber = float(min(fg_e / (bg_e + 1e-4), 1e5))
 
     fwhm_x, fwhm_y, fwhm_z, fwhm_avg = compute_fwhm(mean_vol, brain, zooms)
+    fwhm_x_vox, fwhm_y_vox, fwhm_z_vox, fwhm_avg_vox = compute_fwhm(
+        mean_vol, brain, (1.0, 1.0, 1.0)
+    )
     gsr_x = compute_gsr(mean_vol, brain, axis=0)
     gsr_y = compute_gsr(mean_vol, brain, axis=1)
 
@@ -269,6 +272,10 @@ def extract_functional_iqms(
         "fwhm_y": round(fwhm_y, 5),
         "fwhm_z": round(fwhm_z, 5),
         "fwhm_avg": round(fwhm_avg, 5),
+        "fwhm_x_vox": round(fwhm_x_vox, 5),
+        "fwhm_y_vox": round(fwhm_y_vox, 5),
+        "fwhm_z_vox": round(fwhm_z_vox, 5),
+        "fwhm_avg_vox": round(fwhm_avg_vox, 5),
         "gsr_x": round(gsr_x, 5),
         "gsr_y": round(gsr_y, 5),
         "tsnr": round(tsnr, 5),

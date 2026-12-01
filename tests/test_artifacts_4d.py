@@ -170,11 +170,14 @@ def test_bold_motion_4d_trajectory_is_temporally_continuous(bids_phantom_dir: Pa
 def test_bold_iqm_v2_gain_invariant_dvars_and_dummy_tr_handling(bids_phantom_dir: Path) -> None:
     """BOLD IQM v2 DVARS must be scanner-gain invariant, catch leading dummy TRs, and ignore smooth drift."""
     ctx = _make_4d_context(bids_phantom_dir, "bold", seed=91)
-    # 1. Scanner-gain invariance (e.g. Philips 500x intensity scaling)
+    # 1. Scanner-gain invariance (e.g. Philips 500x intensity scaling) & voxel-unit FWHM parity
     iqm_base = extract_functional_iqms(ctx.data, ctx.zooms)
     iqm_scaled = extract_functional_iqms(ctx.data * 500.0, ctx.zooms)
-    for key in ("dvars_nstd", "dvars_std", "dvars_vstd", "snr", "tsnr"):
+    for key in ("dvars_nstd", "dvars_std", "dvars_vstd", "snr", "tsnr", "fwhm_avg_vox"):
         assert np.isclose(iqm_base[key], iqm_scaled[key], rtol=1e-3, atol=1e-3), key
+    expected_avg_vox = (iqm_base["fwhm_x_vox"] + iqm_base["fwhm_y_vox"] + iqm_base["fwhm_z_vox"]) / 3.0
+    assert np.isclose(iqm_base["fwhm_avg_vox"], expected_avg_vox, atol=1e-4)
+    assert np.isclose(iqm_base["fwhm_x"], iqm_base["fwhm_x_vox"] * ctx.zooms[0], rtol=1e-3, atol=1e-3)
 
     # 2. Leading T1 non-steady-state dummy TRs are detected and excluded from tSNR / DVARS
     arr_dum = ctx.data.copy()

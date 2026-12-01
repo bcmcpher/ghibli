@@ -238,3 +238,25 @@ uv run --no-sync python benchmarks/04_cross_site_qc_transfer.py \
   --n-exp2-subjects 12 \
   --workers 6
 ```
+
+---
+
+## Stage 2C Results: Nonlinear QC Models, Zero-Label Prevalence-Robust Harmonization & IQMs vs. Biomarkers
+
+Tracked in [`references/stage2c_nonlinear_and_robust_qc.json`](references/stage2c_nonlinear_and_robust_qc.json) via [`04b_nonlinear_and_robust_qc_transfer.py`](04b_nonlinear_and_robust_qc_transfer.py):
+
+1. **Linear (`LR`/`Ridge`) vs. Nonlinear (`RF`, `HGB`) QC Models After CovBat:**
+   - **Zero-shot 6-site classification (`MR-ART → 6 sites`):** Shallow regularized boosting (`HGB`) paired with **Iterative Pseudo-Clean CovBat/ComBat** achieved the strongest overall transfer (**Balanced `Macro-F1 = 0.806`, `QWK = 0.821`, `Clean FPR = 8.3%`**; **Prevalence-Shift `Macro-F1 = 0.740`, `QWK = 0.771`, `Clean FPR = 9.5%`**), outperforming linear `LR` (`0.774` / `0.748`) and deep bagged trees (`RF`, which dropped to `0.43–0.47` under anchor-fitted harmonization due to sharp source-boundary overfitting).
+   - **Multimodal LOSO regression (`Ridge` vs. `RF` vs. `HGB`):** On `T1w`, `Ridge + CovBat` achieved the highest worst-site `R²` (`0.782` vs. `RF 0.654` / `HGB 0.675`); on `dwi`, `Ridge + ComBat` reached `0.922` LOSO `R²` (`0.804` single-site), whereas tree regressors gained little or degraded slightly under ComBat/CovBat.
+2. **Zero-Target-Label Prevalence-Robust Harmonization:**
+   - **26 real clean scanners (`ON-Harmony`, `SRPBS`, `SPINS` — 50% vs. 0% motion mismatch):** `Trimmed Robust ComBat` (within-site MAD core, zero target labels) slashed Clean FPR from `88–100%` (naive pooled) to **`2.4%–21.8%` (LR)** and **`0.0%–17.6%` (RF)**, outperforming oracle covariate-adjusted ComBat (`16.7%–42.4%`). However, blind median trimming fails when `>50%` of a target site is corrupted (`Exp 2B` `Motion Recall = 0.39–0.55`).
+   - **Iterative Pseudo-Clean Anchor-Fitted ComBat/CovBat** (zero target labels; Round 0 unsupervised ranking → Rounds 1–3 fit strictly on `MR-ART clean ∪ target pseudo-clean` with small-sample scale shrinkage) succeeds in **both** regimes: `4.8%–44.3%` FPR on clean real cohorts AND `8.3%–19.1%` Clean FPR / `0.806` (Balanced) / `0.740` (Prevalence-Shift) `Macro-F1` with `HGB`.
+3. **IQMs vs. Biological Biomarkers on Identical `ON-Harmony` Scans (`n = 165`, 8 Scanners):**
+   - Classical biological biomarkers (**`FreeSurfer` cortical thickness**, **`DTI TBSS FA`**, **`Resting-State fMRI FC`**) have smaller raw site shifts (`ANOVA F = 1.8–14.1`, `Site η² = 0.074–0.358`) and near-Gaussian distributions (`|Skew| = 0.20–0.29` for thickness/rs-FC), allowing ComBat/CovBat to erase **`Site RF AUC` completely to chance (`0.321–0.475`)**.
+   - By contrast, **`T1w` IQMs** have `5×–40×` larger raw site shifts (`ANOVA F = 75.1`, `Site η² = 0.653`) and strong skewness (`|Skew| = 0.90`), leaving a persistent nonlinear `Site RF AUC = 0.730` after CovBat.
+
+### Quickstart (Stage 2C)
+
+```bash
+uv run --no-sync python benchmarks/04b_nonlinear_and_robust_qc_transfer.py
+```

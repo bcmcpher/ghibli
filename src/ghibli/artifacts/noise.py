@@ -87,9 +87,23 @@ class TemporalDrift(BaseArtifactTransform):
         n_t = ctx.data.shape[3]
         t = np.linspace(-1.0, 1.0, n_t, dtype=np.float32)
 
-        linear_amp = float(self.params.get("linear_amp", (0.02 + 0.14 * self.severity) * float(ctx.rng.choice([-1.0, 1.0]))))
-        quad_amp = float(self.params.get("quad_amp", (0.01 + 0.06 * self.severity) * float(ctx.rng.choice([-1.0, 1.0]))))
-        sin_amp = float(self.params.get("sin_amp", 0.01 + 0.05 * self.severity))
+        # Wave 1 zero-intercept power law spans healthy 3T fBIRN/SNAKE drift (0.5-3% at low s)
+        # up to severe gradient-heating/7T instability (~20-25% peak-to-peak at s=1.0).
+        amp_scale = float(self.params.get("amplitude_scale", 1.0))
+        s_pow = float(self.severity**1.4)
+        linear_amp = float(
+            self.params.get(
+                "linear_amp",
+                (0.085 * s_pow) * amp_scale * float(ctx.rng.choice([-1.0, 1.0])),
+            )
+        )
+        quad_amp = float(
+            self.params.get(
+                "quad_amp",
+                (0.035 * s_pow) * amp_scale * float(ctx.rng.choice([-1.0, 1.0])),
+            )
+        )
+        sin_amp = float(self.params.get("sin_amp", (0.030 * s_pow) * amp_scale))
         sin_cycles = float(self.params.get("sin_cycles", float(ctx.rng.uniform(0.7, 2.5))))
         phase = float(ctx.rng.uniform(0.0, 2.0 * np.pi))
 

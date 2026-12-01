@@ -67,6 +67,13 @@ class ScanContext:
     baseline_noise_sigma: float = 0.0
     noise_calibration: NoiseCalibrationMode = "excess_variance"
     site_seed: int | None = None
+    # Active site-level physical state for explicit site-vs-session composition
+    site_coil_count: int | None = None
+    site_g_factor_strength: float | None = None
+    site_noise_sigma_abs: float = 0.0
+    site_gain: float = 1.0
+    site_bias_log_field: np.ndarray | None = None
+    site_inu_span: float = 0.0
     metadata: dict[str, Any] = field(default_factory=dict)
 
     @property

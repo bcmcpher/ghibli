@@ -47,40 +47,55 @@ sampling:
 sites:
   - site_id: Siemens_3T_32ch
     contrast_gamma: 0.94
-    intensity_gain: 1.08
+    intensity_gain: 1.05
     intensity_offset: 0.0
-    psf_sigma_vox: [0.25, 0.25, 0.30]
+    psf_sigma_vox: [0.18, 0.18, 0.22]
     bias_order: 2
-    bias_coeffs: [0.10, -0.06, 0.08]
+    bias_coeffs: [0.11, -0.07, 0.09]
     coil_count: 32
-    noise_sigma_rel: 0.012
+    noise_sigma_rel: 0.008
     g_factor_strength: 0.12
     voxel_scale: [1.0, 1.0, 1.0]
-    jitter_scale: 0.08
+    jitter_scale: 0.06
+    epi_pe_direction: AP
+    epi_susceptibility_baseline: 0.22
+    nyquist_ghost_baseline: 0.14
+    drift_rate_baseline: 0.15
+    eddy_baseline_scale: 0.18
   - site_id: GE_15T_8ch
-    contrast_gamma: 1.18
+    contrast_gamma: 1.15
     intensity_gain: 0.88
-    intensity_offset: 0.015
-    psf_sigma_vox: [0.70, 0.70, 0.95]
-    bias_order: 3
-    bias_coeffs: [-0.16, 0.14, -0.10]
+    intensity_offset: 0.012
+    psf_sigma_vox: [0.42, 0.42, 0.58]
+    bias_order: 2
+    bias_coeffs: [-0.07, 0.06, -0.05]
     coil_count: 8
-    noise_sigma_rel: 0.032
-    g_factor_strength: 0.22
-    voxel_scale: [0.99, 0.99, 1.01]
-    jitter_scale: 0.10
+    noise_sigma_rel: 0.020
+    g_factor_strength: 0.18
+    voxel_scale: [0.992, 0.992, 1.008]
+    jitter_scale: 0.08
+    epi_pe_direction: AP
+    epi_susceptibility_baseline: 0.14
+    nyquist_ghost_baseline: 0.18
+    drift_rate_baseline: 0.26
+    eddy_baseline_scale: 0.42
   - site_id: Philips_3T_16ch
     contrast_gamma: 1.04
-    intensity_gain: 1.24
-    intensity_offset: -0.005
-    psf_sigma_vox: [0.40, 0.45, 0.75]
+    intensity_gain: 1.22
+    intensity_offset: -0.004
+    psf_sigma_vox: [0.28, 0.30, 0.42]
     bias_order: 2
-    bias_coeffs: [0.14, 0.12, -0.12]
+    bias_coeffs: [0.14, 0.12, -0.13]
     coil_count: 16
-    noise_sigma_rel: 0.020
-    g_factor_strength: 0.28
-    voxel_scale: [1.01, 1.00, 0.99]
-    jitter_scale: 0.08
+    noise_sigma_rel: 0.011
+    g_factor_strength: 0.22
+    voxel_scale: [1.006, 1.00, 0.994]
+    jitter_scale: 0.06
+    epi_pe_direction: PA
+    epi_susceptibility_baseline: 0.28
+    nyquist_ghost_baseline: 0.06
+    drift_rate_baseline: 0.18
+    eddy_baseline_scale: 0.28
 output:
   save_nifti: true
   write_bids_metadata: true

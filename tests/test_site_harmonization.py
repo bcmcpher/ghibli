@@ -133,3 +133,192 @@ def test_multisite_image_profiles_harmonized_by_combat_and_covbat(tmp_path: Path
 
     # 5. Continuous defect_burden signal remains well-preserved after CovBat
     assert rep["covbat"]["defect_burden_r2"] >= 0.45
+
+
+def test_site_vs_session_decomposition_and_4d_site_baselines(tmp_path: Path) -> None:
+    """Verify Stage 2 site-vs-session bias/noise composition and optional 4D EPI/DWI site baselines."""
+    import json
+
+    import numpy as np
+
+    bids_dir = generate_synthetic_bids_cohort(
+        out_dir=tmp_path / "bids_decomp",
+        n_subjects=1,
+        anat_shape=(36, 40, 36),
+        epi_shape=(32, 32, 24),
+        n_bold_trs=12,
+        n_dwi_dirs=8,
+        seed=707,
+    )
+
+    site_rich = SiteProfileConfig(
+        site_id="Prisma_3T_32ch_4D",
+        contrast_gamma=0.95,
+        intensity_gain=1.05,
+        psf_sigma_vox=(0.20, 0.20, 0.25),
+        bias_order=2,
+        bias_coeffs=(0.14, -0.10, 0.12),
+        coil_count=32,
+        noise_sigma_rel=0.030,
+        g_factor_strength=0.22,
+        jitter_scale=0.05,
+        epi_pe_direction="AP",
+        epi_susceptibility_baseline=0.35,
+        nyquist_ghost_baseline=0.25,
+        drift_rate_baseline=0.30,
+        eddy_baseline_scale=0.30,
+    )
+    site_pass = SiteProfileConfig(site_id="Native_Passthrough", passthrough=True)
+
+    cfg = SimulationConfig(
+        global_seed=909,
+        modalities=["T1w", "bold", "dwi"],
+        sampling=SamplingPlanConfig(
+            mode="dose_response",
+            include_clean_baseline=True,
+            coupled_trajectories=True,
+            dose_severities=[0.0, 0.40],
+            artifacts=[
+                ArtifactSpec(name="bias_field"),
+                ArtifactSpec(name="rician_noise"),
+            ],
+        ),
+        sites=[site_rich, site_pass],
+        output=OutputConfig(
+            save_nifti=False,
+            write_bids_metadata=False,
+            extract_iqms=True,
+        ),
+    )
+
+    res = run_simulation_plan(
+        bids_dir=bids_dir, config=cfg, out_dir=tmp_path / "sim_decomp", workers=1, device="cpu"
+    )
+    df = pd.read_csv(res.manifest_path, sep="\t")
+
+    # 1. T1w bias_field under rich site uses site_perturbed mode and logs explicit variance split
+    t1_bias = df[
+        (df["modality"] == "T1w")
+        & (df["site_id"] == "Prisma_3T_32ch_4D")
+        & (df["target_artifact"] == "bias_field")
+        & (df["dose_level"] > 0)
+    ].iloc[0]
+    assert t1_bias["bias_composition_mode"] == "site_perturbed"
+    assert float(t1_bias["site_inu_span"]) > 0.05
+    assert float(t1_bias["session_inu_span"]) > 0.05
+    assert float(t1_bias["total_inu_span"]) > float(t1_bias["site_inu_span"])
+    # 4D site baselines must be strict no-ops on 3D T1w
+    assert float(t1_bias["site_epi_susceptibility"]) == 0.0
+    assert float(t1_bias["site_nyquist_ghost"]) == 0.0
+    assert float(t1_bias["site_drift_rate"]) == 0.0
+    assert float(t1_bias["site_eddy_scale"]) == 0.0
+
+    # 2. T1w rician_noise inherits site coil_count=32 & g_factor_strength and logs 3-tier noise split
+    t1_noise = df[
+        (df["modality"] == "T1w")
+        & (df["site_id"] == "Prisma_3T_32ch_4D")
+        & (df["target_artifact"] == "rician_noise")
+        & (df["dose_level"] > 0)
+    ].iloc[0]
+    arts = json.loads(str(t1_noise["artifacts_json"]))
+    noise_rec = [a for a in arts if a["name"] == "rician_noise"][0]
+    assert noise_rec["params"]["inherited_site_coil"] is True
+    assert noise_rec["params"]["coil_count"] == 32
+    assert noise_rec["params"]["g_factor_strength"] > 0.10
+    assert float(t1_noise["site_noise_sigma_abs"]) > 0.0
+    assert float(t1_noise["session_noise_sigma_abs"]) > 0.0
+    assert float(t1_noise["total_noise_sigma_est"]) >= float(t1_noise["site_noise_sigma_abs"])
+
+    # 3. BOLD & DWI baselines under rich site activate 4D scanner hardware defaults and shift IQMs vs passthrough
+    bold_rich = df[
+        (df["modality"] == "bold")
+        & (df["site_id"] == "Prisma_3T_32ch_4D")
+        & (df["target_artifact"] == "baseline")
+    ].iloc[0]
+    bold_pass = df[
+        (df["modality"] == "bold")
+        & (df["site_id"] == "Native_Passthrough")
+        & (df["target_artifact"] == "baseline")
+    ].iloc[0]
+    assert bold_rich["site_epi_pe_direction"] == "AP"
+    assert float(bold_rich["site_epi_susceptibility"]) > 0.1
+    assert float(bold_rich["site_nyquist_ghost"]) > 0.1
+    assert float(bold_rich["site_drift_rate"]) > 0.1
+    assert float(bold_rich["site_eddy_scale"]) == 0.0  # eddy is DWI-only
+    assert float(bold_pass["site_epi_susceptibility"]) == 0.0
+    assert float(bold_rich["iqm_gsr_y"]) != float(bold_pass["iqm_gsr_y"])
+
+    dwi_rich = df[
+        (df["modality"] == "dwi")
+        & (df["site_id"] == "Prisma_3T_32ch_4D")
+        & (df["target_artifact"] == "baseline")
+    ].iloc[0]
+    assert dwi_rich["site_epi_pe_direction"] == "AP"
+    assert float(dwi_rich["site_eddy_scale"]) > 0.1
+    assert float(dwi_rich["site_drift_rate"]) == 0.0  # drift is BOLD-only
+    assert np.isfinite(float(dwi_rich["iqm_raw_neighbor_corr"]))
+
+
+def test_wave1_zero_intercept_and_amplitude_scale_overrides(bids_phantom_dir: Path) -> None:
+    """Verify Wave 1 artifacts scale smoothly from low s and honor amplitude_scale overrides."""
+    import numpy as np
+
+    from ghibli.artifacts.base import ScanContext
+    from ghibli.artifacts.registry import create_artifact
+    from ghibli.io.bids import discover_bids_scans, load_bids_scan
+    from ghibli.io.orientation import (
+        canonicalize_to_ras,
+        compute_anatomical_priors,
+        resolve_encoding_axes,
+    )
+
+    def _ctx(modality: str, seed: int = 123) -> ScanContext:
+        scan = discover_bids_scans(bids_phantom_dir, modalities=[modality])[0]  # type: ignore[list-item]
+        loaded = load_bids_scan(scan)
+        data, aff, zooms = canonicalize_to_ras(loaded.img)
+        pe, ro, sl = resolve_encoding_axes(loaded.sidecar, modality)
+        priors = compute_anatomical_priors(data, bvals=loaded.bvals)
+        return ScanContext(
+            data=data.copy(),
+            affine=aff.copy(),
+            zooms=zooms,
+            modality=modality,  # type: ignore[arg-type]
+            pe_axis=pe,
+            readout_axis=ro,
+            slice_axis=sl,
+            priors=priors,
+            rng=np.random.default_rng(seed),
+            seed=seed,
+            device="cpu",
+            bvals=loaded.bvals.copy() if loaded.bvals is not None else None,
+            bvecs=loaded.bvecs.copy() if loaded.bvecs is not None else None,
+        )
+
+    # Check (artifact, modality, primary_param_key, low_max_bound)
+    checks = [
+        ("bias_field", "T1w", "target_log_span", 0.15),
+        ("rician_noise", "T1w", "sigma_rel", 0.025),
+        ("nyquist_n2_ghost", "bold", "phase_error_rad", 0.08),
+        ("temporal_drift", "bold", "sin_amp", 0.005),
+        ("eddy_currents_dwi", "dwi", "max_shear", 0.008),
+    ]
+    for name, mod, key, low_cap in checks:
+        r_lo = create_artifact(name, severity=0.15).apply(_ctx(mod, seed=401))
+        r_hi = create_artifact(name, severity=0.70).apply(_ctx(mod, seed=401))
+        r_sc = create_artifact(name, severity=0.50, params={"amplitude_scale": 2.0}).apply(
+            _ctx(mod, seed=401)
+        )
+        r_base = create_artifact(name, severity=0.50).apply(_ctx(mod, seed=401))
+        assert 0.0 < abs(float(r_lo.params[key])) < low_cap
+        assert abs(float(r_hi.params[key])) > abs(float(r_lo.params[key])) * 3.0
+        assert abs(float(r_sc.params[key])) > abs(float(r_base.params[key])) * 1.8
+
+    # RFSpike lowered floor + amplitude_scale
+    r_sp_lo = create_artifact("rf_spike", severity=0.10).apply(_ctx("T1w", seed=402))
+    r_sp_hi = create_artifact("rf_spike", severity=0.80).apply(_ctx("T1w", seed=402))
+    r_sp_sc = create_artifact("rf_spike", severity=0.50, params={"amplitude_scale": 2.0}).apply(
+        _ctx("T1w", seed=402)
+    )
+    r_sp_base = create_artifact("rf_spike", severity=0.50).apply(_ctx("T1w", seed=402))
+    assert float(r_sp_hi.params["k_intensity_ln"]) > float(r_sp_lo.params["k_intensity_ln"]) + 2.0
+    assert float(r_sp_sc.params["k_intensity_ln"]) > float(r_sp_base.params["k_intensity_ln"]) + 0.6

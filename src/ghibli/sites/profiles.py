@@ -54,6 +54,21 @@ def _build_polynomial_bias(
     return field
 
 
+def _run_with_site_rng(
+    ctx: ScanContext,
+    site_rng: np.random.Generator,
+    transform: Any,
+) -> dict[str, Any]:
+    """Run a physical transform using `site_rng` without advancing session `ctx.rng`."""
+    orig_rng = ctx.rng
+    ctx.rng = site_rng
+    try:
+        rec = transform.apply(ctx)
+        return dict(rec.params)
+    finally:
+        ctx.rng = orig_rng
+
+
 def apply_site_pre_profile(
     ctx: ScanContext,
     site: SiteProfileConfig,
@@ -69,6 +84,11 @@ def apply_site_pre_profile(
             "realized_psf_sigma": [0.0, 0.0, 0.0],
             "realized_voxel_scale": [1.0, 1.0, 1.0],
             "coil_count": site.coil_count,
+            "site_inu_span": 0.0,
+            "site_epi_pe_direction": "",
+            "site_epi_susceptibility": 0.0,
+            "site_nyquist_ghost": 0.0,
+            "site_eddy_scale": 0.0,
         }
 
     # In coupled trajectory mode, draw site jitter from dedicated site_seed so site physics stay fixed
@@ -85,6 +105,11 @@ def apply_site_pre_profile(
         float(np.clip(vs * (1.0 + site_rng.normal(0.0, 0.03 * j)), 0.96, 1.04))
         for vs in site.voxel_scale
     )
+
+    # Record active scanner hardware properties on ctx for site-vs-session artifact composition
+    ctx.site_coil_count = int(site.coil_count)
+    ctx.site_g_factor_strength = float(site.g_factor_strength)
+    ctx.site_gain = gain
 
     arr = ctx.data.astype(np.float32, copy=True)
     ref_scale = max(ctx.priors.fg_p95, 1e-6)
@@ -126,6 +151,7 @@ def apply_site_pre_profile(
         else:
             arr = ndimage.gaussian_filter(arr, sigma=psf, mode="nearest")
 
+    site_inu_span = 0.0
     if any(abs(c) > 1e-4 for c in site.bias_coeffs):
         bias_jitter = site_rng.normal(0.0, 0.15 * j, size=3)
         b1_field = _build_polynomial_bias(
@@ -134,10 +160,20 @@ def apply_site_pre_profile(
         brain_med = float(np.median(b1_field[ctx.priors.brain_mask]))
         if brain_med > 1e-4:
             b1_field = b1_field / brain_med
+        brain_b1 = b1_field[ctx.priors.brain_mask]
+        site_inu_span = float(np.percentile(brain_b1, 95) - np.percentile(brain_b1, 5))
+        log_b1 = np.log(np.clip(b1_field, 1e-4, 1e4)).astype(np.float32)
+        ctx.site_bias_log_field = (
+            log_b1 - float(np.median(log_b1[ctx.priors.brain_mask]))
+        ).astype(np.float32)
+        ctx.site_inu_span = site_inu_span
         if arr.ndim == 4:
             arr = arr * b1_field[..., None]
         else:
             arr = arr * b1_field
+    else:
+        ctx.site_bias_log_field = None
+        ctx.site_inu_span = 0.0
 
     if any(abs(vs - 1.0) > 2e-3 for vs in vox_scale):
         center = np.array(ctx.spatial_shape, dtype=np.float64) / 2.0
@@ -155,6 +191,98 @@ def apply_site_pre_profile(
 
     ctx.data = np.maximum(arr.astype(np.float32), 0.0)
 
+    # Optional scanner-level 4D EPI/DWI hardware baselines (strictly no-op on 3D structural scans or 0.0)
+    realized_epi_susc = 0.0
+    realized_eddy = 0.0
+    realized_nyquist = 0.0
+    realized_pe_dir = ""
+
+    if ctx.modality in ("bold", "dwi"):
+        if site.epi_pe_direction is not None:
+            realized_pe_dir = str(site.epi_pe_direction)
+            pe_map = {
+                "AP": (1, 0, -1.0),
+                "PA": (1, 0, 1.0),
+                "LR": (0, 1, -1.0),
+                "RL": (0, 1, 1.0),
+            }
+            pe_ax, ro_ax, pe_sign = pe_map[realized_pe_dir]
+            ctx.pe_axis = pe_ax
+            ctx.readout_axis = ro_ax
+            ctx.metadata["site_epi_pe_direction"] = realized_pe_dir
+            ctx.metadata["site_epi_pe_sign"] = pe_sign
+
+        if site.epi_susceptibility_baseline > 0.0:
+            from ghibli.artifacts.physics import EPISusceptibilityDistortion
+
+            susc_eff = float(
+                np.clip(
+                    site.epi_susceptibility_baseline * (1.0 + site_rng.normal(0.0, 0.15 * j)),
+                    0.0,
+                    1.0,
+                )
+            )
+            if susc_eff > 1e-4:
+                realized_epi_susc = susc_eff
+                susc_params: dict[str, Any] = {
+                    "max_shift_vox": 3.6 * susc_eff,
+                    "dropout_strength": 0.55 * susc_eff,
+                }
+                if "site_epi_pe_sign" in ctx.metadata:
+                    susc_params["pe_sign"] = float(ctx.metadata["site_epi_pe_sign"])
+                _run_with_site_rng(
+                    ctx, site_rng, EPISusceptibilityDistortion(severity=susc_eff, params=susc_params)
+                )
+
+        if ctx.modality == "dwi" and ctx.is_4d and site.eddy_baseline_scale > 0.0:
+            from ghibli.artifacts.physics import EddyCurrentsDWI
+
+            eddy_eff = float(
+                np.clip(
+                    site.eddy_baseline_scale * (1.0 + site_rng.normal(0.0, 0.15 * j)),
+                    0.0,
+                    1.0,
+                )
+            )
+            if eddy_eff > 1e-4:
+                realized_eddy = eddy_eff
+                _run_with_site_rng(
+                    ctx,
+                    site_rng,
+                    EddyCurrentsDWI(
+                        severity=eddy_eff,
+                        params={
+                            "max_shear": 0.040 * eddy_eff,
+                            "max_scale": 0.035 * eddy_eff,
+                            "max_shift_vox": 1.6 * eddy_eff,
+                        },
+                    ),
+                )
+
+        if site.nyquist_ghost_baseline > 0.0:
+            from ghibli.artifacts.kspace import NyquistN2Ghost
+
+            nyq_eff = float(
+                np.clip(
+                    site.nyquist_ghost_baseline * (1.0 + site_rng.normal(0.0, 0.15 * j)),
+                    0.0,
+                    1.0,
+                )
+            )
+            if nyq_eff > 1e-4:
+                realized_nyquist = nyq_eff
+                _run_with_site_rng(
+                    ctx,
+                    site_rng,
+                    NyquistN2Ghost(
+                        severity=nyq_eff,
+                        params={
+                            "phase_error_rad": 0.25 * nyq_eff,
+                            "amp_error": 0.06 * nyq_eff,
+                        },
+                    ),
+                )
+
     return {
         "site_id": site.site_id,
         "passthrough": False,
@@ -164,6 +292,11 @@ def apply_site_pre_profile(
         "realized_psf_sigma": [round(s, 4) for s in psf],
         "realized_voxel_scale": [round(v, 4) for v in vox_scale],
         "coil_count": site.coil_count,
+        "site_inu_span": round(site_inu_span, 4),
+        "site_epi_pe_direction": realized_pe_dir,
+        "site_epi_susceptibility": round(realized_epi_susc, 4),
+        "site_nyquist_ghost": round(realized_nyquist, 4),
+        "site_eddy_scale": round(realized_eddy, 4),
     }
 
 
@@ -171,14 +304,15 @@ def apply_site_noise_floor(
     ctx: ScanContext,
     site: SiteProfileConfig,
 ) -> dict[str, Any]:
-    """Apply Stage NOISE_DRIFT site-specific coil noise floor (or exact no-op if `site.passthrough`)."""
-    if site.passthrough or site.noise_sigma_rel <= 0.0:
+    """Apply Stage NOISE_DRIFT site-specific coil noise floor & optional BOLD drift baseline."""
+    if site.passthrough:
         return {
             "site_noise_sigma_rel": 0.0,
             "site_noise_sigma_abs": 0.0,
             "site_g_factor": 0.0,
+            "site_drift_rate": 0.0,
             "coil_count": site.coil_count,
-            "passthrough": site.passthrough,
+            "passthrough": True,
         }
 
     site_rng = (
@@ -188,32 +322,72 @@ def apply_site_noise_floor(
     )
 
     j = site.jitter_scale
-    sigma_rel = max(0.001, float(site.noise_sigma_rel * (1.0 + site_rng.normal(0.0, 0.20 * j))))
-    g_strength = max(
-        0.0, float(site.g_factor_strength * (1.0 + site_rng.normal(0.0, 0.15 * j)))
-    )
-    sigma_target = sigma_rel * ctx.priors.fg_median * site.intensity_gain
-    # Respect excess_variance calibration so site coil noise accounts for native scanner noise sigma_0
-    if ctx.noise_calibration == "excess_variance" and ctx.baseline_noise_sigma > 0.0:
-        native_scaled = ctx.baseline_noise_sigma * site.intensity_gain
-        sigma_abs = float(np.sqrt(max(sigma_target**2 - native_scaled**2, 0.0)))
-    else:
-        sigma_abs = float(sigma_target)
-    noise_seed = int(site_rng.integers(0, 2**31 - 1))
+    sigma_rel = 0.0
+    sigma_abs = 0.0
+    g_strength = float(site.g_factor_strength)
 
-    if sigma_abs > 1e-6:
-        ctx.data = apply_noncentral_chi_noise(
-            ctx.data,
-            sigma=sigma_abs,
-            coil_count=site.coil_count,
-            g_factor_strength=g_strength,
-            seed=noise_seed,
-            device=ctx.torch_device,
+    if site.noise_sigma_rel > 0.0:
+        sigma_rel = max(0.001, float(site.noise_sigma_rel * (1.0 + site_rng.normal(0.0, 0.20 * j))))
+        g_strength = max(
+            0.0, float(site.g_factor_strength * (1.0 + site_rng.normal(0.0, 0.15 * j)))
         )
+        sigma_target = sigma_rel * ctx.priors.fg_median * ctx.site_gain
+        # Respect excess_variance calibration so site coil noise accounts for native scanner noise sigma_0
+        if ctx.noise_calibration == "excess_variance" and ctx.baseline_noise_sigma > 0.0:
+            native_scaled = ctx.baseline_noise_sigma * ctx.site_gain
+            sigma_abs = float(np.sqrt(max(sigma_target**2 - native_scaled**2, 0.0)))
+        else:
+            sigma_abs = float(sigma_target)
+        noise_seed = int(site_rng.integers(0, 2**31 - 1))
+
+        if sigma_abs > 1e-6:
+            ctx.data = apply_noncentral_chi_noise(
+                ctx.data,
+                sigma=sigma_abs,
+                coil_count=site.coil_count,
+                g_factor_strength=g_strength,
+                seed=noise_seed,
+                device=ctx.torch_device,
+            )
+
+    # Record realized site noise state for session RicianNoiseArtifact inheritance & quadrature accounting
+    ctx.site_coil_count = int(site.coil_count)
+    ctx.site_g_factor_strength = g_strength
+    ctx.site_noise_sigma_abs = sigma_abs
+
+    realized_drift = 0.0
+    if ctx.modality == "bold" and ctx.is_4d and site.drift_rate_baseline > 0.0:
+        from ghibli.artifacts.noise import TemporalDrift
+
+        drift_eff = float(
+            np.clip(
+                site.drift_rate_baseline * (1.0 + site_rng.normal(0.0, 0.20 * j)),
+                0.0,
+                1.0,
+            )
+        )
+        if drift_eff > 1e-4:
+            realized_drift = drift_eff
+            sign_lin = float(site_rng.choice([-1.0, 1.0]))
+            sign_quad = float(site_rng.choice([-1.0, 1.0]))
+            _run_with_site_rng(
+                ctx,
+                site_rng,
+                TemporalDrift(
+                    severity=drift_eff,
+                    params={
+                        "linear_amp": 0.030 * drift_eff * sign_lin,
+                        "quad_amp": 0.012 * drift_eff * sign_quad,
+                        "sin_amp": 0.008 * drift_eff,
+                    },
+                ),
+            )
+
     return {
         "site_noise_sigma_rel": round(sigma_rel, 5),
         "site_noise_sigma_abs": round(sigma_abs, 5),
         "site_g_factor": round(g_strength, 4),
+        "site_drift_rate": round(realized_drift, 4),
         "coil_count": site.coil_count,
         "passthrough": False,
     }

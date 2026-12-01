@@ -81,9 +81,10 @@ class RFSpike(BaseArtifactTransform):
         ref_vol = ctx.data[..., 0] if ctx.is_4d else ctx.data
         fft_ref = np.abs(np.fft.fftn(ref_vol))
         log_max = float(np.log(max(float(fft_ref.max()), 1.0)))
-        k_intensity = float(
-            self.params.get("k_intensity", log_max - 2.6 + 1.8 * self.severity)
-        )
+        amp_scale = float(self.params.get("amplitude_scale", 1.0))
+        # Wave 1 lowered floor: spans subtle herringbone striping (~1.5% DC at s->0+) to catastrophic (~45% DC at s=1.0)
+        default_k_intensity = log_max - 4.2 + 3.4 * self.severity + float(np.log(max(amp_scale, 1e-3)))
+        k_intensity = float(self.params.get("k_intensity", default_k_intensity))
 
         locs: list[tuple[int, int, int]] = []
         affected_volumes: list[int] = []
@@ -148,6 +149,7 @@ class BiasField(BaseArtifactTransform):
     def _apply_impl(self, ctx: ScanContext) -> dict[str, Any]:
         degree = int(self.params.get("degree", 3))
         seed = ctx.spawn_seed()
+        brain_mask = ctx.priors.brain_mask
 
         # Draw fixed-range polynomial basis independent of severity, then scale log-span monotonically
         ones = torch.ones((1, *ctx.spatial_shape), dtype=torch.float32, device=ctx.torch_device)
@@ -156,18 +158,48 @@ class BiasField(BaseArtifactTransform):
         raw_field = tfm(ones)[0].detach().cpu().numpy().astype(np.float32)
 
         log_full = np.log(np.clip(raw_field, 1e-4, 1e4)).astype(np.float64)
-        brain_log = log_full[ctx.priors.brain_mask]
+        brain_log = log_full[brain_mask]
         med_log = float(np.median(brain_log))
         cur_span = float(np.percentile(brain_log, 95.0) - np.percentile(brain_log, 5.0))
+        unit_rand_log = (log_full - med_log) / cur_span if cur_span > 1e-4 else np.zeros_like(log_full)
 
-        target_span = float(self.params.get("target_log_span", 0.20 + 0.90 * self.severity))
-        if cur_span > 1e-4:
-            unit_log = (log_full - med_log) / cur_span
-            field_3d = np.exp(np.clip(unit_log * target_span, -1.6, 1.6)).astype(np.float32)
+        # Site-vs-session bias composition: when an active site coil profile exists, perturb/amplify
+        # the site's coil orientation by default (modeling head-positioning/loading shift + residual)
+        has_site_bias = (
+            ctx.site_bias_log_field is not None
+            and ctx.site_bias_log_field.shape == ctx.spatial_shape
+            and float(np.std(ctx.site_bias_log_field[brain_mask])) > 1e-4
+        )
+        default_mode = "site_perturbed" if has_site_bias else "independent"
+        comp_mode = str(self.params.get("composition_mode", default_mode))
+        site_coupling = float(np.clip(self.params.get("site_coupling", 0.65), 0.0, 1.0))
+
+        if comp_mode == "site_perturbed" and has_site_bias and ctx.site_bias_log_field is not None:
+            site_log = ctx.site_bias_log_field.astype(np.float64)
+            s_brain = site_log[brain_mask]
+            s_span = float(np.percentile(s_brain, 95.0) - np.percentile(s_brain, 5.0))
+            if s_span > 1e-4:
+                unit_site_log = (site_log - float(np.median(s_brain))) / s_span
+                blended = site_coupling * unit_site_log + (1.0 - site_coupling) * unit_rand_log
+                b_brain = blended[brain_mask]
+                b_span = float(np.percentile(b_brain, 95.0) - np.percentile(b_brain, 5.0))
+                unit_log = (blended - float(np.median(b_brain))) / max(b_span, 1e-4)
+            else:
+                comp_mode = "independent"
+                unit_log = unit_rand_log
         else:
-            field_3d = np.clip(raw_field, 0.15, 6.0).astype(np.float32)
+            comp_mode = "independent"
+            unit_log = unit_rand_log
 
-        brain_med = float(np.median(field_3d[ctx.priors.brain_mask]))
+        # Wave 1 zero-intercept power law: spans subtle 1.5T (~1.12x at s=0.15) to extreme 3T/7T (~3.0x at s=1.0)
+        amp_scale = float(self.params.get("amplitude_scale", 1.0))
+        target_span = float(
+            self.params.get("target_log_span", (1.10 * (self.severity**1.20)) * amp_scale)
+        )
+        session_log_field = np.clip(unit_log * target_span, -1.6, 1.6)
+        field_3d = np.exp(session_log_field).astype(np.float32)
+
+        brain_med = float(np.median(field_3d[brain_mask]))
         if brain_med > 1e-4:
             field_3d = field_3d / brain_med
 
@@ -176,12 +208,36 @@ class BiasField(BaseArtifactTransform):
         else:
             ctx.data = ctx.data * field_3d
 
-        brain_field = field_3d[ctx.priors.brain_mask]
+        brain_field = field_3d[brain_mask]
         field_range = float(np.percentile(brain_field, 98) - np.percentile(brain_field, 2))
+        session_inu_span = float(np.percentile(brain_field, 95) - np.percentile(brain_field, 5))
+
+        if has_site_bias and ctx.site_bias_log_field is not None:
+            total_log = ctx.site_bias_log_field.astype(np.float64) + np.log(
+                np.clip(field_3d, 1e-4, 1e4)
+            )
+            total_field = np.exp(np.clip(total_log, -2.0, 2.0)).astype(np.float32)
+            t_med = float(np.median(total_field[brain_mask]))
+            if t_med > 1e-4:
+                total_field = total_field / t_med
+            tb = total_field[brain_mask]
+            total_inu_span = float(np.percentile(tb, 95) - np.percentile(tb, 5))
+        else:
+            total_inu_span = session_inu_span
+
+        ctx.metadata["session_inu_span"] = round(session_inu_span, 4)
+        ctx.metadata["total_inu_span"] = round(total_inu_span, 4)
+        ctx.metadata["bias_composition_mode"] = comp_mode
+
         return {
             "engine": "monai.RandBiasField",
             "degree": degree,
+            "composition_mode": comp_mode,
+            "site_coupling": round(site_coupling, 3) if comp_mode == "site_perturbed" else 0.0,
             "target_log_span": round(target_span, 4),
+            "site_inu_span": round(float(ctx.site_inu_span), 4),
+            "session_inu_span": round(session_inu_span, 4),
+            "total_inu_span": round(total_inu_span, 4),
             "realized_brain_field_range": round(field_range, 4),
         }
 
@@ -201,19 +257,44 @@ class RicianNoiseArtifact(BaseArtifactTransform):
     def _apply_impl(self, ctx: ScanContext) -> dict[str, Any]:
         from ghibli.artifacts.noise import apply_noncentral_chi_noise
 
-        coil_count = int(self.params.get("coil_count", 1))
-        g_factor_strength = float(self.params.get("g_factor_strength", 0.0))
-        sigma_rel = float(self.params.get("sigma_rel", 0.018 + 0.22 * (self.severity**1.2)))
-        sigma_target = sigma_rel * ctx.priors.fg_median
+        # Inherit active site coil geometry & g-factor unless explicitly overridden in params
+        inherited_site_coil = False
+        if "coil_count" in self.params:
+            coil_count = int(self.params["coil_count"])
+        elif ctx.site_coil_count is not None:
+            coil_count = int(ctx.site_coil_count)
+            inherited_site_coil = True
+        else:
+            coil_count = 1
 
-        if ctx.noise_calibration == "excess_variance" and ctx.baseline_noise_sigma > 0.0:
-            excess_sq = sigma_target**2 - ctx.baseline_noise_sigma**2
+        if "g_factor_strength" in self.params:
+            g_factor_strength = float(self.params["g_factor_strength"])
+        elif ctx.site_g_factor_strength is not None:
+            g_factor_strength = float(ctx.site_g_factor_strength)
+            inherited_site_coil = True
+        else:
+            g_factor_strength = 0.0
+
+        # Wave 1 zero-intercept power law: spans subtle 3T (~1.1% at s=0.10) to extreme failure (22% at s=1.0)
+        amp_scale = float(self.params.get("amplitude_scale", 1.0))
+        sigma_rel = float(
+            self.params.get("sigma_rel", (0.22 * (self.severity**1.30)) * amp_scale)
+        )
+        sigma_target = sigma_rel * ctx.priors.fg_median * ctx.site_gain
+
+        # 3-tier quadrature noise accounting: native baseline + site noise floor + session excess
+        native_scaled = ctx.baseline_noise_sigma * ctx.site_gain
+        pre_existing_sq = native_scaled**2 + ctx.site_noise_sigma_abs**2
+        if ctx.noise_calibration == "excess_variance" and pre_existing_sq > 0.0:
+            excess_sq = sigma_target**2 - pre_existing_sq
             if excess_sq > 0.0:
                 sigma_applied = float(np.sqrt(excess_sq))
             else:
                 sigma_applied = float(0.15 * sigma_target)
         else:
             sigma_applied = float(sigma_target)
+
+        total_noise_est = float(np.sqrt(pre_existing_sq + sigma_applied**2))
 
         if coil_count == 1 and g_factor_strength <= 0.0:
             tensor, was_4d = _to_channel_first_tensor(ctx.data, ctx.torch_device)
@@ -233,13 +314,19 @@ class RicianNoiseArtifact(BaseArtifactTransform):
             )
             engine = "custom.NonCentralChiNoise"
 
+        ctx.metadata["session_noise_sigma_abs"] = round(sigma_applied, 5)
+        ctx.metadata["total_noise_sigma_est"] = round(total_noise_est, 5)
+
         return {
             "engine": engine,
             "sigma_rel": round(sigma_rel, 5),
             "sigma_target_abs": round(sigma_target, 5),
             "sigma_abs": round(sigma_applied, 5),
             "baseline_noise_sigma": round(ctx.baseline_noise_sigma, 5),
+            "site_noise_sigma_abs": round(ctx.site_noise_sigma_abs, 5),
+            "total_noise_sigma_est": round(total_noise_est, 5),
             "noise_calibration": ctx.noise_calibration,
             "coil_count": coil_count,
             "g_factor_strength": round(g_factor_strength, 3),
+            "inherited_site_coil": inherited_site_coil,
         }

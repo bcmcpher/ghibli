@@ -159,7 +159,13 @@ class EPISusceptibilityDistortion(BaseArtifactTransform):
             b0_field += weight * gauss
 
         max_shift = float(self.params.get("max_shift_vox", 1.0 + 4.8 * self.severity))
-        pe_sign = float(self.params.get("pe_sign", float(ctx.rng.choice([-1.0, 1.0]))))
+        default_pe_sign = ctx.metadata.get("site_epi_pe_sign")
+        if "pe_sign" in self.params:
+            pe_sign = float(self.params["pe_sign"])
+        elif default_pe_sign is not None:
+            pe_sign = float(default_pe_sign)
+        else:
+            pe_sign = float(ctx.rng.choice([-1.0, 1.0]))
         shift_field = pe_sign * max_shift * b0_field
 
         # Jacobian modulation along phase-encoding axis: compression -> pile-up, stretch -> attenuation
@@ -219,9 +225,13 @@ class EddyCurrentsDWI(BaseArtifactTransform):
             norms = np.linalg.norm(bvecs, axis=0, keepdims=True) + 1e-6
             bvecs = bvecs / norms
 
-        max_shear = float(self.params.get("max_shear", 0.015 + 0.075 * self.severity))
-        max_scale = float(self.params.get("max_scale", 0.015 + 0.065 * self.severity))
-        max_shift = float(self.params.get("max_shift_vox", 0.5 + 3.0 * self.severity))
+        # Wave 1 zero-intercept power law spans modern actively-shielded 3T DWI (0.5-3.5%)
+        # up to older/unshielded or ultra-high-b failure tails (~7-8% shear/scale at s=1.0).
+        amp_scale = float(self.params.get("amplitude_scale", 1.0))
+        s_pow = float(self.severity**1.4)
+        max_shear = float(self.params.get("max_shear", (0.080 * s_pow) * amp_scale))
+        max_scale = float(self.params.get("max_scale", (0.070 * s_pow) * amp_scale))
+        max_shift = float(self.params.get("max_shift_vox", (3.2 * s_pow) * amp_scale))
 
         center = np.array(ctx.spatial_shape, dtype=np.float64) / 2.0
         pe = ctx.pe_axis

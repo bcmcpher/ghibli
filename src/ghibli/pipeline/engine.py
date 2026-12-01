@@ -281,8 +281,35 @@ def simulate_single_recipe(
         "site_psf_y": psf_real[1],
         "site_psf_z": psf_real[2],
         "site_coil_count": site_pre_meta.get("coil_count", recipe.site.coil_count),
+        "site_inu_span": site_pre_meta.get("site_inu_span", 0.0),
+        "session_inu_span": float(ctx.metadata.get("session_inu_span", 0.0)),
+        "total_inu_span": float(
+            ctx.metadata.get("total_inu_span", site_pre_meta.get("site_inu_span", 0.0))
+        ),
+        "bias_composition_mode": str(ctx.metadata.get("bias_composition_mode", "")),
         "site_noise_sigma_rel": site_noise_meta.get("site_noise_sigma_rel", 0.0),
+        "site_noise_sigma_abs": site_noise_meta.get("site_noise_sigma_abs", 0.0),
+        "session_noise_sigma_abs": float(ctx.metadata.get("session_noise_sigma_abs", 0.0)),
+        "total_noise_sigma_est": float(
+            ctx.metadata.get(
+                "total_noise_sigma_est",
+                round(
+                    float(
+                        np.sqrt(
+                            (baseline_sigma * ctx.site_gain) ** 2
+                            + float(site_noise_meta.get("site_noise_sigma_abs", 0.0)) ** 2
+                        )
+                    ),
+                    5,
+                ),
+            )
+        ),
         "site_g_factor": site_noise_meta.get("site_g_factor", 0.0),
+        "site_epi_pe_direction": site_pre_meta.get("site_epi_pe_direction", ""),
+        "site_epi_susceptibility": site_pre_meta.get("site_epi_susceptibility", 0.0),
+        "site_nyquist_ghost": site_pre_meta.get("site_nyquist_ghost", 0.0),
+        "site_eddy_scale": site_pre_meta.get("site_eddy_scale", 0.0),
+        "site_drift_rate": site_noise_meta.get("site_drift_rate", 0.0),
         "artifacts_json": json.dumps(
             [{"name": r.name, "severity": r.severity, "params": r.params} for r in records]
         ),

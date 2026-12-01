@@ -1,0 +1,729 @@
+{
+  "generated_at": "2026-11-30T18:43:23-0500",
+  "sites_catalog": "sites_catalog.yaml",
+  "site_ids": [
+    "Siemens_3T_32ch",
+    "Siemens_3T_64ch_HighAccel",
+    "Siemens_3T_Trio_32ch",
+    "Philips_3T_16ch",
+    "GE_3T_32ch",
+    "GE_15T_8ch"
+  ],
+  "modalities": {
+    "T1w": {
+      "n_subjects": 12,
+      "n_scans_total": 216,
+      "n_scans_clean": 72,
+      "clean_site_effects": {
+        "iqm_cjv": {
+          "subject_centered_site_eta2": 0.5924,
+          "site_median_rel_span_pct": 3.7
+        },
+        "iqm_cnr": {
+          "subject_centered_site_eta2": 0.9015,
+          "site_median_rel_span_pct": 12.47
+        },
+        "iqm_efc": {
+          "subject_centered_site_eta2": 0.8509,
+          "site_median_rel_span_pct": 4.31
+        },
+        "iqm_fwhm_avg": {
+          "subject_centered_site_eta2": 0.9414,
+          "site_median_rel_span_pct": 22.22
+        },
+        "iqm_inu_range": {
+          "subject_centered_site_eta2": 0.8762,
+          "site_median_rel_span_pct": 49.2
+        },
+        "iqm_snr_wm": {
+          "subject_centered_site_eta2": 0.8232,
+          "site_median_rel_span_pct": 13.06
+        },
+        "iqm_snr_total": {
+          "subject_centered_site_eta2": 0.8437,
+          "site_median_rel_span_pct": 13.24
+        },
+        "iqm_snrd_total": {
+          "subject_centered_site_eta2": 0.8815,
+          "site_median_rel_span_pct": 66.1
+        },
+        "iqm_wm2max": {
+          "subject_centered_site_eta2": 0.8274,
+          "site_median_rel_span_pct": 14.83
+        },
+        "iqm_summary_bg_mean": {
+          "subject_centered_site_eta2": 0.9688,
+          "site_median_rel_span_pct": 87.99
+        },
+        "iqm_summary_bg_stdv": {
+          "subject_centered_site_eta2": 0.9276,
+          "site_median_rel_span_pct": 55.2
+        }
+      },
+      "eta2_profile_spearman_vs_on_harmony": 0.6909,
+      "clean_harmonization": {
+        "modality": "T1w",
+        "n_scans": 72,
+        "sites": [
+          "GE_15T_8ch",
+          "GE_3T_32ch",
+          "Philips_3T_16ch",
+          "Siemens_3T_32ch",
+          "Siemens_3T_64ch_HighAccel",
+          "Siemens_3T_Trio_32ch"
+        ],
+        "n_iqm_features": 11,
+        "iqm_features": [
+          "iqm_cjv",
+          "iqm_cnr",
+          "iqm_efc",
+          "iqm_fwhm_avg",
+          "iqm_inu_range",
+          "iqm_snr_wm",
+          "iqm_snr_total",
+          "iqm_snrd_total",
+          "iqm_wm2max",
+          "iqm_summary_bg_mean",
+          "iqm_summary_bg_stdv"
+        ],
+        "protected_covariates": [],
+        "raw": {
+          "mean_anova_f": 44.2534,
+          "max_anova_f": 285.1688,
+          "mean_site_eta2": 0.49392,
+          "mean_levene_stat": 1.0811,
+          "covariance_frobenius_dist": 4.472,
+          "correlation_frobenius_dist": 3.3093,
+          "site_linear_auc": 0.9764,
+          "site_rf_auc": 0.9808
+        },
+        "combat": {
+          "mean_anova_f": 0.0605,
+          "max_anova_f": 0.1825,
+          "mean_site_eta2": 0.00454,
+          "mean_levene_stat": 0.5141,
+          "covariance_frobenius_dist": 4.01,
+          "correlation_frobenius_dist": 3.3093,
+          "site_linear_auc": 0.1681,
+          "site_rf_auc": 0.2821
+        },
+        "covbat": {
+          "mean_anova_f": 0.0422,
+          "max_anova_f": 0.1697,
+          "mean_site_eta2": 0.00317,
+          "mean_levene_stat": 0.5297,
+          "covariance_frobenius_dist": 4.0506,
+          "correlation_frobenius_dist": 3.3608,
+          "site_linear_auc": 0.1581,
+          "site_rf_auc": 0.2803
+        },
+        "deltas": {
+          "anova_f_reduction_combat_pct": 99.86,
+          "cov_frobenius_reduction_combat_pct": 10.33,
+          "cov_frobenius_reduction_covbat_pct": 9.42,
+          "site_linear_auc_drop_covbat": 0.8183,
+          "site_rf_auc_drop_covbat": 0.7005
+        }
+      },
+      "factorial_harmonization": {
+        "modality": "T1w",
+        "n_scans": 216,
+        "sites": [
+          "GE_15T_8ch",
+          "GE_3T_32ch",
+          "Philips_3T_16ch",
+          "Siemens_3T_32ch",
+          "Siemens_3T_64ch_HighAccel",
+          "Siemens_3T_Trio_32ch"
+        ],
+        "n_iqm_features": 11,
+        "iqm_features": [
+          "iqm_cjv",
+          "iqm_cnr",
+          "iqm_efc",
+          "iqm_fwhm_avg",
+          "iqm_inu_range",
+          "iqm_snr_wm",
+          "iqm_snr_total",
+          "iqm_snrd_total",
+          "iqm_wm2max",
+          "iqm_summary_bg_mean",
+          "iqm_summary_bg_stdv"
+        ],
+        "protected_covariates": [
+          "defect_burden"
+        ],
+        "raw": {
+          "mean_anova_f": 8.5458,
+          "max_anova_f": 22.1401,
+          "mean_site_eta2": 0.15272,
+          "mean_levene_stat": 1.6287,
+          "covariance_frobenius_dist": 3.8097,
+          "correlation_frobenius_dist": 2.544,
+          "site_linear_auc": 0.8981,
+          "site_rf_auc": 0.9146,
+          "defect_burden_r2": 0.7236
+        },
+        "combat": {
+          "mean_anova_f": 0.1358,
+          "max_anova_f": 0.2207,
+          "mean_site_eta2": 0.00322,
+          "mean_levene_stat": 0.9202,
+          "covariance_frobenius_dist": 2.8579,
+          "correlation_frobenius_dist": 2.5445,
+          "site_linear_auc": 0.3655,
+          "site_rf_auc": 0.8709,
+          "defect_burden_r2": 0.8261
+        },
+        "covbat": {
+          "mean_anova_f": 0.0881,
+          "max_anova_f": 0.1472,
+          "mean_site_eta2": 0.00209,
+          "mean_levene_stat": 0.9356,
+          "covariance_frobenius_dist": 2.6278,
+          "correlation_frobenius_dist": 2.2479,
+          "site_linear_auc": 0.3538,
+          "site_rf_auc": 0.8688,
+          "defect_burden_r2": 0.8275
+        },
+        "deltas": {
+          "anova_f_reduction_combat_pct": 98.41,
+          "cov_frobenius_reduction_combat_pct": 24.98,
+          "cov_frobenius_reduction_covbat_pct": 31.02,
+          "site_linear_auc_drop_covbat": 0.5443,
+          "site_rf_auc_drop_covbat": 0.0458
+        }
+      },
+      "simulated_trio_to_prisma_upgrade": {
+        "pre_site": "Siemens_3T_Trio_32ch",
+        "post_site": "Siemens_3T_64ch_HighAccel",
+        "n_paired_subjects": 12,
+        "rel_delta_pct": {
+          "iqm_cjv": {
+            "median": -0.22,
+            "q25": -0.96,
+            "q75": 1.2
+          },
+          "iqm_cnr": {
+            "median": 0.21,
+            "q25": -0.23,
+            "q75": 1.02
+          },
+          "iqm_efc": {
+            "median": -0.46,
+            "q25": -1.48,
+            "q75": -0.19
+          },
+          "iqm_fwhm_avg": {
+            "median": 0.79,
+            "q25": -0.66,
+            "q75": 2.34
+          },
+          "iqm_inu_range": {
+            "median": 29.5,
+            "q25": 26.14,
+            "q75": 40.15
+          },
+          "iqm_snr_wm": {
+            "median": -0.34,
+            "q25": -1.64,
+            "q75": 1.52
+          },
+          "iqm_snr_total": {
+            "median": 0.05,
+            "q25": -1.17,
+            "q75": 2.11
+          },
+          "iqm_snrd_total": {
+            "median": -0.47,
+            "q25": -6.87,
+            "q75": 2.13
+          },
+          "iqm_wm2max": {
+            "median": -1.8,
+            "q25": -3.58,
+            "q75": 1.87
+          },
+          "iqm_summary_bg_mean": {
+            "median": -8.14,
+            "q25": -11.31,
+            "q75": -5.91
+          },
+          "iqm_summary_bg_stdv": {
+            "median": 6.87,
+            "q25": 2.63,
+            "q75": 11.15
+          }
+        }
+      },
+      "site_vs_session_split": {
+        "median_site_inu_span": 0.2835,
+        "median_session_inu_span_active": 0.4446,
+        "bias_site_perturbed_pct": 100.0,
+        "noise_inherited_site_coil_pct": 100.0
+      }
+    },
+    "bold": {
+      "n_subjects": 6,
+      "n_scans_total": 72,
+      "n_scans_clean": 36,
+      "clean_site_effects": {
+        "iqm_snr": {
+          "subject_centered_site_eta2": 0.8668,
+          "site_median_rel_span_pct": 10.39
+        },
+        "iqm_efc": {
+          "subject_centered_site_eta2": 0.7667,
+          "site_median_rel_span_pct": 5.53
+        },
+        "iqm_fwhm_avg": {
+          "subject_centered_site_eta2": 0.932,
+          "site_median_rel_span_pct": 27.8
+        },
+        "iqm_gsr_x": {
+          "subject_centered_site_eta2": 0.9119,
+          "site_median_rel_span_pct": 39.51
+        },
+        "iqm_gsr_y": {
+          "subject_centered_site_eta2": 0.7964,
+          "site_median_rel_span_pct": 36.34
+        },
+        "iqm_tsnr": {
+          "subject_centered_site_eta2": 0.9502,
+          "site_median_rel_span_pct": 45.18
+        },
+        "iqm_dvars_std": {
+          "subject_centered_site_eta2": 0.6559,
+          "site_median_rel_span_pct": 0.82
+        },
+        "iqm_fd_mean": {
+          "subject_centered_site_eta2": 0.7963,
+          "site_median_rel_span_pct": 18.21
+        },
+        "iqm_global_signal_cv": {
+          "subject_centered_site_eta2": 0.7579,
+          "site_median_rel_span_pct": 64.25
+        },
+        "iqm_temporal_drift_slope": {
+          "subject_centered_site_eta2": 0.0468,
+          "site_median_rel_span_pct": 448.05
+        }
+      },
+      "eta2_profile_spearman_vs_on_harmony": 0.4424,
+      "clean_harmonization": {
+        "modality": "bold",
+        "n_scans": 36,
+        "sites": [
+          "GE_15T_8ch",
+          "GE_3T_32ch",
+          "Philips_3T_16ch",
+          "Siemens_3T_32ch",
+          "Siemens_3T_64ch_HighAccel",
+          "Siemens_3T_Trio_32ch"
+        ],
+        "n_iqm_features": 10,
+        "iqm_features": [
+          "iqm_snr",
+          "iqm_efc",
+          "iqm_fwhm_avg",
+          "iqm_gsr_x",
+          "iqm_gsr_y",
+          "iqm_tsnr",
+          "iqm_dvars_std",
+          "iqm_fd_mean",
+          "iqm_global_signal_cv",
+          "iqm_temporal_drift_slope"
+        ],
+        "protected_covariates": [],
+        "raw": {
+          "mean_anova_f": 4.5656,
+          "max_anova_f": 26.5449,
+          "mean_site_eta2": 0.28809,
+          "mean_levene_stat": 0.4449,
+          "covariance_frobenius_dist": 5.147,
+          "correlation_frobenius_dist": 3.4671,
+          "site_linear_auc": 0.7944,
+          "site_rf_auc": 0.6787
+        },
+        "combat": {
+          "mean_anova_f": 0.1925,
+          "max_anova_f": 0.3978,
+          "mean_site_eta2": 0.03063,
+          "mean_levene_stat": 0.2393,
+          "covariance_frobenius_dist": 4.6566,
+          "correlation_frobenius_dist": 3.4671,
+          "site_linear_auc": 0.2074,
+          "site_rf_auc": 0.1991
+        },
+        "covbat": {
+          "mean_anova_f": 0.1429,
+          "max_anova_f": 0.4366,
+          "mean_site_eta2": 0.02278,
+          "mean_levene_stat": 0.2144,
+          "covariance_frobenius_dist": 4.7176,
+          "correlation_frobenius_dist": 3.6183,
+          "site_linear_auc": 0.187,
+          "site_rf_auc": 0.1514
+        },
+        "deltas": {
+          "anova_f_reduction_combat_pct": 95.78,
+          "cov_frobenius_reduction_combat_pct": 9.53,
+          "cov_frobenius_reduction_covbat_pct": 8.34,
+          "site_linear_auc_drop_covbat": 0.6074,
+          "site_rf_auc_drop_covbat": 0.5273
+        }
+      },
+      "factorial_harmonization": {
+        "modality": "bold",
+        "n_scans": 72,
+        "sites": [
+          "GE_15T_8ch",
+          "GE_3T_32ch",
+          "Philips_3T_16ch",
+          "Siemens_3T_32ch",
+          "Siemens_3T_64ch_HighAccel",
+          "Siemens_3T_Trio_32ch"
+        ],
+        "n_iqm_features": 10,
+        "iqm_features": [
+          "iqm_snr",
+          "iqm_efc",
+          "iqm_fwhm_avg",
+          "iqm_gsr_x",
+          "iqm_gsr_y",
+          "iqm_tsnr",
+          "iqm_dvars_std",
+          "iqm_fd_mean",
+          "iqm_global_signal_cv",
+          "iqm_temporal_drift_slope"
+        ],
+        "protected_covariates": [
+          "defect_burden"
+        ],
+        "raw": {
+          "mean_anova_f": 1.0716,
+          "max_anova_f": 1.7202,
+          "mean_site_eta2": 0.07438,
+          "mean_levene_stat": 0.753,
+          "covariance_frobenius_dist": 5.5863,
+          "correlation_frobenius_dist": 4.4467,
+          "site_linear_auc": 0.6366,
+          "site_rf_auc": 0.6407,
+          "defect_burden_r2": 0.874
+        },
+        "combat": {
+          "mean_anova_f": 0.156,
+          "max_anova_f": 0.3443,
+          "mean_site_eta2": 0.01162,
+          "mean_levene_stat": 0.6973,
+          "covariance_frobenius_dist": 5.1295,
+          "correlation_frobenius_dist": 4.4582,
+          "site_linear_auc": 0.3269,
+          "site_rf_auc": 0.7567,
+          "defect_burden_r2": 0.8825
+        },
+        "covbat": {
+          "mean_anova_f": 0.0665,
+          "max_anova_f": 0.1171,
+          "mean_site_eta2": 0.00501,
+          "mean_levene_stat": 0.7907,
+          "covariance_frobenius_dist": 4.7163,
+          "correlation_frobenius_dist": 4.0066,
+          "site_linear_auc": 0.2921,
+          "site_rf_auc": 0.7509,
+          "defect_burden_r2": 0.8922
+        },
+        "deltas": {
+          "anova_f_reduction_combat_pct": 85.44,
+          "cov_frobenius_reduction_combat_pct": 8.18,
+          "cov_frobenius_reduction_covbat_pct": 15.57,
+          "site_linear_auc_drop_covbat": 0.3445,
+          "site_rf_auc_drop_covbat": -0.1102
+        }
+      },
+      "simulated_trio_to_prisma_upgrade": {
+        "pre_site": "Siemens_3T_Trio_32ch",
+        "post_site": "Siemens_3T_64ch_HighAccel",
+        "n_paired_subjects": 6,
+        "rel_delta_pct": {
+          "iqm_snr": {
+            "median": -2.47,
+            "q25": -3.84,
+            "q75": -1.9
+          },
+          "iqm_efc": {
+            "median": -0.95,
+            "q25": -1.74,
+            "q75": -0.7
+          },
+          "iqm_fwhm_avg": {
+            "median": 2.29,
+            "q25": -1.43,
+            "q75": 4.07
+          },
+          "iqm_gsr_x": {
+            "median": -5.39,
+            "q25": -8.32,
+            "q75": -2.12
+          },
+          "iqm_gsr_y": {
+            "median": -3.17,
+            "q25": -5.48,
+            "q75": -2.47
+          },
+          "iqm_tsnr": {
+            "median": 2.78,
+            "q25": -0.81,
+            "q75": 3.92
+          },
+          "iqm_dvars_std": {
+            "median": 0.03,
+            "q25": 0.02,
+            "q75": 0.04
+          },
+          "iqm_fd_mean": {
+            "median": -2.1,
+            "q25": -2.45,
+            "q75": -1.71
+          },
+          "iqm_global_signal_cv": {
+            "median": -29.6,
+            "q25": -33.63,
+            "q75": -17.94
+          },
+          "iqm_temporal_drift_slope": {
+            "median": 122.01,
+            "q25": -77.68,
+            "q75": 163.98
+          }
+        }
+      },
+      "site_vs_session_split": {
+        "median_site_inu_span": 0.2619,
+        "median_session_inu_span_active": 0.0,
+        "bias_site_perturbed_pct": 0.0,
+        "noise_inherited_site_coil_pct": 100.0
+      }
+    },
+    "dwi": {
+      "n_subjects": 6,
+      "n_scans_total": 72,
+      "n_scans_clean": 36,
+      "clean_site_effects": {
+        "iqm_raw_neighbor_corr": {
+          "subject_centered_site_eta2": 0.8528,
+          "site_median_rel_span_pct": 2.5
+        },
+        "iqm_raw_coherence_index": {
+          "subject_centered_site_eta2": 0.816,
+          "site_median_rel_span_pct": 4.36
+        },
+        "iqm_raw_b0_snr": {
+          "subject_centered_site_eta2": 0.8712,
+          "site_median_rel_span_pct": 126.78
+        },
+        "iqm_snr_shell_high": {
+          "subject_centered_site_eta2": 0.8104,
+          "site_median_rel_span_pct": 39.96
+        },
+        "iqm_efc_b0": {
+          "subject_centered_site_eta2": 0.8767,
+          "site_median_rel_span_pct": 8.11
+        },
+        "iqm_gsr_y_b0": {
+          "subject_centered_site_eta2": 0.8004,
+          "site_median_rel_span_pct": 30.69
+        },
+        "iqm_fwhm_avg_b0": {
+          "subject_centered_site_eta2": 0.8934,
+          "site_median_rel_span_pct": 22.21
+        },
+        "iqm_mean_fd": {
+          "subject_centered_site_eta2": 0.9646,
+          "site_median_rel_span_pct": 59.89
+        }
+      },
+      "eta2_profile_spearman_vs_on_harmony": 0.0952,
+      "clean_harmonization": {
+        "modality": "dwi",
+        "n_scans": 36,
+        "sites": [
+          "GE_15T_8ch",
+          "GE_3T_32ch",
+          "Philips_3T_16ch",
+          "Siemens_3T_32ch",
+          "Siemens_3T_64ch_HighAccel",
+          "Siemens_3T_Trio_32ch"
+        ],
+        "n_iqm_features": 8,
+        "iqm_features": [
+          "iqm_raw_neighbor_corr",
+          "iqm_raw_coherence_index",
+          "iqm_raw_b0_snr",
+          "iqm_snr_shell_high",
+          "iqm_efc_b0",
+          "iqm_gsr_y_b0",
+          "iqm_fwhm_avg_b0",
+          "iqm_mean_fd"
+        ],
+        "protected_covariates": [],
+        "raw": {
+          "mean_anova_f": 14.8767,
+          "max_anova_f": 34.6485,
+          "mean_site_eta2": 0.62012,
+          "mean_levene_stat": 0.478,
+          "covariance_frobenius_dist": 5.83,
+          "correlation_frobenius_dist": 3.891,
+          "site_linear_auc": 0.9769,
+          "site_rf_auc": 0.9458
+        },
+        "combat": {
+          "mean_anova_f": 0.1099,
+          "max_anova_f": 0.1803,
+          "mean_site_eta2": 0.01789,
+          "mean_levene_stat": 0.3066,
+          "covariance_frobenius_dist": 5.4152,
+          "correlation_frobenius_dist": 3.891,
+          "site_linear_auc": 0.1769,
+          "site_rf_auc": 0.1454
+        },
+        "covbat": {
+          "mean_anova_f": 0.1009,
+          "max_anova_f": 0.1735,
+          "mean_site_eta2": 0.01647,
+          "mean_levene_stat": 0.317,
+          "covariance_frobenius_dist": 5.3032,
+          "correlation_frobenius_dist": 3.8409,
+          "site_linear_auc": 0.1796,
+          "site_rf_auc": 0.1921
+        },
+        "deltas": {
+          "anova_f_reduction_combat_pct": 99.26,
+          "cov_frobenius_reduction_combat_pct": 7.11,
+          "cov_frobenius_reduction_covbat_pct": 9.04,
+          "site_linear_auc_drop_covbat": 0.7973,
+          "site_rf_auc_drop_covbat": 0.7537
+        }
+      },
+      "factorial_harmonization": {
+        "modality": "dwi",
+        "n_scans": 72,
+        "sites": [
+          "GE_15T_8ch",
+          "GE_3T_32ch",
+          "Philips_3T_16ch",
+          "Siemens_3T_32ch",
+          "Siemens_3T_64ch_HighAccel",
+          "Siemens_3T_Trio_32ch"
+        ],
+        "n_iqm_features": 8,
+        "iqm_features": [
+          "iqm_raw_neighbor_corr",
+          "iqm_raw_coherence_index",
+          "iqm_raw_b0_snr",
+          "iqm_snr_shell_high",
+          "iqm_efc_b0",
+          "iqm_gsr_y_b0",
+          "iqm_fwhm_avg_b0",
+          "iqm_mean_fd"
+        ],
+        "protected_covariates": [
+          "defect_burden"
+        ],
+        "raw": {
+          "mean_anova_f": 2.7994,
+          "max_anova_f": 6.449,
+          "mean_site_eta2": 0.16272,
+          "mean_levene_stat": 1.3386,
+          "covariance_frobenius_dist": 5.9562,
+          "correlation_frobenius_dist": 3.3476,
+          "site_linear_auc": 0.8683,
+          "site_rf_auc": 0.8898,
+          "defect_burden_r2": 0.6183
+        },
+        "combat": {
+          "mean_anova_f": 0.2242,
+          "max_anova_f": 0.4195,
+          "mean_site_eta2": 0.01664,
+          "mean_levene_stat": 0.7507,
+          "covariance_frobenius_dist": 4.2243,
+          "correlation_frobenius_dist": 3.3172,
+          "site_linear_auc": 0.3141,
+          "site_rf_auc": 0.7414,
+          "defect_burden_r2": 0.6923
+        },
+        "covbat": {
+          "mean_anova_f": 0.1017,
+          "max_anova_f": 0.3809,
+          "mean_site_eta2": 0.00758,
+          "mean_levene_stat": 0.7322,
+          "covariance_frobenius_dist": 3.9033,
+          "correlation_frobenius_dist": 2.9328,
+          "site_linear_auc": 0.312,
+          "site_rf_auc": 0.7669,
+          "defect_burden_r2": 0.7166
+        },
+        "deltas": {
+          "anova_f_reduction_combat_pct": 91.99,
+          "cov_frobenius_reduction_combat_pct": 29.08,
+          "cov_frobenius_reduction_covbat_pct": 34.47,
+          "site_linear_auc_drop_covbat": 0.5563,
+          "site_rf_auc_drop_covbat": 0.1229
+        }
+      },
+      "simulated_trio_to_prisma_upgrade": {
+        "pre_site": "Siemens_3T_Trio_32ch",
+        "post_site": "Siemens_3T_64ch_HighAccel",
+        "n_paired_subjects": 6,
+        "rel_delta_pct": {
+          "iqm_raw_neighbor_corr": {
+            "median": 1.12,
+            "q25": 0.78,
+            "q75": 1.49
+          },
+          "iqm_raw_coherence_index": {
+            "median": -0.09,
+            "q25": -0.9,
+            "q75": 0.44
+          },
+          "iqm_raw_b0_snr": {
+            "median": 60.06,
+            "q25": 51.77,
+            "q75": 70.76
+          },
+          "iqm_snr_shell_high": {
+            "median": -3.19,
+            "q25": -4.2,
+            "q75": -1.46
+          },
+          "iqm_efc_b0": {
+            "median": -1.77,
+            "q25": -3.0,
+            "q75": -0.39
+          },
+          "iqm_gsr_y_b0": {
+            "median": -3.61,
+            "q25": -7.52,
+            "q75": -2.56
+          },
+          "iqm_fwhm_avg_b0": {
+            "median": 0.23,
+            "q25": -3.12,
+            "q75": 3.64
+          },
+          "iqm_mean_fd": {
+            "median": -34.21,
+            "q25": -35.09,
+            "q75": -33.62
+          }
+        }
+      },
+      "site_vs_session_split": {
+        "median_site_inu_span": 0.2895,
+        "median_session_inu_span_active": 0.0,
+        "bias_site_perturbed_pct": 0.0,
+        "noise_inherited_site_coil_pct": 100.0
+      }
+    }
+  }
+}

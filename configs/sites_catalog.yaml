@@ -1,56 +1,124 @@
+# Empirically grounded multi-site scanner catalog (Stage 2, anchored to ON-Harmony ds004712,
+# SPINS ds003011, SRPBS Traveling Subject, and fBIRN/MRIQC physical bounds).
+#
+# Notes:
+# - 3T multi-channel surface coils exhibit stronger B1 shading than 1.5T (dielectric physics);
+#   64ch coils exhibit stronger peripheral/surface B1 gradients than 32ch (ON-Harmony OXF2PRI vs OXF1PRI).
+# - Reconstruction PSF sigmas reflect real 3T/1.5T MPRAGE FWHM spreads (~10-20% across 3T vendors,
+#   ~25-35% softer on legacy 1.5T) rather than exaggerated artificial blur.
+# - Optional 4D EPI/DWI scanner baselines apply only to bold/dwi scans (strict no-op on 3D structural).
+
 sites:
   - site_id: Siemens_3T_32ch
-    description: "3T Siemens Prisma-like 32-channel coil: crisp resolution, high contrast, low noise floor"
+    description: "3T Siemens Prisma-like 32-channel coil (ON-Harmony OXF1PRI anchor): crisp PSF, high GM/WM contrast, low noise floor"
     contrast_gamma: 0.94
-    intensity_gain: 1.08
+    intensity_gain: 1.05
     intensity_offset: 0.0
-    psf_sigma_vox: [0.25, 0.25, 0.30]
+    psf_sigma_vox: [0.18, 0.18, 0.22]
     bias_order: 2
-    bias_coeffs: [0.10, -0.06, 0.08]
+    bias_coeffs: [0.11, -0.07, 0.09]
     coil_count: 32
-    noise_sigma_rel: 0.006
+    noise_sigma_rel: 0.008
     g_factor_strength: 0.12
     voxel_scale: [1.0, 1.0, 1.0]
-    jitter_scale: 0.08
-
-  - site_id: GE_15T_8ch
-    description: "1.5T GE-like 8-channel coil: softer PSF, compressed contrast, stronger Rician noise floor"
-    contrast_gamma: 1.18
-    intensity_gain: 0.88
-    intensity_offset: 0.015
-    psf_sigma_vox: [0.70, 0.70, 0.95]
-    bias_order: 3
-    bias_coeffs: [-0.16, 0.14, -0.10]
-    coil_count: 8
-    noise_sigma_rel: 0.015
-    g_factor_strength: 0.22
-    voxel_scale: [0.99, 0.99, 1.01]
-    jitter_scale: 0.10
-
-  - site_id: Philips_3T_16ch
-    description: "3T Philips-like 16-channel coil: elevated intensity scale, anisotropic slice filter, moderate bias"
-    contrast_gamma: 1.04
-    intensity_gain: 1.24
-    intensity_offset: -0.005
-    psf_sigma_vox: [0.40, 0.45, 0.75]
-    bias_order: 2
-    bias_coeffs: [0.14, 0.12, -0.12]
-    coil_count: 16
-    noise_sigma_rel: 0.009
-    g_factor_strength: 0.28
-    voxel_scale: [1.01, 1.00, 0.99]
-    jitter_scale: 0.08
+    jitter_scale: 0.06
+    epi_pe_direction: AP
+    epi_susceptibility_baseline: 0.22
+    nyquist_ghost_baseline: 0.14
+    drift_rate_baseline: 0.15
+    eddy_baseline_scale: 0.18
 
   - site_id: Siemens_3T_64ch_HighAccel
-    description: "3T 64-channel high-acceleration coil: sharp center, stronger peripheral g-factor noise amplification"
-    contrast_gamma: 0.88
-    intensity_gain: 0.96
-    intensity_offset: 0.008
-    psf_sigma_vox: [0.20, 0.20, 0.25]
+    description: "3T Siemens Prisma 64-channel high-acceleration coil (ON-Harmony OXF2PRI / SPINS Prisma anchor): sharp center, stronger 64ch B1 shading and g-factor"
+    contrast_gamma: 0.91
+    intensity_gain: 0.98
+    intensity_offset: 0.004
+    psf_sigma_vox: [0.16, 0.16, 0.20]
     bias_order: 3
-    bias_coeffs: [-0.12, -0.14, 0.18]
+    bias_coeffs: [-0.15, -0.14, 0.19]
     coil_count: 64
     noise_sigma_rel: 0.011
-    g_factor_strength: 0.45
-    voxel_scale: [1.00, 1.01, 1.00]
-    jitter_scale: 0.09
+    g_factor_strength: 0.35
+    voxel_scale: [1.00, 1.005, 1.00]
+    jitter_scale: 0.07
+    epi_pe_direction: AP
+    epi_susceptibility_baseline: 0.20
+    nyquist_ghost_baseline: 0.13
+    drift_rate_baseline: 0.14
+    eddy_baseline_scale: 0.15
+
+  - site_id: Siemens_3T_Trio_32ch
+    description: "3T Siemens Tim Trio 32-channel pre-upgrade baseline (SPINS MRC / ON-Harmony OXF3TRI anchor): pairs with Prisma profiles for hardware-upgrade modeling"
+    contrast_gamma: 0.92
+    intensity_gain: 1.02
+    intensity_offset: 0.005
+    psf_sigma_vox: [0.24, 0.24, 0.30]
+    bias_order: 2
+    bias_coeffs: [0.12, -0.09, 0.10]
+    coil_count: 32
+    noise_sigma_rel: 0.013
+    g_factor_strength: 0.18
+    voxel_scale: [1.002, 0.998, 1.002]
+    jitter_scale: 0.07
+    epi_pe_direction: AP
+    epi_susceptibility_baseline: 0.30
+    nyquist_ghost_baseline: 0.18
+    drift_rate_baseline: 0.24
+    eddy_baseline_scale: 0.32
+
+  - site_id: Philips_3T_16ch
+    description: "3T Philips Achieva/Ingenia-like coil (ON-Harmony NOT1ACH/NOT2ING anchor): elevated scale, mild slice filter, PA EPI polarity, low Nyquist ghosting"
+    contrast_gamma: 1.04
+    intensity_gain: 1.22
+    intensity_offset: -0.004
+    psf_sigma_vox: [0.28, 0.30, 0.42]
+    bias_order: 2
+    bias_coeffs: [0.14, 0.12, -0.13]
+    coil_count: 16
+    noise_sigma_rel: 0.011
+    g_factor_strength: 0.22
+    voxel_scale: [1.006, 1.00, 0.994]
+    jitter_scale: 0.06
+    epi_pe_direction: PA
+    epi_susceptibility_baseline: 0.28
+    nyquist_ghost_baseline: 0.06
+    drift_rate_baseline: 0.18
+    eddy_baseline_scale: 0.28
+
+  - site_id: GE_3T_32ch
+    description: "3T GE Discovery MR750 / SIGNA Premier-like coil (ON-Harmony NOT3GEM/NOT4GEP & SPINS CMH anchor): sharp PSF, softer GM/WM contrast, elevated BOLD drift"
+    contrast_gamma: 1.09
+    intensity_gain: 0.94
+    intensity_offset: 0.006
+    psf_sigma_vox: [0.14, 0.14, 0.18]
+    bias_order: 3
+    bias_coeffs: [0.16, -0.14, 0.12]
+    coil_count: 32
+    noise_sigma_rel: 0.015
+    g_factor_strength: 0.24
+    voxel_scale: [0.996, 1.004, 1.00]
+    jitter_scale: 0.07
+    epi_pe_direction: AP
+    epi_susceptibility_baseline: 0.24
+    nyquist_ghost_baseline: 0.09
+    drift_rate_baseline: 0.32
+    eddy_baseline_scale: 0.26
+
+  - site_id: GE_15T_8ch
+    description: "Legacy 1.5T GE-like 8-channel clinical coil: uniform 1.5T B1+, lower B0 susceptibility, compressed T1 contrast, softer PSF, higher thermal noise"
+    contrast_gamma: 1.15
+    intensity_gain: 0.88
+    intensity_offset: 0.012
+    psf_sigma_vox: [0.42, 0.42, 0.58]
+    bias_order: 2
+    bias_coeffs: [-0.07, 0.06, -0.05]
+    coil_count: 8
+    noise_sigma_rel: 0.020
+    g_factor_strength: 0.18
+    voxel_scale: [0.992, 0.992, 1.008]
+    jitter_scale: 0.08
+    epi_pe_direction: AP
+    epi_susceptibility_baseline: 0.14
+    nyquist_ghost_baseline: 0.18
+    drift_rate_baseline: 0.26
+    eddy_baseline_scale: 0.42

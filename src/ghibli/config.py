@@ -79,6 +79,12 @@ class SiteProfileConfig(BaseModel):
     g_factor_strength: float = Field(default=0.0, ge=0.0, le=1.5)
     voxel_scale: tuple[float, float, float] = (1.0, 1.0, 1.0)
     jitter_scale: float = Field(default=0.05, ge=0.0, le=0.5)
+    # Optional scanner-level 4D EPI/DWI hardware baselines (default None/0.0 = no-op)
+    epi_pe_direction: Literal["AP", "PA", "LR", "RL"] | None = None
+    epi_susceptibility_baseline: float = Field(default=0.0, ge=0.0, le=1.0)
+    nyquist_ghost_baseline: float = Field(default=0.0, ge=0.0, le=1.0)
+    drift_rate_baseline: float = Field(default=0.0, ge=0.0, le=1.0)
+    eddy_baseline_scale: float = Field(default=0.0, ge=0.0, le=1.0)
 
 
 class QCThresholdConfig(BaseModel):

@@ -98,9 +98,13 @@ class NyquistN2Ghost(BaseArtifactTransform):
         pe_axis = int(self.params.get("pe_axis", ctx.pe_axis))
         ro_axis = int(self.params.get("readout_axis", ctx.readout_axis))
 
-        # Phase offset between even/odd k_pe lines produces an exact N/2-shifted ghost
-        phase_err = float(self.params.get("phase_error_rad", 0.18 + 1.15 * self.severity))
-        amp_err = float(self.params.get("amp_error", 0.04 + 0.22 * self.severity))
+        # Phase offset between even/odd k_pe lines produces an exact N/2-shifted ghost.
+        # Wave 1 zero-intercept power law spans mild passing EPI (1-5% at s=0.15) to severe failure (>50% at s=1.0).
+        amp_scale = float(self.params.get("amplitude_scale", 1.0))
+        phase_err = float(
+            self.params.get("phase_error_rad", (1.10 * (self.severity**1.6)) * amp_scale)
+        )
+        amp_err = float(self.params.get("amp_error", (0.24 * (self.severity**1.6)) * amp_scale))
 
         device = ctx.torch_device
         t = torch.from_numpy(np.ascontiguousarray(ctx.data, dtype=np.float32)).to(device)

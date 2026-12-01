@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 from typing import Any
 
 import numpy as np
@@ -27,13 +28,16 @@ def _run_torchio_transform(
     image = tio.ScalarImage(tensor=tensor, affine=affine)
     cpu_state = torch.random.get_rng_state()
     np_state = np.random.get_state()
+    py_state = random.getstate()
     try:
         torch.manual_seed(seed)
         np.random.seed(seed % (2**32 - 1))
+        random.seed(seed)
         out_img = transform(image)
     finally:
         torch.random.set_rng_state(cpu_state)
         np.random.set_state(np_state)
+        random.setstate(py_state)
 
     out_arr = out_img.data.detach().cpu().numpy().astype(np.float32, copy=False)
     if was_4d:

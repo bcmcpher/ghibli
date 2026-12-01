@@ -54,19 +54,19 @@ def apply_noncentral_chi_noise(
         g_map = g_map.unsqueeze(-1)
 
     sig = torch.from_numpy(np.ascontiguousarray(data, dtype=np.float32)).to(dev)
-    gen = torch.Generator(device=dev)
+    # Always draw Gaussian variates on a CPU generator so CPU and CUDA share
+    # identical PRNG streams for deterministic cross-device replay.
+    gen = torch.Generator(device="cpu")
     gen.manual_seed(int(seed))
 
     # Signal split across coils in magnitude sum-of-squares reconstruction
     sig_per_coil = sig / np.sqrt(float(eff_coils))
     sq_sum = torch.zeros_like(sig)
     for _ in range(eff_coils):
-        n_re = torch.randn(sig.shape, generator=gen, device=dev, dtype=torch.float32) * (
-            sigma_per_coil * g_map
-        )
-        n_im = torch.randn(sig.shape, generator=gen, device=dev, dtype=torch.float32) * (
-            sigma_per_coil * g_map
-        )
+        n_re_cpu = torch.randn(sig.shape, generator=gen, dtype=torch.float32)
+        n_im_cpu = torch.randn(sig.shape, generator=gen, dtype=torch.float32)
+        n_re = n_re_cpu.to(dev) * (sigma_per_coil * g_map)
+        n_im = n_im_cpu.to(dev) * (sigma_per_coil * g_map)
         sq_sum = sq_sum + (sig_per_coil + n_re) ** 2 + n_im**2
 
     noisy = torch.sqrt(torch.clamp(sq_sum, min=0.0))

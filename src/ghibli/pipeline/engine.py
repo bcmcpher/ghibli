@@ -12,11 +12,13 @@ import nibabel.processing as nib_proc
 import numpy as np
 from joblib import Parallel, delayed
 
+from ghibli import __version__
 from ghibli.artifacts.base import ArtifactRecord, PipelineStage, ScanContext
 from ghibli.artifacts.registry import ARTIFACT_REGISTRY, create_artifact
-from ghibli.config import SimulationConfig
+from ghibli.config import NoiseCalibrationMode, SimulationConfig
 from ghibli.io.bids import (
     BIDSScan,
+    LoadedBIDSScan,
     build_output_bids_stem,
     discover_bids_scans,
     discover_subject_brain_mask,
@@ -25,6 +27,7 @@ from ghibli.io.bids import (
     write_bids_scan,
 )
 from ghibli.io.orientation import (
+    AnatomicalPriors,
     canonicalize_to_ras,
     canonicalize_to_ras_with_transform,
     compute_anatomical_priors,
@@ -86,15 +89,31 @@ def _load_aligned_icv_mask(
         return None
 
 
-def simulate_single_recipe(
+@dataclass
+class ExecutedRecipe:
+    """In-memory output of executing the 7-stage physical pipeline on one ScanRecipe."""
+
+    ctx: ScanContext
+    loaded: LoadedBIDSScan
+    clean_data: np.ndarray
+    clean_priors: AnatomicalPriors
+    baseline_sigma: float
+    records: list[ArtifactRecord]
+    site_pre_meta: dict[str, Any]
+    site_noise_meta: dict[str, Any]
+
+
+def execute_recipe(
     recipe: ScanRecipe,
-    config: SimulationConfig,
-    out_dir: str | Path,
+    noise_calibration: NoiseCalibrationMode = "excess_variance",
     device: str = "auto",
     brain_mask_path: Path | None = None,
-) -> dict[str, Any]:
-    """Execute the strict 7-stage physical causal pipeline for one ScanRecipe."""
-    out_root = Path(out_dir)
+) -> ExecutedRecipe:
+    """Run the deterministic 7-stage physical causal pipeline for one ScanRecipe in memory.
+
+    Shared by both ``simulate_single_recipe`` and ``replay_scan`` so replayed images are
+    guaranteed to traverse the exact same stages, RNG streams, and site baselines.
+    """
     loaded = load_bids_scan(recipe.scan)
     clean_data, affine, zooms, ornt_transform = canonicalize_to_ras_with_transform(loaded.img)
     pe_axis, ro_axis, sl_axis = resolve_encoding_axes(
@@ -130,7 +149,7 @@ def simulate_single_recipe(
         rotate_dwi_bvecs=recipe.rotate_dwi_bvecs,
         coupled_trajectory=recipe.coupled_trajectory,
         baseline_noise_sigma=baseline_sigma,
-        noise_calibration=config.sampling.noise_calibration,
+        noise_calibration=noise_calibration,
         site_seed=recipe.site_seed,
     )
 
@@ -158,6 +177,42 @@ def simulate_single_recipe(
     # Stage 7: Post-reconstruction anonymization & export defects (Cropping, Defacing Damage)
     for tfm in post_recon_transforms:
         records.append(tfm.apply(ctx))
+
+    return ExecutedRecipe(
+        ctx=ctx,
+        loaded=loaded,
+        clean_data=clean_data,
+        clean_priors=clean_priors,
+        baseline_sigma=baseline_sigma,
+        records=records,
+        site_pre_meta=site_pre_meta,
+        site_noise_meta=site_noise_meta,
+    )
+
+
+def simulate_single_recipe(
+    recipe: ScanRecipe,
+    config: SimulationConfig,
+    out_dir: str | Path,
+    device: str = "auto",
+    brain_mask_path: Path | None = None,
+) -> dict[str, Any]:
+    """Execute the strict 7-stage physical causal pipeline for one ScanRecipe."""
+    out_root = Path(out_dir)
+    executed = execute_recipe(
+        recipe=recipe,
+        noise_calibration=config.sampling.noise_calibration,
+        device=device,
+        brain_mask_path=brain_mask_path,
+    )
+    ctx = executed.ctx
+    loaded = executed.loaded
+    clean_data = executed.clean_data
+    clean_priors = executed.clean_priors
+    baseline_sigma = executed.baseline_sigma
+    records = executed.records
+    site_pre_meta = executed.site_pre_meta
+    site_noise_meta = executed.site_noise_meta
 
     defect_summary = compute_defect_summary(
         records,
@@ -267,6 +322,13 @@ def simulate_single_recipe(
         "baseline_scan_id": "",
         "baseline_noise_sigma": round(float(baseline_sigma), 5),
         "seed": recipe.seed,
+        "site_seed": "" if recipe.site_seed is None else int(recipe.site_seed),
+        "coupled_trajectory": bool(recipe.coupled_trajectory),
+        "rotate_dwi_bvecs": bool(recipe.rotate_dwi_bvecs),
+        "noise_calibration": str(config.sampling.noise_calibration),
+        "brain_mask_path": str(brain_mask_path) if brain_mask_path is not None else "",
+        "resolved_device": str(ctx.torch_device),
+        "ghibli_version": __version__,
         "source_nifti": str(recipe.scan.nifti_path),
         "nifti_path": nifti_rel_path or "",
         "packet_path": packet_rel_path or "",
@@ -310,6 +372,12 @@ def simulate_single_recipe(
         "site_nyquist_ghost": site_pre_meta.get("site_nyquist_ghost", 0.0),
         "site_eddy_scale": site_pre_meta.get("site_eddy_scale", 0.0),
         "site_drift_rate": site_noise_meta.get("site_drift_rate", 0.0),
+        "planned_artifacts_json": json.dumps(
+            [
+                {"name": a.name, "severity": float(a.severity), "params": a.params}
+                for a in recipe.artifacts
+            ]
+        ),
         "artifacts_json": json.dumps(
             [{"name": r.name, "severity": r.severity, "params": r.params} for r in records]
         ),

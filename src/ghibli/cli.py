@@ -1,4 +1,4 @@
-"""Typer CLI for ghibli: init-phantom, convert-contrast, synthesize-cohort, generate, extract-iqms, analyze-sensitivity, verify-harmonization, benchmark-deterministic."""
+"""Typer CLI for ghibli: init-phantom, convert-contrast, synthesize-cohort, generate, replay, extract-iqms, analyze-sensitivity, verify-harmonization, benchmark-deterministic."""
 
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ from ghibli.io.orientation import canonicalize_to_ras
 from ghibli.iqm.extractor import extract_iqms_for_bids_dir
 from ghibli.phantoms.synthetic import generate_synthetic_bids_cohort
 from ghibli.pipeline.engine import run_simulation_plan
+from ghibli.pipeline.replay import replay_scan
 from ghibli.synthesis.cohort import synthesize_cohort
 from ghibli.synthesis.contrast import ContrastTarget, invert_t1w_to_t2w
 
@@ -229,6 +230,53 @@ def generate(
         f"[green]Generated {res.n_scans_generated} BIDS scans (naming={cfg.output.naming_scheme}) in:[/green] {res.out_dir}"
     )
     console.print(f"  manifest (tsv): {res.manifest_path}")
+
+
+@app.command("replay")
+def replay_cmd(
+    manifest: Path = typer.Option(..., "--manifest", exists=True, help="Path to ground-truth manifest.tsv."),
+    scan_id: str = typer.Option(..., "--scan-id", help="Exact scan_id from manifest.tsv to deterministically recreate."),
+    out: Path = typer.Option(..., "--out", help="Output NIfTI file path (.nii.gz or .nii) for the replayed volume."),
+    config: Optional[Path] = typer.Option(
+        None,
+        "--config",
+        exists=True,
+        help="Optional simulation_config_resolved.yaml (auto-detected next to manifest.tsv if omitted).",
+    ),
+    sites_catalog: Optional[Path] = typer.Option(
+        None,
+        "--sites-catalog",
+        exists=True,
+        help="Optional sites catalog YAML fallback when resolving site_id.",
+    ),
+    source_nifti: Optional[Path] = typer.Option(
+        None,
+        "--source-nifti",
+        exists=True,
+        help="Optional override path to the clean source NIfTI if datasets were relocated.",
+    ),
+    brain_mask: Optional[Path] = typer.Option(
+        None,
+        "--brain-mask",
+        exists=True,
+        help="Optional override path to the subject brain/ICV mask NIfTI.",
+    ),
+    device: str = typer.Option("auto", "--device", help="PyTorch compute device: auto, cpu, or cuda."),
+) -> None:
+    """Deterministically recreate a simulated scan on demand from manifest.tsv + clean source NIfTI."""
+    res = replay_scan(
+        manifest_path=manifest,
+        scan_id=scan_id,
+        config_path=config,
+        sites_catalog_path=sites_catalog,
+        source_nifti_override=source_nifti,
+        brain_mask_override=brain_mask,
+        out_nifti=out,
+        device=device,
+    )
+    console.print(
+        f"[green]Replayed {res.scan_id} ({res.modality}, site={res.site_id}, seed={res.seed}) ->[/green] {res.output_nifti}"
+    )
 
 
 _VALID_MODALITIES: set[str] = {"T1w", "T2w", "FLAIR", "bold", "dwi"}

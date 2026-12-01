@@ -306,3 +306,28 @@ def test_wave2_zero_intercept_and_amplitude_scale_overrides(bids_phantom_dir: Pa
         rec_d_hi.params["brain_voxels_damaged_pct"]
         > rec_d_lo.params["brain_voxels_damaged_pct"] + 5.0
     )
+
+
+def test_t2w_and_flair_structural_iqm_polarity_and_identities(bids_phantom_dir: Path) -> None:
+    """Verify T2w and FLAIR full-covariance GMM polarity ordering and MRIQC SNR identities."""
+    ctx, _ = _make_t1_context(bids_phantom_dir, seed=930)
+    t1 = ctx.data.astype(np.float32)
+    mask = ctx.priors.brain_mask
+    # Construct a synthetic T2w phantom by inverting tissue contrast inside the head
+    head_max = float(np.percentile(t1[mask], 99.0))
+    t2 = np.where(t1 > 0.05 * head_max, np.maximum(head_max * 1.15 - t1, 5.0), t1).astype(
+        np.float32
+    )
+
+    iqm_t2 = extract_structural_iqms(t2, zooms=ctx.zooms, affine=ctx.affine, modality="T2w")
+    assert iqm_t2["summary_wm_mean"] < iqm_t2["summary_gm_mean"] < iqm_t2["summary_csf_mean"]
+    assert iqm_t2["snr_total"] == pytest.approx(
+        (iqm_t2["snr_csf"] + iqm_t2["snr_gm"] + iqm_t2["snr_wm"]) / 3.0, abs=1e-4
+    )
+    assert iqm_t2["fwhm_avg"] > 0.0 and iqm_t2["cnr"] > 0.0 and iqm_t2["snrd_total"] > 0.0
+
+    iqm_fl = extract_structural_iqms(t1, zooms=ctx.zooms, affine=ctx.affine, modality="FLAIR")
+    assert iqm_fl["summary_csf_mean"] < iqm_fl["summary_wm_mean"] < iqm_fl["summary_gm_mean"]
+    assert iqm_fl["snr_total"] == pytest.approx(
+        (iqm_fl["snr_csf"] + iqm_fl["snr_gm"] + iqm_fl["snr_wm"]) / 3.0, abs=1e-4
+    )

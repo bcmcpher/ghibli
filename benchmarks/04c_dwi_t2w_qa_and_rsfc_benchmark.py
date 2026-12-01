@@ -153,6 +153,20 @@ def run_part_a_external_qa_crosscheck(
             ("iqm_cnr", "T2w_cnr"),
             ("iqm_efc", "T2w_efc"),
         ]
+        cohort_strat: dict[str, Any] = {}
+        if "cohort" in jt2.columns:
+            for coh, sub_coh in jt2.groupby("cohort"):
+                cohort_strat[str(coh)] = {
+                    "n_matched": int(len(sub_coh)),
+                    "n_sites": int(sub_coh["site_id"].nunique()),
+                    "dark_is_wm_count": int((sub_coh["T2w_snr_wm"] < sub_coh["T2w_snr_csf"]).sum()),
+                    "dark_is_csf_count": int((sub_coh["T2w_snr_csf"] < sub_coh["T2w_snr_wm"]).sum()),
+                    "pairs": {
+                        f"{a}__vs__{b}": _pair_spearman(sub_coh, a, b)
+                        for a, b in t2_pairs
+                        if a in sub_coh.columns and b in sub_coh.columns
+                    },
+                }
         out["T2w_vs_mriqc"] = {
             "n_matched": int(len(jt2)),
             "n_sites": int(jt2["site_id"].nunique()),
@@ -161,6 +175,7 @@ def run_part_a_external_qa_crosscheck(
                 for a, b in t2_pairs
                 if a in jt2.columns and b in jt2.columns
             },
+            "cohort_stratified": cohort_strat,
         }
 
     # 3. T1w vs MRIQC T1w_*
@@ -617,22 +632,32 @@ def _plot_figures(summary: dict[str, Any], fig_dir: Path) -> dict[str, str]:
     qa = summary["part_a_external_qa"]
     fig, axes = plt.subplots(1, 2, figsize=(14.5, 4.8))
 
-    # Panel A: T2w vs MRIQC
-    t2p = qa.get("T2w_vs_mriqc", {}).get("pairs", {})
+    # Panel A: T2w vs MRIQC (Pooled + Cohort A / Cohort B MRIQC polarity split)
+    t2_sec = qa.get("T2w_vs_mriqc", {})
+    t2p = t2_sec.get("pairs", {})
+    t2_coh = t2_sec.get("cohort_stratified", {})
     if t2p:
         labels = [k.split("__vs__")[0].removeprefix("iqm_") for k in t2p]
         s_rhos = [t2p[k]["scan_rho"] or 0.0 for k in t2p]
-        m_rhos = [t2p[k]["site_median_rho"] or 0.0 for k in t2p]
         y = np.arange(len(labels))
-        axes[0].barh(y - 0.18, s_rhos, 0.36, label="Scan-Level ρ (n=165)", color="#1f77b4")
-        axes[0].barh(y + 0.18, m_rhos, 0.36, label="Site-Median ρ (8 Scanners)", color="#2ca02c")
+        if "A" in t2_coh and "B" in t2_coh:
+            a_rhos = [t2_coh["A"]["pairs"].get(k, {}).get("scan_rho") or 0.0 for k in t2p]
+            b_rhos = [t2_coh["B"]["pairs"].get(k, {}).get("scan_rho") or 0.0 for k in t2p]
+            axes[0].barh(y - 0.25, s_rhos, 0.24, label="Pooled ρ (n=165)", color="#1f77b4")
+            axes[0].barh(y, a_rhos, 0.24, label="Cohort A ρ (n=80, dark=WM)", color="#2ca02c")
+            axes[0].barh(y + 0.25, b_rhos, 0.24, label="Cohort B ρ (n=85, dark=CSF)", color="#9467bd")
+        else:
+            m_rhos = [t2p[k]["site_median_rho"] or 0.0 for k in t2p]
+            axes[0].barh(y - 0.18, s_rhos, 0.36, label="Scan-Level ρ (n=165)", color="#1f77b4")
+            axes[0].barh(y + 0.18, m_rhos, 0.36, label="Site-Median ρ (8 Scanners)", color="#2ca02c")
         axes[0].set_yticks(y)
         axes[0].set_yticklabels(labels, fontsize=8.5)
-        axes[0].set_xlim(-0.2, 1.05)
+        axes[0].set_xlim(-0.30, 1.05)
+        axes[0].axvline(0.0, color="black", lw=0.8)
         axes[0].axvline(0.75, color="gray", ls="--", lw=0.9)
         axes[0].set_xlabel("Spearman ρ vs. Official MRIQC T2w")
-        axes[0].set_title("A. ON-Harmony T2w vs. Official MRIQC (n=165)", fontweight="bold")
-        axes[0].legend(fontsize=8, loc="lower right")
+        axes[0].set_title("A. ON-Harmony T2w (EVAC+) vs. Official MRIQC (n=165)", fontweight="bold")
+        axes[0].legend(fontsize=7.5, loc="lower right")
         axes[0].grid(axis="x", alpha=0.25)
 
     # Panel B: DWI vs FSL eddy_qc (QUAD)

@@ -40,7 +40,7 @@
   - Stage 1B `Motion3D` calibration against MR-ART Score 2 (`s* = 0.44`) and Score 3 (`s* = 0.64`) empirical delta IQRs (`7/7` primary IQMs, within-subject `ρ = 0.93–1.00`, smooth classifier progression `E[Score] = 1.29 → 3.00`), plus unrestricted overrides (`amplitude_scale`, explicit pose arrays).
   - Wave 1 & Wave 2 smooth zero-intercept calibrations grounded in traveling-subject and literature bounds (`defacing_damage` `0.5–2%` tip nicking, `nyquist_n2_ghost` `1–5%` passing EPI, `temporal_drift` fBIRN/SNAKE bounds).
 - **3.4 Empirical Site-vs-Session Variance Hierarchy & Scanner Upgrades:**
-  - `ON-Harmony` 6-repeat decomposition across `T1w`, `T2w`, `bold`, `dwi` (`Site/Retest SD` `4.4×–10.8×` for hardware-tied metrics vs. `0.7×–1.5×` for motion/session metrics).
+  - `ON-Harmony` 6-repeat decomposition across `T1w`, `T2w`, `bold`, `dwi` (`Site/Retest SD` `3.8×–12.0×` for hardware-tied metrics vs. `0.7×–1.5×` for motion/session metrics).
   - `SPINS` hardware upgrades (`Trio → Prisma`: `+53.7%` BOLD tSNR, `-70.4%` DWI ghosting, `+0.022` neighbor correlation) and `ON-Harmony` 32ch vs. 64ch $B_1$ gradient (`+44%` `inu_range`) anchoring `configs/sites_catalog.yaml`.
 
 #### 4. Cross-Site Automated QC Transfer & Harmonization Findings (~1,600 words)
@@ -88,7 +88,7 @@ When extending `ghibli` validation to additional external ground-truth reference
 | **4** | **FreeSurfer (`7.4` / `FastSurfer`)** (`deepmi/fastsurfer`) | **Raw BIDS `T1w`** | Cortical thickness (`aparc`), subcortical volumes (`aseg`), Euler number (surface topology QC) | Directly benchmarks how `motion_3d`, `bias_field`, and Stage 3 **longitudinal atrophy + scanner upgrades** bias FreeSurfer cortical thickness and Euler numbers (`FastSurfer` runs in ~5 min/scan on GPU vs. ~6 h for classic `recon-all`). |
 | **5** | **ANTs / SynthSeg** (`freesurfer/synthseg`) | **Raw BIDS `T1w` / `T2w` / `FLAIR`** | Fast (~15 s) contrast-agnostic subcortical/cortical volumes + automated QC score | Ideal fast morphometric downstream evaluator for **Stage 3A (Pathology)** and **Stage 3B (Longitudinal Atrophy)** across multi-contrast and low-resolution clinical scans. |
 
-> **Practical note on DWI verification right now:** Because `ON-Harmony`'s `all_idps.csv` already ships official **FSL `eddy_qc` (`QUAD`)** metrics (`dMRI_qc_mot_rel`, `dMRI_qc_outliers_tot`, `dMRI_qc_cnr_avg_*`), Stage 2D validates `ghibli` DWI IQMs immediately with zero preprocessing; running **QSIPrep** (`--anat-only` off, `--dwi-only` or full) on `SPINS` (`n = 30` DWI scans, ~3–5 h on workstation) is the cleanest next step if exact `QSIPrep raw_neighbor_corr` parity across Trio → Prisma upgrades is desired.
+> **Practical note on DWI verification right now:** Because `ON-Harmony`'s `all_idps.csv` already ships official **FSL `eddy_qc` (`QUAD`)** metrics (`dMRI_qc_mot_rel`, `dMRI_qc_outliers_tot`, `dMRI_qc_cnr_avg_*`), Stage 2D validates `ghibli` DWI IQMs immediately with zero preprocessing; the complete runnable **QSIPrep + FSL `eddy_quad`** execution plan for `SPINS` (`n = 30` DWI scans, ~2.5–3.5 h CPU on host) is documented in [`docs/qsiprep_eddy_qc_plan.md`](qsiprep_eddy_qc_plan.md).
 
 ---
 

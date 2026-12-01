@@ -289,8 +289,9 @@ def _resolve_icv_mask(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Resolve `(icv_mask, head_mask, bg_mask)` for structural IQM extraction.
 
-    Uses external `icv_mask` if supplied, else DIPY EVAC+ on human-scale T1w scans,
-    falling back seamlessly to offline morphological ICV on compact phantoms or non-T1w.
+    Uses external `icv_mask` if supplied, else DIPY EVAC+ on human-scale structural scans
+    (`T1w`, `T2w`, `FLAIR`), falling back seamlessly to offline morphological ICV on compact
+    phantoms or implausible non-T1w mask volumes.
     """
     from ghibli.synthesis.brain_mask import (
         _is_human_scale_volume,
@@ -308,12 +309,18 @@ def _resolve_icv_mask(
 
     if (
         resolved_icv is None
-        and modality == "T1w"
+        and modality in ("T1w", "T2w", "FLAIR")
         and _is_human_scale_volume(shape, affine)
     ):
         evac_mask = _run_dipy_evac(vol, affine, device=device)
         if evac_mask is not None and int(evac_mask.sum()) >= 128:
-            resolved_icv = evac_mask
+            if modality == "T1w":
+                resolved_icv = evac_mask
+            else:
+                vox_mm3 = float(np.prod(np.linalg.norm(affine[:3, :3], axis=0)))
+                vol_ml = float(evac_mask.sum()) * vox_mm3 / 1000.0
+                if 250.0 <= vol_ml <= 2600.0:
+                    resolved_icv = evac_mask
 
     if resolved_icv is not None:
         head_mask, bg_mask = _compute_head_and_bg_masks(vol, icv_mask=resolved_icv)
@@ -331,8 +338,10 @@ def _segment_icv_tissues(
     icv_mask: np.ndarray,
     modality: str = "T1w",
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """3-class tied-covariance GMM + spatial MRF smoothing inside `icv_mask`.
+    """3-class GMM + spatial MRF smoothing inside `icv_mask`.
 
+    Uses tied covariance on `T1w` (matching validated MR-ART alignment) and full covariance
+    on `T2w`/`FLAIR` where CSF and parenchymal classes have strongly unequal intensity spreads.
     Returns 1D voxel arrays `(csf_vals, gm_vals, wm_vals)` extracted from `v_corr[icv_mask]`.
     """
     icv_vals = np.asarray(v_corr[icv_mask], dtype=np.float64)
@@ -351,9 +360,11 @@ def _segment_icv_tissues(
         fit_samp = fit_pool
 
     try:
+        cov_type = "full" if modality in ("T2w", "FLAIR") else "tied"
         gmm = GaussianMixture(
             n_components=3,
-            covariance_type="tied",
+            covariance_type=cov_type,
+            reg_covar=1e-4 if cov_type == "full" else 1e-6,
             random_state=42,
             max_iter=100,
         )

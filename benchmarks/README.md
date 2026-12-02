@@ -279,3 +279,26 @@ Tracked in [`references/stage2d_dwi_t2w_qa_and_rsfc.json`](references/stage2d_dw
 ```bash
 uv run --no-sync python benchmarks/04c_dwi_t2w_qa_and_rsfc_benchmark.py --n-subjects 6 --workers 6
 ```
+
+---
+
+## Stage 2E Results: PCNtoolkit Warped-BLR vs. ComBat, CovBat & `W-BLR + CovBat` Hybrid
+
+Tracked in [`references/stage2e_pcntoolkit_comparison.json`](references/stage2e_pcntoolkit_comparison.json) via [`04d_pcntoolkit_harmonization_benchmark.py`](04d_pcntoolkit_harmonization_benchmark.py) (backed by optional extra `normative = ["pcntoolkit>=1.0.0"]` and `src/ghibli/harmonization/normative.py`):
+
+1. **Real `ON-Harmony` (`T1w`/`T2w`/`bold`/`dwi`, 8 Scanners) — `Hybrid (W-BLR Z + CovBat)` Wins Across All 4 Modalities:**
+   - **Non-Gaussianity & Heteroskedasticity:** Sinh-Arcsinh Warped BLR + CovBat collapses IQM skewness and Shapiro-Wilk non-Gaussianity (`T1w`: `|Skew| 0.829 → 0.181`, non-Gaussian `78.9% → 5.3%`; `bold`: `0.884 → 0.241`, `81.2% → 12.5%`; `T2w`: `1.079 → 0.323`, `100.0% → 21.1%`; `dwi`: `1.442 → 0.488`) and cuts Levene heteroskedasticity **3×–9×** below ComBat/CovBat.
+   - **Multivariate Residual Site Detectability (`Site RF AUC`, Raw → CovBat → W-BLR Z → Hybrid):**
+     - `T1w`: `0.995 → 0.734 → 0.645 →` **`0.645`** (`Cov Frob`: `12.41 → 8.24 → 7.43`)
+     - `T2w`: `0.999 → 0.821 → 0.767 →` **`0.701`** (`Cov Frob`: `17.62 → 9.33 → 8.11`)
+     - `bold`: `0.977 → 0.595 → 0.536 →` **`0.524`** (near chance `0.50`!)
+     - `dwi`: `0.996 → 0.834 → 0.872 →` **`0.792`** (`Corr Frob`: CovBat degraded `4.60 → 5.06`; Hybrid fixed it to **`4.30`**!)
+2. **Ground-Truth 6-Site Artifact Preservation & Site $\times$ Burden Confounding Stress Test:**
+   - **Balanced `Sim T1w` (`n = 216`):** `W-BLR (Z)` achieved the highest `defect_burden R² = 0.823` (vs. Raw `0.768`, CovBat `0.806`), while `Hybrid` lowered `Site RF AUC` from `0.888 → 0.772` (`R² = 0.816`). On small-$N$ `Sim bold` (`n = 12/site`, tiny raw site `F = 0.90`), flexible warping slightly over-warps artifact tails (`R² = 0.719`), confirming W-BLR is best suited when $N_{\text{site}} \gtrsim 20\text{–}30$ and site variance is non-trivial.
+   - **Confounded `Sim T1w` (`site-burden η² = 0.323`):** Unadjusted ComBat (`0.439`) and CovBat (`0.417`) severely strip out artifact signal (`-0.24` to `-0.26` R² drop from raw `0.673`), whereas `W-BLR (Z)` retains **`0.591`** (`+0.175` over CovBat) and `Hybrid` retains **`0.499`** with the lowest `Site RF AUC` (`0.828`).
+
+### Quickstart (Stage 2E)
+
+```bash
+uv run --no-sync python benchmarks/04d_pcntoolkit_harmonization_benchmark.py
+```

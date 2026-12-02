@@ -114,13 +114,15 @@ apptainer build benchmark_output/external_qa/containers/qsiprep_1.0.1.sif \
 
 Because SPINS has `0` fieldmaps (`fmap/`) and `30/30` paired T1w volumes, pass `--ignore fieldmaps` (or add `--use-syn-sdc` if fieldmap-less SyN distortion correction is also desired for downstream DTI/tractography):
 
-#### Smoke Test First (1 Subject, `sub-02`, `n = 4` sessions, ~25–35 min)
+#### Smoke Test First (1 Subject, `sub-02`, `n = 4` sessions — **Verified!**)
 
 ```bash
 SPINS_DIR=/media/data/qc-studio/data/spins
 EXT_DIR=/media/data/qc-studio/ghibli/benchmark_output/external_qa
 
 docker run --rm -u $(id -u):$(id -g) \
+  -e HOME=/tmp \
+  -e TEMPLATEFLOW_HOME=/home/qsiprep/.cache/templateflow \
   -v "${SPINS_DIR}:/data:ro" \
   -v "${EXT_DIR}/qsiprep_spins:/out" \
   -v "${EXT_DIR}/work_spins:/work" \
@@ -129,6 +131,8 @@ docker run --rm -u $(id -u):$(id -g) \
   /data /out participant \
   --participant-label 02 \
   --output-resolution 2.0 \
+  --subject-anatomical-reference sessionwise \
+  --separate-all-dwis \
   --hmc-model eddy \
   --eddy-config /cfg/eddy_params_cpu_cnr.json \
   --denoise-method dwidenoise \
@@ -136,73 +140,62 @@ docker run --rm -u $(id -u):$(id -g) \
   --ignore fieldmaps \
   --skip-bids-validation \
   --fs-license-file /cfg/fs_license.txt \
-  --nprocs 12 --omp-nthreads 4 --mem-mb 48000 \
+  --nprocs 12 --omp-nthreads 4 --mem 48000 \
   -w /work
 ```
 
 *(Apptainer equivalent: replace `docker run ... pennlinc/qsiprep:1.0.1` with `apptainer run --cleanenv -B "${SPINS_DIR}:/data:ro" -B "${EXT_DIR}/qsiprep_spins:/out" -B "${EXT_DIR}/work_spins:/work" -B "${EXT_DIR}/config:/cfg:ro" "${EXT_DIR}/containers/qsiprep_1.0.1.sif"`.)*
 
-#### Full SPINS Cohort Run (`sub-01` through `sub-04`, `n = 30` sessions, ~2.5–3.5 hr)
+#### Full SPINS Cohort Run (`sub-01`, `sub-03`, `sub-04` — `26` Remaining Sessions, Optimized Per Smoke Test)
 
-Remove `--participant-label 02` (or pass `--participant-label 01 03 04` after verifying `sub-02` outputs):
+> **Key timing & disk optimization learned from the `sub-02` smoke test (`3h 29m` total, `1.5 GB` out, `27 GB` work):**
+> - Each `eddy_cpu` node (`--nthr=4`, 3 running concurrently) took **`21.5–27.2 min`**.
+> - By contrast, `anat_nlin_normalization` (MNI152 nonlinear registration, not needed for ACPC DWI QC) took **`41.5 min` per session**, plus `22 min` for multi-run T1w template averaging.
+> - Adding **`--skip-anat-based-spatial-normalization`** preserves full session-wise ACPC T1w alignment (`t1_neighbor_corr`, `t1_dice_distance`) and all `eddy` CNR/motion metrics while cutting remaining wall-clock time from ~18 hr to **~4–5 hr** (or add `--dwi-only` for **~3.5–4 hr**).
+> - Running one subject at a time and clearing `work_spins/` between subjects keeps peak scratch disk under ~45 GB instead of ~200 GB.
 
 ```bash
-docker run --rm -u $(id -u):$(id -g) \
-  -v "${SPINS_DIR}:/data:ro" \
-  -v "${EXT_DIR}/qsiprep_spins:/out" \
-  -v "${EXT_DIR}/work_spins:/work" \
-  -v "${EXT_DIR}/config:/cfg:ro" \
-  pennlinc/qsiprep:1.0.1 \
-  /data /out participant \
-  --participant-label 01 02 03 04 \
-  --output-resolution 2.0 \
-  --hmc-model eddy \
-  --eddy-config /cfg/eddy_params_cpu_cnr.json \
-  --denoise-method dwidenoise \
-  --unringing-method mrdegibbs \
-  --ignore fieldmaps \
-  --skip-bids-validation \
-  --fs-license-file /cfg/fs_license.txt \
-  --nprocs 12 --omp-nthreads 4 --mem-mb 48000 \
-  -w /work
+for SUB in 01 03 04; do
+  rm -rf "${EXT_DIR}/work_spins" && mkdir -p "${EXT_DIR}/work_spins"
+  docker run --rm -u $(id -u):$(id -g) \
+    -e HOME=/tmp \
+    -e TEMPLATEFLOW_HOME=/home/qsiprep/.cache/templateflow \
+    -v "${SPINS_DIR}:/data:ro" \
+    -v "${EXT_DIR}/qsiprep_spins:/out" \
+    -v "${EXT_DIR}/work_spins:/work" \
+    -v "${EXT_DIR}/config:/cfg:ro" \
+    pennlinc/qsiprep:1.0.1 \
+    /data /out participant \
+    --participant-label "${SUB}" \
+    --output-resolution 2.0 \
+    --subject-anatomical-reference sessionwise \
+    --separate-all-dwis \
+    --skip-anat-based-spatial-normalization \
+    --hmc-model eddy \
+    --eddy-config /cfg/eddy_params_cpu_cnr.json \
+    --denoise-method dwidenoise \
+    --unringing-method mrdegibbs \
+    --ignore fieldmaps \
+    --skip-bids-validation \
+    --fs-license-file /cfg/fs_license.txt \
+    --nprocs 12 --omp-nthreads 4 --mem 48000 \
+    -w /work
+done
 ```
-
-> **Optional Ultra-Fast DWI-Only Mode (`--dwi-only`, ~1.5–2 hr):** If anatomical T1w registration is not needed, add `--dwi-only` to skip ANTs T1w processing while still running `dwidenoise` → `mrdegibbs` → FSL `eddy` and emitting `*_desc-ImageQC_dwi.csv`. However, keeping paired T1w processing adds only ~20 min total across 4 subjects and enables `t1_neighbor_corr` and `t1_dice_distance` checks.
 
 ---
 
-## 5. Post-Run FSL `eddy_quad` Extraction (Zero Extra Installs)
+## 5. Verified QSIPrep 1.0.1 QC Outputs (No Separate `eddy_quad` Pass Needed)
 
-QSIPrep writes `*_desc-ImageQC_dwi.csv` and `*_desc-confounds_timeseries.tsv` directly into `qsiprep_spins/sub-*/ses-*/dwi/`, and retains each session's `eddy` artifacts (`eddy_corrected.nii.gz`, `eddy_corrected.eddy_parameters`, `eddy_corrected.eddy_outlier_map`, `eddy_corrected.eddy_cnr_maps.nii.gz`, `eddy_index.txt`, `eddy_acqp.txt`) inside `work_spins/qsiprep_1_0_wf/.../eddy/`.
+Verified directly on the `sub-02` smoke run (`4/4` sessions): when `"cnr_maps": true` and `"repol": true` are set in `eddy_params_cpu_cnr.json`, **QSIPrep 1.0.1 automatically aggregates all pre-eddy and post-eddy QA metrics** directly into BIDS derivatives under `qsiprep_spins/sub-*/ses-*/dwi/`:
 
-Before deleting `work_spins/`, run `eddy_quad` inside the exact same `pennlinc/qsiprep:1.0.1` container (~2 min total for all 30 sessions) to emit standard FSL `eddy_qc` `qc.json` files:
-
-```bash
-docker run --rm -u $(id -u):$(id -g) \
-  -v "${EXT_DIR}/work_spins:/work:ro" \
-  -v "${EXT_DIR}/eddy_quad_spins:/quad" \
-  --entrypoint bash \
-  pennlinc/qsiprep:1.0.1 -lc '
-    set -euo pipefail
-    for eddy_dir in $(find /work -type d -name "eddy" | sort); do
-      # Extract sub/ses tag from Nipype node path
-      tag=$(echo "$eddy_dir" | grep -oE "sub_[0-9]+.*ses_[A-Za-z0-9]+" | tr "/" "_" || basename "$(dirname "$eddy_dir")")
-      base=$(ls "$eddy_dir"/eddy_corrected.nii.gz 2>/dev/null | sed "s/\.nii\.gz$//" || true)
-      idx=$(ls "$eddy_dir"/*index*.txt 2>/dev/null | head -n1 || true)
-      acqp=$(ls "$eddy_dir"/*acqp*.txt 2>/dev/null | head -n1 || true)
-      mask=$(ls "$eddy_dir"/*mask*.nii.gz 2>/dev/null | head -n1 || true)
-      bval=$(ls "$eddy_dir"/*.bval 2>/dev/null | head -n1 || true)
-      bvec=$(ls "$eddy_dir"/*.bvec 2>/dev/null | head -n1 || true)
-      if [[ -n "$base" && -n "$idx" && -n "$acqp" && -n "$mask" && -n "$bval" ]]; then
-        eddy_quad "$base" \
-          -idx "$idx" -par "$acqp" -m "$mask" -b "$bval" ${bvec:+-g "$bvec"} \
-          -o "/quad/${tag}"
-      fi
-    done
-  '
-```
-
-Once `eddy_quad_spins/*/qc.json` (`30/30`) and `qsiprep_spins/sub-*/ses-*/dwi/*_desc-ImageQC_dwi.csv` (`30/30`) are verified, `work_spins/` (~25 GB) can be safely deleted (`rm -rf benchmark_output/external_qa/work_spins`).
+- **`*_space-ACPC_desc-image_qc.tsv`** — single-row summary containing:
+  - Raw & ACPC-aligned: `raw_neighbor_corr`, `raw_masked_neighbor_corr`, `raw_num_bad_slices`, `raw_coherence_index`, `t1_neighbor_corr`, `t1_dice_distance`
+  - Post-`eddy` motion: `mean_fd`, `max_fd`, `max_rotation`, `max_translation`, `max_rel_rotation`, `max_rel_translation`
+  - Post-`eddy` shell-wise SNR/CNR (direct `eddy_quad` equivalent): `CNR0_mean`, `CNR0_median`, `CNR0_standard_deviation` (`b=0` tSNR), `CNR1_mean`, `CNR1_median`, `CNR1_standard_deviation` (`b=1000` CNR)
+- **`*_desc-confounds_timeseries.tsv`** — per-volume `framewise_displacement`, 6-DOF motion (`trans_*`, `rot_*`), `eddy_stdevs` (outlier slice count/severity per volume), `DWIDenoise_change`, and `MRDeGibbs_change`.
+- **`*_space-ACPC_model-eddy_stat-cnr_dwimap.nii.gz`** — 4D voxelwise `eddy` CNR maps.
+- *(Note: QSIPrep's `ExtendedEddy` removes `*.eddy_movement_rms` from the Nipype workdir after aggregating them into `desc-image_qc.tsv` and `desc-confounds_timeseries.tsv`, so standalone `eddy_quad` is unnecessary and `work_spins/` can be purged immediately after each subject completes.)*
 
 ---
 

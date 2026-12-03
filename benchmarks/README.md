@@ -19,6 +19,7 @@ Reproducible benchmark scripts, lightweight aggregate reference baselines, and d
 | `04e_spins_qsiprep_dwi_alignment.py` | **Stage 2F** | **Completed (v1+wbSNR)** | Cross-validates `ghibli`'s blind raw-DWI IQMs (including vendor-invariant within-brain `b0_tsnr` & `snr_shell_high_wb`) against full containerized `pennlinc/qsiprep:1.0.1` + FSL `eddy` (`repol` + `cnr_maps`) across all `n = 30` `SPINS` traveling-subject scans (6 scanners, 2 vendors, 3 upgrades) and `n = 165` `ON-Harmony` scans (8 scanners, 3 vendors). |
 | `04f_pcntoolkit_mode_b_transfer.py` | **Stage 2G** | **Completed (v1)** | Evaluates `PCNtoolkit` Mode B unseen-site normative transfer (`BLR` fit on clean reference scans + `BLR.transfer` per unseen scanner, Iterative Pseudo-Clean W-BLR Transfer, Hybrid `W-BLR + CovBat`, zero-defect-label Mahalanobis anomaly scoring, and clinical $n_{\text{cal}}$ calibration curves) across `MR-ART -> 24 real unseen scanners` and `6 simulated scanners` (Balanced & Prevalence-Shift). |
 | `05_full_circle_mirror_twins.py` | **Stage 2H** | **Completed (v1)** | Full-circle real-vs-simulated supplemental mirror twins: `SPINS` DWI hardware-upgrade & GE air-masking mirror + DIPY `DTI FA` biomarker comparison (`n = 48`), 6-scanner simulated `T2w` harmonization mirror (`n = 90`), and 3-modality single-artifact vs. multi-artifact mixture sweep (`T1w`, `bold`, `dwi`). |
+| `06_tstr_mriqc_and_realism_audit.py` | **Stage 2I** | **Completed (v1)** | Proves synthetic QC training utility & zero self-grading: Train-on-Synthetic Test-on-Real (`TSTR`) + low-label augmentation (`n_real ∈ {0,5,10,20,40}`) on real `MR-ART`, third-party official containerized **`MRIQC 24.0.2`** audit across 17 `ghibli` `T1w`/`bold` ramps, and Wasserstein-1 / PCA distributional overlap + matched visual contact sheet. |
 
 Tracked aggregate reference baselines & literature reviews:
 - **Stage 1A Structural IQM v2 (current):** [`references/mrart_stage1a_v2_baseline.json`](references/mrart_stage1a_v2_baseline.json)
@@ -34,6 +35,7 @@ Tracked aggregate reference baselines & literature reviews:
 - **Stage 2F SPINS Traveling-Subject DWI Alignment vs. QSIPrep 1.0.1 + FSL `eddy` (incl. `b0_tsnr` & ON-Harmony cross-check):** [`references/stage2f_spins_qsiprep_dwi_alignment.json`](references/stage2f_spins_qsiprep_dwi_alignment.json)
 - **Stage 2G PCNtoolkit Mode B Unseen-Site Normative Transfer:** [`references/stage2g_pcntoolkit_mode_b_transfer.json`](references/stage2g_pcntoolkit_mode_b_transfer.json)
 - **Stage 2H Full-Circle Mirror Twins (`SPINS` DWI/DTI, `T2w` 6-Site & Multi-Artifact Mixtures):** [`references/stage2h_full_circle_mirror_twins.json`](references/stage2h_full_circle_mirror_twins.json)
+- **Stage 2I TSTR, Low-Label Augmentation, Official `MRIQC 24.0.2` Audit & Realism:** [`references/stage2i_tstr_mriqc_realism.json`](references/stage2i_tstr_mriqc_realism.json)
 
 ---
 
@@ -382,4 +384,25 @@ Tracked in [`references/stage2h_full_circle_mirror_twins.json`](references/stage
 
 ```bash
 uv run --no-sync python benchmarks/05_full_circle_mirror_twins.py --workers 6
+```
+
+---
+
+## Stage 2I Results: Train-on-Synthetic Test-on-Real (`TSTR`), Official `MRIQC 24.0.2` Audit & Visual/Distributional Realism
+
+Tracked in [`references/stage2i_tstr_mriqc_realism.json`](references/stage2i_tstr_mriqc_realism.json) via [`06_tstr_mriqc_and_realism_audit.py`](06_tstr_mriqc_and_realism_audit.py):
+
+1. **Train-on-Synthetic, Test-on-Real (`TSTR`) & Low-Label Augmentation on Real `MR-ART`:**
+   - **100% Cross-Cohort `TSTR` (`ON-Harmony OXF1PRI` clean `T1w` + `ghibli` → ALL `436` real `MR-ART` scans, zero `MR-ART` scans in training):** Paired with `Iter-Pseudo CovBat + LR`, reaches **`Macro-F1 = 0.743`**, **`QWK = 0.828`**, **`AUC (1 vs 2/3) = 0.943`**, and **`AUC (3 vs 1/2) = 0.961`**—achieving **`97.9%`** of the full-real `TRTR` 5-fold CV ceiling (`F1 = 0.759`, `QWK = 0.846`, `AUC = 0.929`).
+   - **Same-Scanner Clean-Only `TSTR` (zero real motion scans → `362` disjoint real `MR-ART` scans):** `LR` achieves **`AUC 1v23 = 0.930`**, **`AUC 3v12 = 0.941`**, **`QWK = 0.806`**, **`F1 = 0.641`**; `RF` reaches **`AUC 1v23 = 0.930` / `3v12 = 0.952`**.
+   - **Low-Label Synthetic Augmentation (`n_real ∈ {0, 5, 10, 20, 40}` real MR-ART subjects, 83 held-out test subjects, 5 seeds):** Adding `75` `ghibli` synthetic scans improves held-out real `Macro-F1` and `QWK` at **every** sample size for both `LR` (`n=5`: `QWK 0.764 → 0.825`; `n=40`: `F1 0.691 → 0.737`, `QWK 0.795 → 0.843`) and `HGB` (`n=5`: `F1 0.180 → 0.669`, `QWK 0.000 → 0.809`; `n=20`: `QWK 0.735 → 0.802`).
+2. **Third-Party Official Containerized `MRIQC 24.0.2` External Audit (`10 T1w` + `7 bold` synthetic ramps, zero self-grading):**
+   - Official `MRIQC` responds with **exact `ρ = ±1.000` monotonicity** to every primary `ghibli` ramp: `T1w motion_3d` (`cjv +1.000`, `snrd_total -1.000`), `T1w bias_field` (`inu_range +1.000`), `T1w rician_noise` (`snr_wm -1.000`, `summary_bg_stdv +1.000`), `BOLD motion_4d` (`fd_mean +1.000`, `dvars_nstd +1.000`, `tsnr -1.000`, `aqi +1.000`), and `BOLD nyquist_n2_ghost` (`gsr_y +1.000`, `efc +1.000`), with pooled `MRIQC ↔ ghibli` correlations of `0.830–0.976` (`T1w`) and `0.893–1.000` (`BOLD`).
+3. **Distributional Overlap & Matched Visual Realism (`MR-ART` vs. `ghibli`):**
+   - Across 7 primary motion IQMs in standardized real-MR-ART $z$-units, mean Wasserstein-1 distance is **`0.241 σ`** for `ghibli Score 2 ↔ Real Score 2` and **`0.560 σ`** for `ghibli Score 3 ↔ Real Score 3` (vs. `1.427 σ` for `Real Score 1 ↔ Real Score 3`).
+
+### Quickstart (Stage 2I)
+
+```bash
+uv run --no-sync python benchmarks/06_tstr_mriqc_and_realism_audit.py --workers 4
 ```

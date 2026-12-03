@@ -77,6 +77,7 @@ class SiteProfileConfig(BaseModel):
     coil_count: int = Field(default=16, ge=1, le=128)
     noise_sigma_rel: float = Field(default=0.0, ge=0.0, le=0.2)
     g_factor_strength: float = Field(default=0.0, ge=0.0, le=1.5)
+    background_air_masking: bool = False
     voxel_scale: tuple[float, float, float] = (1.0, 1.0, 1.0)
     jitter_scale: float = Field(default=0.05, ge=0.0, le=0.5)
     # Optional scanner-level 4D EPI/DWI hardware baselines (default None/0.0 = no-op)

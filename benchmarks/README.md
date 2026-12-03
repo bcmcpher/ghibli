@@ -18,6 +18,7 @@ Reproducible benchmark scripts, lightweight aggregate reference baselines, and d
 | `04d_pcntoolkit_harmonization_benchmark.py` | **Stage 2E** | **Completed (v1)** | Head-to-head comparison of `ComBat`, `CovBat`, `PCNtoolkit` Sinh-Arcsinh Warped-BLR (`Y_harm` & $Z$-scores), and 2-stage `Hybrid (W-BLR Z + CovBat)` across real `ON-Harmony` (`T1w`/`T2w`/`bold`/`dwi`) and confounded 6-site simulated cohorts. |
 | `04e_spins_qsiprep_dwi_alignment.py` | **Stage 2F** | **Completed (v1+wbSNR)** | Cross-validates `ghibli`'s blind raw-DWI IQMs (including vendor-invariant within-brain `b0_tsnr` & `snr_shell_high_wb`) against full containerized `pennlinc/qsiprep:1.0.1` + FSL `eddy` (`repol` + `cnr_maps`) across all `n = 30` `SPINS` traveling-subject scans (6 scanners, 2 vendors, 3 upgrades) and `n = 165` `ON-Harmony` scans (8 scanners, 3 vendors). |
 | `04f_pcntoolkit_mode_b_transfer.py` | **Stage 2G** | **Completed (v1)** | Evaluates `PCNtoolkit` Mode B unseen-site normative transfer (`BLR` fit on clean reference scans + `BLR.transfer` per unseen scanner, Iterative Pseudo-Clean W-BLR Transfer, Hybrid `W-BLR + CovBat`, zero-defect-label Mahalanobis anomaly scoring, and clinical $n_{\text{cal}}$ calibration curves) across `MR-ART -> 24 real unseen scanners` and `6 simulated scanners` (Balanced & Prevalence-Shift). |
+| `05_full_circle_mirror_twins.py` | **Stage 2H** | **Completed (v1)** | Full-circle real-vs-simulated supplemental mirror twins: `SPINS` DWI hardware-upgrade & GE air-masking mirror + DIPY `DTI FA` biomarker comparison (`n = 48`), 6-scanner simulated `T2w` harmonization mirror (`n = 90`), and 3-modality single-artifact vs. multi-artifact mixture sweep (`T1w`, `bold`, `dwi`). |
 
 Tracked aggregate reference baselines & literature reviews:
 - **Stage 1A Structural IQM v2 (current):** [`references/mrart_stage1a_v2_baseline.json`](references/mrart_stage1a_v2_baseline.json)
@@ -32,6 +33,7 @@ Tracked aggregate reference baselines & literature reviews:
 - **Stage 2E PCNtoolkit Warped-BLR & Hybrid Harmonization Comparison:** [`references/stage2e_pcntoolkit_comparison.json`](references/stage2e_pcntoolkit_comparison.json)
 - **Stage 2F SPINS Traveling-Subject DWI Alignment vs. QSIPrep 1.0.1 + FSL `eddy` (incl. `b0_tsnr` & ON-Harmony cross-check):** [`references/stage2f_spins_qsiprep_dwi_alignment.json`](references/stage2f_spins_qsiprep_dwi_alignment.json)
 - **Stage 2G PCNtoolkit Mode B Unseen-Site Normative Transfer:** [`references/stage2g_pcntoolkit_mode_b_transfer.json`](references/stage2g_pcntoolkit_mode_b_transfer.json)
+- **Stage 2H Full-Circle Mirror Twins (`SPINS` DWI/DTI, `T2w` 6-Site & Multi-Artifact Mixtures):** [`references/stage2h_full_circle_mirror_twins.json`](references/stage2h_full_circle_mirror_twins.json)
 
 ---
 
@@ -360,4 +362,24 @@ Tracked in [`references/stage2g_pcntoolkit_mode_b_transfer.json`](references/sta
 
 ```bash
 uv run --no-sync python benchmarks/04f_pcntoolkit_mode_b_transfer.py
+```
+
+---
+
+## Stage 2H Results: Full-Circle Real-vs-Simulated Supplemental Mirror Twins
+
+Tracked in [`references/stage2h_full_circle_mirror_twins.json`](references/stage2h_full_circle_mirror_twins.json) via [`05_full_circle_mirror_twins.py`](05_full_circle_mirror_twins.py):
+
+1. **Twin 5 — Simulated `SPINS` DWI Hardware Upgrades & Vendor Air-Floor Physics (`n = 48` DWI, 6 Simulated Scanners):**
+   - Using `SiteProfileConfig.background_air_masking=True` (GE) vs. 64ch non-central $\chi$ SoS air floors (Siemens), within-brain `b0_tsnr`, `snr_shell_high_wb`, and `raw_neighbor_corr` achieve **`3 / 3` (`100%`) positive upgrade parity** (`Sim_MRC→MRP`: `+0.56 / +0.40 / +2.01`; `Sim_CMH→CMP`: `+1.94 / +1.67 / +9.26`; `Sim_ZHH→ZHP`: `+2.92 / +2.61 / +10.96`), while background-air `snr_shell_high` collapses on GE→SoS (`d = +0.35`, with noisier GE `Sim_CMH` `5.11` exceeding cleaner Siemens SoS `Sim_ZHP` `4.05` and `Sim_MRP` `4.59`).
+   - **Twin 3b (`DWI IQMs` vs. DIPY `DTI FA` on the same 48 volumes):** Raw site shifts are **`13×` larger** in `Sim DWI IQMs` (`mean ANOVA F = 121.3`, `Site RF AUC = 0.980`) than in derived `Sim DTI FA` biomarkers (`mean ANOVA F = 9.1`, `Site RF AUC = 0.702`), mirroring real `ON-Harmony`.
+2. **Twin 2 Completion — 6-Scanner Simulated `T2w` Cohort (`n = 90`):**
+   - Mirrors `ON-Harmony T2w`: `Hybrid (W-BLR Z + CovBat)` achieves the lowest skewness (`0.470 → 0.276`), lowest covariance divergence (`9.45 → 7.12`), and lowest `Site RF AUC` (`0.994 → 0.291`) across all harmonizers (`ComBat 0.353`, `CovBat 0.353`, `W-BLR Z 0.323`).
+3. **Twin 1 Extension — 3-Modality Multi-Artifact Mixture Sweep (`T1w`, `bold`, `dwi`):**
+   - Sweeping single artifacts (`s ∈ {0.25, 0.50, 0.75}`) vs. pairwise and triple mixtures (`s = 0.50`) demonstrates selective IQM specificity (`nyquist_n2_ghost → gsr_y`, `dwi_slice_dropout → raw_num_bad_slices`, `motion_4d → fd_mean / b0_tsnr`) and physically realistic compound saturation (`T1w snrd_total ratio 0.677`, `BOLD tsnr ratio 0.801`, `DWI NDC ratio 0.823`).
+
+### Quickstart (Stage 2H)
+
+```bash
+uv run --no-sync python benchmarks/05_full_circle_mirror_twins.py --workers 6
 ```

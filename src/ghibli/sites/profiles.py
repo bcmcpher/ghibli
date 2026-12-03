@@ -312,6 +312,7 @@ def apply_site_noise_floor(
             "site_g_factor": 0.0,
             "site_drift_rate": 0.0,
             "coil_count": site.coil_count,
+            "background_air_masking": False,
             "passthrough": True,
         }
 
@@ -383,11 +384,23 @@ def apply_site_noise_floor(
                 ),
             )
 
+    if site.background_air_masking:
+        head_support = (
+            ctx.priors.head_mask if ctx.priors.head_mask is not None else ctx.priors.brain_mask
+        )
+        air_mask = ~ndimage.binary_dilation(head_support, iterations=3)
+        if np.any(air_mask):
+            if ctx.data.ndim == 4:
+                ctx.data[air_mask, :] = 0.0
+            else:
+                ctx.data[air_mask] = 0.0
+
     return {
         "site_noise_sigma_rel": round(sigma_rel, 5),
         "site_noise_sigma_abs": round(sigma_abs, 5),
         "site_g_factor": round(g_strength, 4),
         "site_drift_rate": round(realized_drift, 4),
         "coil_count": site.coil_count,
+        "background_air_masking": bool(site.background_air_masking),
         "passthrough": False,
     }

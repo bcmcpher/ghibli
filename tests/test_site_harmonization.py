@@ -322,3 +322,86 @@ def test_wave1_zero_intercept_and_amplitude_scale_overrides(bids_phantom_dir: Pa
     r_sp_base = create_artifact("rf_spike", severity=0.50).apply(_ctx("T1w", seed=402))
     assert float(r_sp_hi.params["k_intensity_ln"]) > float(r_sp_lo.params["k_intensity_ln"]) + 2.0
     assert float(r_sp_sc.params["k_intensity_ln"]) > float(r_sp_base.params["k_intensity_ln"]) + 0.6
+
+
+def test_site_background_air_masking_reproduces_vendor_snr_inversion(tmp_path: Path) -> None:
+    """GE-style background_air_masking inflates bg-air raw_b0_snr while b0_tsnr stays truthful."""
+    import numpy as np
+
+    from ghibli.io.bids import discover_bids_scans, load_bids_scan
+    from ghibli.iqm.diffusion import extract_diffusion_iqms
+    from ghibli.pipeline.engine import execute_recipe
+    from ghibli.pipeline.sampler import ScanRecipe
+
+    bids_dir = generate_synthetic_bids_cohort(
+        out_dir=tmp_path / "bids_bgmask",
+        n_subjects=1,
+        anat_shape=(32, 32, 24),
+        epi_shape=(32, 32, 24),
+        n_bold_trs=8,
+        n_dwi_dirs=10,
+        seed=808,
+    )
+    scan = discover_bids_scans(bids_dir, modalities=["dwi"])[0]
+    loaded = load_bids_scan(scan)
+    # Give synthetic DWI 5 b=0 volumes so within-brain b0_tsnr is active
+    arr0 = loaded.img.get_fdata(dtype=np.float32)
+    b0_rep = np.repeat(arr0[..., :1], 5, axis=3)
+    arr_multi = np.concatenate([b0_rep, arr0[..., 1:]], axis=3)
+    bvals_multi = np.concatenate([np.zeros(5), loaded.bvals[1:]])  # type: ignore[index]
+    bvecs_multi = np.concatenate([np.zeros((3, 5)), loaded.bvecs[:, 1:]], axis=1)  # type: ignore[index]
+
+    import nibabel as nib
+
+    dwi_path = scan.nifti_path
+    nib.save(nib.Nifti1Image(arr_multi, loaded.img.affine), dwi_path)
+    np.savetxt(dwi_path.with_suffix("").with_suffix(".bval"), bvals_multi[None, :], fmt="%.1f")
+    np.savetxt(dwi_path.with_suffix("").with_suffix(".bvec"), bvecs_multi, fmt="%.5f")
+
+    site_ge = SiteProfileConfig(
+        site_id="GE_8ch_Masked",
+        coil_count=8,
+        noise_sigma_rel=0.14,
+        background_air_masking=True,
+        jitter_scale=0.0,
+    )
+    site_siemens_sos = SiteProfileConfig(
+        site_id="Siemens_64ch_SoS",
+        coil_count=64,
+        noise_sigma_rel=0.10,
+        background_air_masking=False,
+        jitter_scale=0.0,
+    )
+
+    rec_ge = ScanRecipe(
+        recipe_id="ge",
+        scan=scan,
+        site=site_ge,
+        artifacts=[],
+        seed=901,
+    )
+    rec_sie = ScanRecipe(
+        recipe_id="sie",
+        scan=scan,
+        site=site_siemens_sos,
+        artifacts=[],
+        seed=902,
+    )
+    ctx_ge = execute_recipe(rec_ge, device="cpu", noise_calibration="additive").ctx
+    ctx_sie = execute_recipe(rec_sie, device="cpu", noise_calibration="additive").ctx
+
+    # GE air corners are zeroed, while Siemens 64ch SoS has a strong non-central chi air floor
+    assert float(np.median(ctx_ge.data[:6, :6, :6, 0])) == 0.0
+    assert float(np.median(ctx_sie.data[:6, :6, :6, 0])) > 10.0
+
+    iqm_ge = extract_diffusion_iqms(
+        ctx_ge.data, ctx_ge.zooms, bvals=ctx_ge.bvals, bvecs=ctx_ge.bvecs
+    )
+    iqm_sie = extract_diffusion_iqms(
+        ctx_sie.data, ctx_sie.zooms, bvals=ctx_sie.bvals, bvecs=ctx_sie.bvecs
+    )
+    # Within-brain b0_tsnr & snr_shell_high_wb truthfully rank cleaner Siemens 64ch higher
+    assert iqm_sie["b0_tsnr"] > iqm_ge["b0_tsnr"] * 1.4
+    assert iqm_sie["snr_shell_high_wb"] > iqm_ge["snr_shell_high_wb"] * 1.4
+    # Meanwhile background-air snr_shell_high inverts wildly under GE air masking vs. Siemens SoS
+    assert iqm_ge["snr_shell_high"] > iqm_sie["snr_shell_high"] * 5.0

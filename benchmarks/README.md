@@ -13,6 +13,11 @@ Reproducible benchmark scripts, lightweight aggregate reference baselines, and d
 | `03a_empirical_site_variance.py` | **Stage 2 (2.1)** | **Completed (v1)** | Extracts blind `ghibli` IQMs across **1,055 real traveling-subject scans** (`ON-Harmony ds004712`, `SRPBS`, `SPINS ds003011`) across `T1w`, `bold`, and `dwi`, decomposing between-scanner, hardware-upgrade (`Trio → Prisma`), and within-scanner scan-rescan variance, plus 12-scanner `T1w` & `bold` cross-validation against official SRPBS MRIQC TSVs. |
 | `03_harmonization_benchmark.py` | **Stage 2 (2.3)** | **Completed (v1)** | Non-circular validation of `configs/sites_catalog.yaml` (6 empirically grounded profiles), 4D EPI/DWI scanner baselines, and site-vs-session `bias_field`/`rician_noise` decomposition against real traveling-subject cohorts, comparing `Raw → ComBat → CovBat` site removal and `defect_burden R²` preservation across `T1w`, `bold`, and `dwi`. |
 | `04_cross_site_qc_transfer.py` | **Stage 2B** | **Completed (v1)** | Benchmarks cross-site automated QC transfer (`Raw` vs. `ComBat` vs. `CovBat`) across 3 regimes: (1) real MR-ART Prisma QC model deployed onto 26 real unseen scanners (`ON-Harmony`, `SRPBS`, `SPINS`), (2) zero-shot MR-ART transfer onto 6 curated simulated scanners + prevalence-shift stress test, and (3) multimodal `T1w`/`bold`/`dwi` Leave-One-Site-Out & single-site defect regression. |
+| `04b_nonlinear_and_robust_qc_transfer.py` | **Stage 2C** | **Completed (v1)** | Compares linear (`LR`/`Ridge`) vs. nonlinear (`RF`/`HGB`) QC models, zero-target-label prevalence-robust harmonization (`Trimmed` & `Iterative Pseudo-Clean`), and `ON-Harmony` IQMs vs. biological biomarkers (`FreeSurfer`, `DTI TBSS FA`, `rs-FC`). |
+| `04c_dwi_t2w_qa_and_rsfc_benchmark.py` | **Stage 2D** | **Completed (v1)** | External `ON-Harmony` DWI (`eddy_qc`), `T2w`, and BOLD QA alignment, 4-modality vs. 4-biomarker Shapiro-Wilk non-Gaussianity audit, and seeded resting-state FC QC-gated harmonization (`n = 108` runs). |
+| `04d_pcntoolkit_harmonization_benchmark.py` | **Stage 2E** | **Completed (v1)** | Head-to-head comparison of `ComBat`, `CovBat`, `PCNtoolkit` Sinh-Arcsinh Warped-BLR (`Y_harm` & $Z$-scores), and 2-stage `Hybrid (W-BLR Z + CovBat)` across real `ON-Harmony` (`T1w`/`T2w`/`bold`/`dwi`) and confounded 6-site simulated cohorts. |
+| `04e_spins_qsiprep_dwi_alignment.py` | **Stage 2F** | **Completed (v1+wbSNR)** | Cross-validates `ghibli`'s blind raw-DWI IQMs (including vendor-invariant within-brain `b0_tsnr` & `snr_shell_high_wb`) against full containerized `pennlinc/qsiprep:1.0.1` + FSL `eddy` (`repol` + `cnr_maps`) across all `n = 30` `SPINS` traveling-subject scans (6 scanners, 2 vendors, 3 upgrades) and `n = 165` `ON-Harmony` scans (8 scanners, 3 vendors). |
+| `04f_pcntoolkit_mode_b_transfer.py` | **Stage 2G** | **Completed (v1)** | Evaluates `PCNtoolkit` Mode B unseen-site normative transfer (`BLR` fit on clean reference scans + `BLR.transfer` per unseen scanner, Iterative Pseudo-Clean W-BLR Transfer, Hybrid `W-BLR + CovBat`, zero-defect-label Mahalanobis anomaly scoring, and clinical $n_{\text{cal}}$ calibration curves) across `MR-ART -> 24 real unseen scanners` and `6 simulated scanners` (Balanced & Prevalence-Shift). |
 
 Tracked aggregate reference baselines & literature reviews:
 - **Stage 1A Structural IQM v2 (current):** [`references/mrart_stage1a_v2_baseline.json`](references/mrart_stage1a_v2_baseline.json)
@@ -22,6 +27,11 @@ Tracked aggregate reference baselines & literature reviews:
 - **Stage 2 Empirical Traveling-Subject Site/Upgrade/Retest Targets (1,055 real scans):** [`references/stage2_empirical_site_targets.json`](references/stage2_empirical_site_targets.json)
 - **Stage 2 Non-Circular Multi-Site & Harmonization Baseline (`T1w`, `bold`, `dwi`):** [`references/stage2_harmonization_baseline.json`](references/stage2_harmonization_baseline.json)
 - **Stage 2B Cross-Site Automated QC Transfer Baseline:** [`references/stage2b_cross_site_qc_transfer.json`](references/stage2b_cross_site_qc_transfer.json)
+- **Stage 2C Nonlinear QC, Robust Harmonization & IQMs vs. Biomarkers:** [`references/stage2c_nonlinear_and_robust_qc.json`](references/stage2c_nonlinear_and_robust_qc.json)
+- **Stage 2D External DWI (`eddy_qc`)/`T2w` QA, Non-Gaussianity & Seeded rs-FC:** [`references/stage2d_dwi_t2w_qa_and_rsfc.json`](references/stage2d_dwi_t2w_qa_and_rsfc.json)
+- **Stage 2E PCNtoolkit Warped-BLR & Hybrid Harmonization Comparison:** [`references/stage2e_pcntoolkit_comparison.json`](references/stage2e_pcntoolkit_comparison.json)
+- **Stage 2F SPINS Traveling-Subject DWI Alignment vs. QSIPrep 1.0.1 + FSL `eddy` (incl. `b0_tsnr` & ON-Harmony cross-check):** [`references/stage2f_spins_qsiprep_dwi_alignment.json`](references/stage2f_spins_qsiprep_dwi_alignment.json)
+- **Stage 2G PCNtoolkit Mode B Unseen-Site Normative Transfer:** [`references/stage2g_pcntoolkit_mode_b_transfer.json`](references/stage2g_pcntoolkit_mode_b_transfer.json)
 
 ---
 
@@ -301,4 +311,53 @@ Tracked in [`references/stage2e_pcntoolkit_comparison.json`](references/stage2e_
 
 ```bash
 uv run --no-sync python benchmarks/04d_pcntoolkit_harmonization_benchmark.py
+```
+
+---
+
+## Stage 2F Results: SPINS Traveling-Subject DWI Alignment Against QSIPrep 1.0.1 + FSL `eddy` (`n = 30`)
+
+Tracked in [`references/stage2f_spins_qsiprep_dwi_alignment.json`](references/stage2f_spins_qsiprep_dwi_alignment.json) via [`04e_spins_qsiprep_dwi_alignment.py`](04e_spins_qsiprep_dwi_alignment.py) (validated against `30/30` completed `pennlinc/qsiprep:1.0.1` + FSL `eddy` `repol`/`cnr_maps` sessions spanning 4 traveling phantoms, 6 scanners, 2 vendors, and 3 mid-study hardware upgrades):
+
+1. **Zero-Preprocessing Algorithmic & Post-`eddy` CNR Parity (`n = 30`):**
+   - `ghibli raw_neighbor_corr` (`<2 s/scan`, zero preprocessing) tracks QSIPrep **`t1_neighbor_corr`** at **`ρ = +0.954`** (`p = 3.8e-16`, `r = +0.947`; within-Siemens `+0.821`, within-GE `+0.886`), **`raw_masked_neighbor_corr`** at **`ρ = +0.941`** (`r = +0.961`), **`t1_masked_neighbor_corr`** at **`ρ = +0.903`**, and unmasked **`raw_neighbor_corr`** at **`ρ = +0.801`** (within-Siemens `+0.904`, within-GE `+0.854`).
+   - Crucially, `ghibli raw_neighbor_corr` also tracks post-`eddy` **`CNR1_median`** ($b=1000$ CNR) at **`ρ = +0.880`** (`p = 1.4e-10`), **`CNR0_median`** ($b=0$ tSNR) at **`ρ = +0.827`**, MP-PCA **`DWIDenoise_change`** at **`ρ = -0.712`**, and **`MRDeGibbs_change`** at **`ρ = -0.589`**.
+   - Blind shell-aware `mean_fd` aligns with post-`eddy` `mean_fd` (**`ρ = +0.651`**, within-Siemens **`+0.796`**) and `max_rel_translation` (**`ρ = +0.721`**); `raw_num_bad_slices` matches QSIPrep exactly on **`29 / 30` (`96.7%`)** scans.
+2. **100% Mid-Study Hardware Upgrade Parity (`3 / 3` Upgrades & `6 / 6` Paired Within-Subject Trajectories):**
+   - **`MRC → MRP` (`TrioTim 32ch → Prisma_fit 64ch`):** `ghibli NDC d = +3.93` vs. `QSIPrep T1 NDC +5.96` / `eddy CNR1 +1.72`; `ghibli mean_fd d = -5.52` vs. `eddy mean_fd -3.37`.
+   - **`CMH → CMP` (`GE MR750 8ch → Prisma 64ch AC`):** `ghibli NDC d = +1.90` vs. `QSIPrep T1 NDC +4.74` / `eddy CNR1 +3.21`; `ghibli mean_fd d = -4.11` vs. `eddy mean_fd -0.78`.
+   - **`ZHH → ZHP` (`GE Signa 8ch → Prisma 64ch SoS`):** `ghibli NDC d = +3.54` vs. `QSIPrep T1 NDC +6.00` / `eddy CNR1 +7.31`; `ghibli mean_fd d = -6.68` vs. `eddy mean_fd -1.78`.
+   - Six-scanner `site_eta2` parity: `ghibli raw_neighbor_corr` (`0.808`) ↔ `raw_masked_neighbor_corr` (`0.906`), `t1_neighbor_corr` (`0.933`), `CNR1_median` (`0.850`); `piesno_sigma` (`0.941`) ↔ `DWIDenoise_change` (`0.940`).
+3. **Cross-Vendor Background-Air Physics Discovery & Within-Brain Resolution (`b0_tsnr` / `snr_shell_high_wb`):**
+   - Background-air SNR (`raw_b0_snr`, `snr_shell_high`) inverts across vendors (`ρ = -0.461 / -0.636`, flipping sign on `2/3` upgrades) because GE scanners apply **background air masking** (`CMH`/`ZHH` corner air median `= 0.0`, `nz = 62–78%`, artificially inflating air-based SNR to `31.6–38.4`), whereas Siemens 64ch Sum-of-Squares reconstructions (`MRP`/`ZHP`) exhibit a strong **non-central $\chi$ background floor** (corner air median `= 71–82`, depressing `N=1` PIESNO SNR to `13.5–16.3` despite achieving the highest within-brain `eddy CNR0 = 46.3–47.0` / `CNR1 = 2.61–3.01`). By contrast, Siemens Adaptive Combine (`CMP`) lowers the air floor ~9× (`corner = 9.0`), restoring positive agreement on `CMH → CMP` (`d = +1.53` vs. `+1.15`).
+   - **Resolved via `compute_within_brain_b0_tsnr()` (`src/ghibli/iqm/diffusion.py`):** Restricting noise estimation strictly to a 2-voxel eroded interior brain mask, aligning $b=0$ volumes with brain-masked sub-voxel `phase_cross_correlation` + unitary `fourier_shift` (Parseval-preserving, zero interpolation smoothing), and computing the drift-immune successive-difference (von Neumann) noise estimator flips SPINS alignment from `ρ = -0.461 → +0.889` (`b0_tsnr` vs. `CNR0_median`, `p = 5.2e-11`, Siemens `+0.700`, GE `+0.943`) and `-0.636 → +0.876` (`snr_shell_high_wb` vs. `CNR1_median`, `p = 2.3e-10`), achieves **`3/3` (`100%`) positive upgrade parity** (`MRC→MRP +1.77`, `CMH→CMP +1.67`, `ZHH→ZHP +2.87`), and validates across all `8` Siemens/GE/Philips `ON-Harmony` scanners (`n = 165`, `b0_tsnr` vs. `eddy_b0_tsnr` `scan ρ = +0.731`, physical range `17.6–28.2` vs. `eddy` `14.9–30.7`; `snr_shell_high_wb` vs. `dMRI_qc_cnr_avg_2` `scan ρ = +0.634`).
+
+### Quickstart (Stage 2F)
+
+```bash
+uv run --no-sync python benchmarks/04e_spins_qsiprep_dwi_alignment.py
+```
+
+---
+
+## Stage 2G Results: PCNtoolkit Mode B Unseen-Site Normative QC Transfer
+
+Tracked in [`references/stage2g_pcntoolkit_mode_b_transfer.json`](references/stage2g_pcntoolkit_mode_b_transfer.json) via [`04f_pcntoolkit_mode_b_transfer.py`](04f_pcntoolkit_mode_b_transfer.py) (backed by `transfer_normative_zscores()` in `src/ghibli/harmonization/normative.py`):
+
+1. **Real Zero-Shot Transfer (`MR-ART Prisma` → `24 Unseen Real Scanners` across `ON-Harmony`, `SRPBS`, `SPINS`):**
+   - `W-BLR Transfer` (fitting Sinh-Arcsinh Warped BLR on clean `MR-ART` Score 1 and adapting to unseen scanners via `BLR.transfer()`) slashes `HGB` Clean FPR (`Pred ≥ 2`) and cross-scanner FPR range dramatically below `Raw` and Stage 2C's `Iter-Pseudo CovBat`:
+     - **`ON-Harmony` (8 scanners):** `Raw 56.4%` (`range 0.70`) → `Iter-Pseudo CovBat 40.0%` (`0.63`) → **`W-BLR Transfer (All) 8.5%` (`0.13`)** / `W-BLR (Iter) 20.0%` (`0.33`).
+     - **`SRPBS` (12 scanners):** `Raw 73.6%` (`1.00`) → `Iter-Pseudo CovBat 30.2%` (`0.62`) → **`W-BLR Transfer (Iter) 17.0%`** / `W-BLR (All) 17.9%` (`0.44`).
+     - **`SPINS` (4 scanners, `n ≥ 6`):** `Raw 100.0%` → `Iter-Pseudo CovBat 30.9%` (`0.56`) → **`W-BLR Transfer 9.5%` (`0.17`)** (`RF`: **`0.0%`** across all 4 scanners!).
+2. **Simulated 6-Site Prevalence-Shift Stress Test (`20%–89%` Motion Across Unseen Scanners):**
+   - Naive `W-BLR Transfer (All)` collapses when an unseen cohort is heavily motion-contaminated (`HGB Macro-F1 = 0.233`), confirming that `BLR.transfer` requires a clean-like local calibration subset.
+   - **Zero-target-label Iterative Pseudo-Clean `W-BLR Transfer + Anchored CovBat` Hybrid** resolves this completely, achieving **`HGB Macro-F1 = 0.803`** and **`Clean FPR = 4.8%`** — outperforming Stage 2C's `Iter-Pseudo CovBat` (`0.740` / `9.5%`) by **`+0.063` Macro-F1** while halving false positives.
+3. **Pure Zero-Defect-Label Normative Anomaly Scoring & Clinical Calibration Curve:**
+   - Using **zero motion/artifact labels anywhere** (clean reference covariance + unseen-site `BLR.transfer` Mahalanobis $Z$-distance), zero-label anomaly scoring reaches **`ROC-AUC = 0.883`** (Balanced) and **`0.898`** (Prevalence-Shift; **`0.964`** for Severe Score 3), rising to **`0.964–0.972`** with clean calibration (`Oracle Cal`).
+   - Strict held-out calibration curves (`n_cal ∈ {2, 3, 4, 5, 6}` clean scans/scanner, 5 seeds) show `Zero-Label Mahalanobis AUC` (`0.885–0.894`) and `HGB Macro-F1` (`0.661–0.678`) plateauing with as few as **4–5 local clean scans per unseen scanner**.
+
+### Quickstart (Stage 2G)
+
+```bash
+uv run --no-sync python benchmarks/04f_pcntoolkit_mode_b_transfer.py
 ```

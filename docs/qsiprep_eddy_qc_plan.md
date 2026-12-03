@@ -199,35 +199,38 @@ Verified directly on the `sub-02` smoke run (`4/4` sessions): when `"cnr_maps": 
 
 ---
 
-## 6. Resource Budget & Runtime Estimate
+## 6. Completed Execution Summary & Verified Resource Footprint
 
-| Stage | Scope | Wall-Clock (CPU `12` procs / `4` OMP) | Peak RAM | Disk Footprint |
-| :--- | :--- | :---: | :---: | :---: |
-| Container pull | `pennlinc/qsiprep:1.0.1` | ~3–5 min | — | ~6 GB |
-| Smoke test (`sub-02`) | 4 DWI sessions + T1w | ~25–35 min | ~18 GB | ~5 GB (`work` + `out`) |
-| Full SPINS (`sub-01..04`) | 30 DWI sessions + T1w | ~2.5–3.5 hr | ~36–48 GB | ~25 GB `work`, ~6 GB `out` |
-| `eddy_quad` batch pass | 30 `eddy` directories | ~2 min | <2 GB | ~0.2 GB |
-| **Post-cleanup steady state** | Keep `qsiprep_spins` + `eddy_quad_spins` | — | — | **~6 GB total** |
+All **`30 / 30`** SPINS DWI sessions completed with exit code `0` using `pennlinc/qsiprep:1.0.1` (`--subject-anatomical-reference sessionwise`, `--separate-all-dwis`, `--hmc-model eddy`, `"repol": true`, `"cnr_maps": true`, CPU `eddy`, `--nprocs 12 --omp-nthreads 4 --mem 48000`, strictly `:ro` mount on `/media/data/qc-studio/data/spins`):
+
+| Subject | Sessions (`n`) | Flag Profile | Wall-Clock Runtime | Exit Code | `*_space-ACPC_desc-image_qc.tsv` |
+| :--- | :---: | :--- | :---: | :---: | :---: |
+| `sub-02` *(smoke test)* | 4 | Full ACPC + MNI normalization | `3h 29m` | `0` | `4 / 4` |
+| `sub-01` *(overnight batch)* | 6 | `--skip-anat-based-spatial-normalization` | `3h 27m` (`12,433 s`) | `0` | `6 / 6` |
+| `sub-03` *(overnight batch)* | 10 | `--skip-anat-based-spatial-normalization` | `5h 01m` (`18,051 s`) | `0` | `10 / 10` |
+| `sub-04` *(overnight batch)* | 10 | `--skip-anat-based-spatial-normalization` | `5h 08m` (`18,463 s`) | `0` | `10 / 10` |
+| **Total SPINS Cohort** | **30** | **100% Complete (`work_spins/` purged)** | **`17h 05m` total** | **`0`** | **`30 / 30` (`6.5 GB` derivatives)** |
 
 *(Optional Phase 2 Expansion: `ON-Harmony` DWI already ships official FSL `eddy_qc` in `all_idps.csv` for `n = 165`, which we already cross-checked in Stage 2D. Only run QSIPrep on `ON-Harmony` if you specifically want QSIPrep's `t1_neighbor_corr` / `raw_coherence_index` or harmonized preprocessed DWIs; with `330` multi-shell scans / `12.95 GB`, budget ~18–24 hours CPU or validate CUDA compatibility for `eddy_cuda`.)*
 
 ---
 
-## 7. Planned `ghibli` Ingestion & Validation (`benchmarks/04d_spins_qsiprep_dwi_alignment.py`)
+## 7. Completed `ghibli` Ingestion & Validation (`benchmarks/04e_spins_qsiprep_dwi_alignment.py`)
 
-Once the QSIPrep + `eddy_quad` run finishes, add a lightweight benchmark script (`benchmarks/04d_spins_qsiprep_dwi_alignment.py`, zero subject rows committed, aggregate JSON saved to `benchmarks/references/stage2e_spins_qsiprep_dwi_alignment.json`) that joins `benchmark_output/03a_empirical_site_variance/spins_dwi_iqms.tsv` (`n = 30`) against the new SPINS derivatives on `(subject, session)`:
+Implemented in [`benchmarks/04e_spins_qsiprep_dwi_alignment.py`](../benchmarks/04e_spins_qsiprep_dwi_alignment.py) (`1.07 s` runtime; aggregate reference tracked at [`benchmarks/references/stage2f_spins_qsiprep_dwi_alignment.json`](../benchmarks/references/stage2f_spins_qsiprep_dwi_alignment.json), zero subject rows committed), joining `benchmark_output/03a_empirical_site_variance/spins_dwi_iqms.tsv` (`n = 30`) against all 30 QSIPrep `*_space-ACPC_desc-image_qc.tsv` + `*_desc-confounds_timeseries.tsv` outputs:
 
-| `ghibli` Blind DWI IQM | External Preprocessed QA Target | Primary Source | Validation Question |
-| :--- | :--- | :--- | :--- |
-| `iqm_raw_neighbor_corr` | `raw_neighbor_corr`, `t1_neighbor_corr`, `qc_cnr_avg[1]` | QSIPrep `ImageQC` + `eddy_quad` | Exact algorithmic parity + sensitivity to `Trio → Prisma` / `GE → Prisma` upgrade |
-| `iqm_raw_num_bad_slices` | `raw_num_bad_slices`, `qc_outliers_tot` | QSIPrep `ImageQC` + `eddy_quad` | Exact parity on outlier/dropout slice counts |
-| `iqm_mean_fd` | `mean_fd`, `qc_mot_rel`, `qc_mot_abs` | QSIPrep `ImageQC` + `eddy_quad` | Blind motion proxy alignment across vendors (`GE` vs `Siemens`) |
-| `iqm_raw_b0_snr`, `iqm_snr_shell_high` | `qc_snr_avg[0]`, `qc_cnr_avg[1]` | `eddy_quad` `qc.json` | Shell-wise SNR/CNR gain across mid-study scanner upgrades |
-| `iqm_piesno_sigma`, `iqm_efc_b0` | `qc_cnr_avg[1]`, `t1_dice_distance` | `eddy_quad` + QSIPrep | Noise floor & ghosting sensitivity during vendor transitions (`GE → Siemens`) |
+| `ghibli` Blind DWI IQM | External Preprocessed QA Target | Pooled Spearman $\rho$ (`n=30`) | Within-Siemens / Within-GE (`n=15` each) | Key Takeaway |
+| :--- | :--- | :---: | :---: | :--- |
+| `iqm_raw_neighbor_corr` | `t1_neighbor_corr` / `raw_masked_neighbor_corr` | **`+0.954`** / **`+0.941`** | `+0.821 / +0.886` (`+0.893 / +0.732`) | Near-exact algorithmic parity across 6 scanners & 2 vendors |
+| `iqm_raw_neighbor_corr` | `CNR1_median` (`b=1000`) / `CNR0_median` (`b=0`) | **`+0.880`** / **`+0.827`** | `+0.800 / +0.364` (`+0.593 / +0.621`) | Zero-preprocessing `<2 s` proxy for post-`eddy` shell CNR/tSNR |
+| `iqm_raw_neighbor_corr` | `DWIDenoise_change` / `MRDeGibbs_change` | **`-0.712`** / **`-0.589`** | `-0.593 / -0.461` (`-0.543 / -0.086`) | Tracks MP-PCA noise & Gibbs ringing removed by preprocessing |
+| `iqm_mean_fd` | `mean_fd` / `max_rel_translation` | **`+0.651`** / **`+0.721`** | `+0.796 / +0.357` (`+0.732 / +0.425`) | Blind motion proxy aligns with `eddy` motion & 3/3 upgrade drops |
+| `iqm_raw_num_bad_slices` | `raw_num_bad_slices` | **29/30 (`96.7%`) exact** | `15/15` / `14/15` | Exact agreement (`0` vs `0` on 29 scans; 1 single-slice discrepancy) |
+| `iqm_raw_b0_snr`, `iqm_snr_shell_high` | `CNR0_median`, `CNR1_median` | `-0.461` / `-0.636` | `-0.496 / +0.457` (`-0.461 / +0.200`) | **Cross-vendor background-air confound:** GE air masking (`air=0`, `nz=62–78%`) vs. Siemens 64ch SoS non-central $\chi$ floor (`air=71–82`) vs. Adaptive Combine (`CMP`, `air=9`) |
 
 ### Verification Checklist After Execution
 
-- [ ] `30/30` `*_desc-ImageQC_dwi.csv` files exist under `benchmark_output/external_qa/qsiprep_spins/`.
-- [ ] `30/30` `qc.json` files exist under `benchmark_output/external_qa/eddy_quad_spins/`.
-- [ ] `git status` in `/media/data/qc-studio/data/spins` shows zero untracked/modified files.
-- [ ] `benchmarks/04d_spins_qsiprep_dwi_alignment.py` reports scan-level Spearman $\rho$, upgrade-direction Cohen's $d$ agreement (`Pre-Upgrade → Post-Upgrade`), and `site_eta2` parity.
+- [x] `30/30` `*_space-ACPC_desc-image_qc.tsv` and `30/30` `*_desc-confounds_timeseries.tsv` files exist under `benchmark_output/external_qa/qsiprep_spins/` (`6.5 GB`, `work_spins/` purged).
+- [x] Standalone `eddy_quad` post-pass confirmed unnecessary (QSIPrep `1.0.1` aggregates `CNR0/1_*`, `mean_fd`, `max_rel_*`, `eddy_stdevs`, and `DWIDenoise_change` natively into `desc-image_qc.tsv` + `desc-confounds_timeseries.tsv`).
+- [x] `git status` in `/media/data/qc-studio/data/spins` shows zero untracked/modified files.
+- [x] `benchmarks/04e_spins_qsiprep_dwi_alignment.py` verified scan-level Spearman $\rho$ (`+0.954` vs. `t1_neighbor_corr`, `+0.880` vs. `CNR1_median`), `3/3` upgrade Cohen's $d$ directional parity (`6/6` paired `sub-03`/`sub-04` trajectories on NDC), `site_eta2` parity (`0.808` vs. `0.850–0.933`), and vendor air-floor mechanism.

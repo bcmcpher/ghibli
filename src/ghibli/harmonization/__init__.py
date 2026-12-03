@@ -6,6 +6,7 @@ from ghibli.harmonization.normative import (
     fit_predict_normative_zscores,
     harmonize_pcntoolkit,
     harmonize_wblr_covbat,
+    transfer_normative_zscores,
 )
 
 __all__ = [
@@ -16,4 +17,5 @@ __all__ = [
     "harmonize_pcntoolkit",
     "harmonize_wblr_covbat",
     "run_harmonization_audit",
+    "transfer_normative_zscores",
 ]

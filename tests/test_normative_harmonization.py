@@ -13,6 +13,7 @@ from ghibli.harmonization import (
     fit_predict_normative_zscores,
     harmonize_pcntoolkit,
     harmonize_wblr_covbat,
+    transfer_normative_zscores,
 )
 
 
@@ -101,3 +102,55 @@ def test_harmonize_wblr_covbat_hybrid_and_out_of_sample_zscores() -> None:
     assert te_z.shape == test_df.shape
     assert np.all(np.isfinite(te_z[cols].to_numpy()))
     assert _mean_site_f(te_z, cols) < _mean_site_f(test_df, cols) * 0.25
+
+
+def test_transfer_normative_zscores_unseen_sites_and_defect_detection() -> None:
+    """Mode B unseen-site transfer collapses unseen-site bias while flagging corrupted scans."""
+    rng = np.random.default_rng(777)
+    # Single source scanner (clean + defective scans)
+    n_src = 90
+    src_clean = np.arange(n_src) < 60
+    src_df = pd.DataFrame(
+        {
+            "site_id": ["SRC_PRISMA"] * n_src,
+            "is_clean": src_clean,
+            "iqm_a": np.exp(
+                np.where(src_clean, rng.normal(0.0, 0.25, n_src), rng.normal(0.95, 0.30, n_src))
+            ),
+            "iqm_b": 4.0
+            + np.where(src_clean, rng.exponential(0.5, n_src), rng.exponential(0.5, n_src) + 2.2),
+        }
+    )
+
+    # Two completely unseen scanners with large site shifts & different scales
+    rows = []
+    for sid, sh_a, sc_a, sh_b in [("UNSEEN_GE", 1.3, 0.7, 3.0), ("UNSEEN_PHI", -0.8, 1.4, -1.5)]:
+        for i in range(40):
+            clean = i < 30
+            a = np.exp(sh_a + sc_a * rng.normal(0.0 if clean else 1.2, 0.25))
+            b = 4.0 + sh_b + (rng.exponential(0.5) if clean else rng.exponential(0.5) + 2.5)
+            rows.append({"site_id": sid, "is_clean": clean, "iqm_a": a, "iqm_b": b})
+    tgt_df = pd.DataFrame(rows)
+    cols = ["iqm_a", "iqm_b"]
+
+    src_z, tgt_z = transfer_normative_zscores(
+        src_df,
+        tgt_df,
+        cols,
+        site_col="site_id",
+        source_fit_mask=src_df["is_clean"].to_numpy(),
+        target_cal_mask=tgt_df["is_clean"].to_numpy(),
+    )
+    assert src_z.shape == src_df.shape
+    assert tgt_z.shape == tgt_df.shape
+    assert np.all(np.isfinite(src_z[cols].to_numpy()))
+    assert np.all(np.isfinite(tgt_z[cols].to_numpy()))
+
+    # Clean unseen-site bias should collapse to near zero
+    clean_tgt_raw = tgt_df.loc[tgt_df["is_clean"]]
+    clean_tgt_z = tgt_z.loc[tgt_z["is_clean"]]
+    assert _mean_site_f(clean_tgt_z, cols) < _mean_site_f(clean_tgt_raw, cols) * 0.05
+
+    # Defective scans on unseen sites must have much higher normative Z than clean scans
+    z_norm = np.linalg.norm(tgt_z[cols].to_numpy(dtype=np.float64), axis=1)
+    assert float(z_norm[~tgt_df["is_clean"]].mean()) > float(z_norm[tgt_df["is_clean"]].mean()) + 1.5

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+from scipy import ndimage
 
 from ghibli.artifacts.base import ScanContext
 from ghibli.artifacts.registry import create_artifact
@@ -192,3 +193,76 @@ def test_bold_iqm_v2_gain_invariant_dvars_and_dummy_tr_handling(bids_phantom_dir
     create_artifact("temporal_drift", severity=0.55).apply(ctx_drift)
     iqm_drift = extract_functional_iqms(ctx_drift.data, ctx_drift.zooms)
     assert iqm_drift["dummy_trs"] == 0.0
+
+
+def test_dwi_within_brain_b0_tsnr_is_vendor_bg_and_gain_invariant(bids_phantom_dir: Path) -> None:
+    """Within-brain b0_tsnr & snr_shell_high_wb must resist GE air-masking, Siemens SoS air, and drift."""
+    ctx = _make_4d_context(bids_phantom_dir, "dwi", seed=1234)
+    rng = np.random.default_rng(1234)
+    # Build a realistic 5-b0 + 10-DW 4D DWI with known within-brain thermal noise (sigma=25)
+    b0_ref = ctx.data[..., 0].astype(np.float32)
+    dw_ref = ctx.data[..., 1:].astype(np.float32)
+    brain = ctx.priors.brain_mask
+    bg_ext = ~ndimage.binary_dilation(brain, iterations=2)
+
+    n_b0 = 5
+    n_dw = dw_ref.shape[3]
+    bvals = np.concatenate([np.zeros(n_b0), np.full(n_dw, 1000.0)])
+    base = np.zeros((*b0_ref.shape, n_b0 + n_dw), dtype=np.float32)
+    for k in range(n_b0):
+        base[..., k] = np.clip(b0_ref + rng.normal(0.0, 25.0, size=b0_ref.shape), 0.0, None)
+    for k in range(n_dw):
+        base[..., n_b0 + k] = np.clip(
+            dw_ref[..., k] + rng.normal(0.0, 25.0, size=b0_ref.shape), 0.0, None
+        )
+
+    iqm_base = extract_diffusion_iqms(base, ctx.zooms, bvals=bvals)
+    assert np.isfinite(iqm_base["b0_tsnr"]) and iqm_base["b0_tsnr"] > 5.0
+    assert np.isfinite(iqm_base["snr_shell_high_wb"]) and iqm_base["snr_shell_high_wb"] > 1.0
+
+    # 1. GE-style background-air zero masking vs. Siemens 64ch Sum-of-Squares high air floor
+    ge_masked = base.copy()
+    ge_masked[bg_ext] = 0.0
+    siemens_sos = base.copy()
+    air_floor = float(np.median(b0_ref[brain])) * 0.14
+    siemens_sos[bg_ext] = air_floor + rng.normal(
+        0.0, air_floor * 0.15, size=(int(bg_ext.sum()), n_b0 + n_dw)
+    )
+
+    iqm_ge = extract_diffusion_iqms(ge_masked, ctx.zooms, bvals=bvals)
+    iqm_sos = extract_diffusion_iqms(siemens_sos, ctx.zooms, bvals=bvals)
+
+    # Background-air raw_b0_snr diverges across vendor reconstructions, while b0_tsnr stays invariant
+    assert iqm_ge["raw_b0_snr"] > 2.0 * iqm_sos["raw_b0_snr"]
+    assert np.isclose(iqm_ge["b0_tsnr"], iqm_base["b0_tsnr"], rtol=0.08)
+    assert np.isclose(iqm_sos["b0_tsnr"], iqm_base["b0_tsnr"], rtol=0.08)
+    assert np.isclose(iqm_ge["snr_shell_high_wb"], iqm_base["snr_shell_high_wb"], rtol=0.08)
+    assert np.isclose(iqm_sos["snr_shell_high_wb"], iqm_base["snr_shell_high_wb"], rtol=0.08)
+
+    # 1b. Slow inter-b0 translational drift (1 voxel on later b0s) is absorbed by unitary Fourier shift
+    drifted = base.copy()
+    for k in range(2, n_b0):
+        drifted[..., k] = np.roll(drifted[..., k], shift=1, axis=0)
+    iqm_drifted = extract_diffusion_iqms(drifted, ctx.zooms, bvals=bvals)
+    assert np.isclose(iqm_drifted["b0_tsnr"], iqm_base["b0_tsnr"], rtol=0.10)
+
+    # 2. Scanner-gain invariance (500x Philips intensity scaling)
+    iqm_scaled = extract_diffusion_iqms(base * 500.0, ctx.zooms, bvals=bvals)
+    assert np.isclose(iqm_scaled["b0_tsnr"], iqm_base["b0_tsnr"], rtol=1e-3)
+    assert np.isclose(iqm_scaled["snr_shell_high_wb"], iqm_base["snr_shell_high_wb"], rtol=1e-3)
+
+    # 3. Monotonic thermal-noise sensitivity inside brain
+    noisy = base.copy()
+    noisy[brain] = np.clip(
+        noisy[brain] + rng.normal(0.0, 90.0, size=(int(brain.sum()), n_b0 + n_dw)), 0.0, None
+    )
+    iqm_noisy = extract_diffusion_iqms(noisy, ctx.zooms, bvals=bvals)
+    assert iqm_noisy["b0_tsnr"] < iqm_base["b0_tsnr"] * 0.55
+    assert iqm_noisy["snr_shell_high_wb"] < iqm_base["snr_shell_high_wb"] * 0.55
+
+    # 4. Single-b0 fallback produces finite positive values
+    single_b0 = base[..., [0, *range(n_b0, n_b0 + n_dw)]]
+    single_bvals = bvals[[0, *range(n_b0, n_b0 + n_dw)]]
+    iqm_single = extract_diffusion_iqms(single_b0, ctx.zooms, bvals=single_bvals)
+    assert np.isfinite(iqm_single["b0_tsnr"]) and iqm_single["b0_tsnr"] > 0.0
+    assert np.isfinite(iqm_single["snr_shell_high_wb"]) and iqm_single["snr_shell_high_wb"] > 0.0

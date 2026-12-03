@@ -195,6 +195,75 @@ def compute_bad_slices_qsiprep(
     return bad_count, ratio_map
 
 
+def compute_within_brain_b0_tsnr(
+    data_4d: np.ndarray,
+    brain_mask: np.ndarray,
+    b0_idx: np.ndarray,
+    high_b_idx: np.ndarray | None = None,
+    *,
+    erosion_iters: int = 2,
+) -> tuple[float, float] | None:
+    """Compute vendor-reconstruction-invariant within-brain b=0 tSNR & high-b SNR.
+
+    Immune to scanner background-air processing differences (e.g., GE air zero-masking
+    vs. Siemens 64ch Sum-of-Squares non-central chi air floors vs. Adaptive Combine):
+    1. Restricts estimation strictly to a 2-voxel eroded interior brain mask (excluding
+       background air and CSF/skull boundary partial-volume motion).
+    2. Aligns every b=0 volume k >= 1 to b0[0] via 3D sub-voxel phase cross-correlation
+       and unitary Fourier phase shifting (`scipy.ndimage.fourier_shift`), which removes
+       slow inter-b0 head/scanner drift while preserving thermal white-noise variance
+       exactly (Parseval's theorem, zero interpolation-smoothing inflation).
+    3. Estimates drift-immune voxelwise thermal noise via the unbiased successive-
+       difference (von Neumann) estimator:
+       `sigma_v = sqrt(mean((S_{v,k+1} - S_{v,k})^2) / 2)`.
+    4. Returns `(b0_tsnr, snr_shell_high_wb)` as interior-brain voxelwise medians, or
+       `None` when fewer than 2 b=0 volumes are available.
+    """
+    if b0_idx.size < 2 or int(brain_mask.sum()) < 16:
+        return None
+
+    inner = ndimage.binary_erosion(brain_mask, iterations=erosion_iters)
+    if int(inner.sum()) < 64:
+        inner = brain_mask
+
+    b0_4d = data_4d[..., b0_idx].astype(np.float64, copy=False)
+    mask_f = brain_mask.astype(np.float64)
+    ref_masked = b0_4d[..., 0] * mask_f
+    aligned = np.empty_like(b0_4d)
+    aligned[..., 0] = b0_4d[..., 0]
+    for k in range(1, b0_4d.shape[3]):
+        shift, _, _ = phase_cross_correlation(
+            ref_masked,
+            b0_4d[..., k] * mask_f,
+            upsample_factor=10,
+            normalization=None,
+        )
+        if float(np.linalg.norm(shift)) >= 0.15:
+            aligned[..., k] = np.fft.ifftn(
+                ndimage.fourier_shift(np.fft.fftn(b0_4d[..., k]), shift)
+            ).real
+        else:
+            aligned[..., k] = b0_4d[..., k]
+
+    b0_in = aligned[inner]  # (V, K)
+    mu_b0 = np.mean(b0_in, axis=1)
+    diffs = np.diff(b0_in, axis=1)
+    sigma_wb = np.sqrt(np.mean(diffs * diffs, axis=1) / 2.0)
+
+    valid = (mu_b0 > 0.0) & (sigma_wb > _EPS)
+    if not np.any(valid):
+        return None
+
+    b0_tsnr = float(np.median(mu_b0[valid] / sigma_wb[valid]))
+    if high_b_idx is not None and high_b_idx.size > 0:
+        hi_mu = np.mean(data_4d[..., high_b_idx].astype(np.float64, copy=False)[inner], axis=1)
+        snr_shell_high_wb = float(np.median(np.maximum(hi_mu[valid], 0.0) / sigma_wb[valid]))
+    else:
+        snr_shell_high_wb = b0_tsnr
+
+    return b0_tsnr, snr_shell_high_wb
+
+
 def extract_diffusion_iqms(
     data_4d: np.ndarray,
     zooms: tuple[float, float, float],
@@ -209,13 +278,15 @@ def extract_diffusion_iqms(
     n_vols = arr.shape[3]
 
     if bvals is not None and len(bvals) == n_vols:
-        bvecs_for_gtab = (
-            bvecs.T if (bvecs is not None and bvecs.shape == (3, n_vols)) else None
-        )
-        gtab = gradient_table(bvals, bvecs=bvecs_for_gtab, b0_threshold=50.0)
-        b0_idx = np.where(gtab.b0s_mask)[0]
-        high_b_idx = np.where(~gtab.b0s_mask)[0]
-        raw_max_b = float(np.max(bvals))
+        bvals_arr = np.asarray(bvals, dtype=np.float64)
+        if bvecs is not None and bvecs.shape == (3, n_vols):
+            gtab = gradient_table(bvals_arr, bvecs=bvecs.T, b0_threshold=50.0)
+            b0_idx = np.where(gtab.b0s_mask)[0]
+            high_b_idx = np.where(~gtab.b0s_mask)[0]
+        else:
+            b0_idx = np.where(bvals_arr <= 50.0)[0]
+            high_b_idx = np.where(bvals_arr > 50.0)[0]
+        raw_max_b = float(np.max(bvals_arr))
     else:
         b0_idx = np.array([0], dtype=int)
         high_b_idx = np.arange(1, n_vols) if n_vols > 1 else np.array([0], dtype=int)
@@ -263,6 +334,12 @@ def extract_diffusion_iqms(
     else:
         snr_shell_high = raw_b0_snr
 
+    wb_snr = compute_within_brain_b0_tsnr(arr, brain, b0_idx, high_b_idx)
+    if wb_snr is not None:
+        b0_tsnr, snr_shell_high_wb = wb_snr
+    else:
+        b0_tsnr, snr_shell_high_wb = raw_b0_snr, snr_shell_high
+
     raw_neighbor_corr = compute_neighbor_dwi_corr(arr, brain, bvals=bvals, bvecs=bvecs)
     raw_num_bad_slices, _ = compute_bad_slices_qsiprep(
         arr, brain, slice_axis=slice_axis, bvals=bvals
@@ -296,6 +373,8 @@ def extract_diffusion_iqms(
         "raw_coherence_index": round(raw_coherence_index, 5),
         "raw_b0_snr": round(raw_b0_snr, 5),
         "snr_shell_high": round(snr_shell_high, 5),
+        "b0_tsnr": round(b0_tsnr, 5),
+        "snr_shell_high_wb": round(snr_shell_high_wb, 5),
         "piesno_sigma": round(piesno_sigma, 5),
         "spikes_ppm": round(spikes_ppm, 2),
         "efc_b0": round(efc_b0, 5),

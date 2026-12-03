@@ -15,6 +15,7 @@ from joblib import Parallel, delayed
 from ghibli import __version__
 from ghibli.artifacts.base import ArtifactRecord, PipelineStage, ScanContext
 from ghibli.artifacts.registry import ARTIFACT_REGISTRY, create_artifact
+from ghibli.biology.atrophy import apply_biological_pre
 from ghibli.config import NoiseCalibrationMode, SimulationConfig
 from ghibli.io.bids import (
     BIDSScan,
@@ -91,7 +92,7 @@ def _load_aligned_icv_mask(
 
 @dataclass
 class ExecutedRecipe:
-    """In-memory output of executing the 7-stage physical pipeline on one ScanRecipe."""
+    """In-memory output of executing the physical pipeline on one ScanRecipe."""
 
     ctx: ScanContext
     loaded: LoadedBIDSScan
@@ -101,6 +102,7 @@ class ExecutedRecipe:
     records: list[ArtifactRecord]
     site_pre_meta: dict[str, Any]
     site_noise_meta: dict[str, Any]
+    bio_meta: dict[str, Any] | None = None
 
 
 def execute_recipe(
@@ -162,6 +164,9 @@ def execute_recipe(
 
     records: list[ArtifactRecord] = []
 
+    # Stage 1 (BIOLOGICAL_PRE): Pre-acquisition biological phenotype evolution (strict no-op if None)
+    bio_meta = apply_biological_pre(ctx, recipe.biology)
+
     # Stage 2: Intrinsic site physics (no-op if site.passthrough=True)
     site_pre_meta = apply_site_pre_profile(ctx, recipe.site)
 
@@ -187,6 +192,7 @@ def execute_recipe(
         records=records,
         site_pre_meta=site_pre_meta,
         site_noise_meta=site_noise_meta,
+        bio_meta=bio_meta,
     )
 
 
@@ -213,6 +219,7 @@ def simulate_single_recipe(
     records = executed.records
     site_pre_meta = executed.site_pre_meta
     site_noise_meta = executed.site_noise_meta
+    bio_meta = executed.bio_meta or {"applied": False}
 
     defect_summary = compute_defect_summary(
         records,
@@ -372,6 +379,21 @@ def simulate_single_recipe(
         "site_nyquist_ghost": site_pre_meta.get("site_nyquist_ghost", 0.0),
         "site_eddy_scale": site_pre_meta.get("site_eddy_scale", 0.0),
         "site_drift_rate": site_noise_meta.get("site_drift_rate", 0.0),
+        "bio_applied": bool(bio_meta.get("applied", False)),
+        "bio_atrophy_pattern": str(bio_meta.get("pattern", "")) if bio_meta.get("applied") else "",
+        "bio_target_gm_delta_pct": float(bio_meta.get("target_gm_delta_pct", 0.0)),
+        "bio_realized_gm_delta_pct": float(bio_meta.get("realized_gm_delta_pct", 0.0)),
+        "bio_realized_wm_delta_pct": float(bio_meta.get("realized_wm_delta_pct", 0.0)),
+        "bio_realized_csf_delta_pct": float(bio_meta.get("realized_csf_delta_pct", 0.0)),
+        "bio_realized_ventricle_delta_pct": float(bio_meta.get("realized_ventricle_delta_pct", 0.0)),
+        "bio_realized_icv_delta_pct": float(bio_meta.get("realized_icv_delta_pct", 0.0)),
+        "bio_realized_bpf_delta": float(bio_meta.get("realized_bpf_delta", 0.0)),
+        "bio_min_jac_det": float(bio_meta.get("min_jac_det", 1.0)),
+        "biology_json": (
+            json.dumps(recipe.biology.model_dump(mode="json"))
+            if recipe.biology is not None
+            else ""
+        ),
         "planned_artifacts_json": json.dumps(
             [
                 {"name": a.name, "severity": float(a.severity), "params": a.params}

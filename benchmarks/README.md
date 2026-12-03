@@ -406,3 +406,29 @@ Tracked in [`references/stage2i_tstr_mriqc_realism.json`](references/stage2i_tst
 ```bash
 uv run --no-sync python benchmarks/06_tstr_mriqc_and_realism_audit.py --workers 4
 ```
+
+---
+
+## Stage 3B Results: Longitudinal Diffeomorphic Atrophy, Biological Covariate Preservation & Motion Pseudo-Atrophy
+
+Tracked in [`references/stage3b_atrophy_and_covariates.json`](references/stage3b_atrophy_and_covariates.json) via [`07_stage3b_atrophy_and_covariates.py`](07_stage3b_atrophy_and_covariates.py) (backed by `src/ghibli/biology/atrophy.py` and `src/ghibli/biology/volumetrics.py`, Stage `BIOLOGICAL_PRE = 5` strictly upstream of `SITE_PRE` and excluded from `defect_burden`):
+
+1. **3B-1 — Biophysical Fidelity, Blind Volumetric Recovery & IQM Orthogonality (`n = 16` real `MR-ART` subjects × `{0%, -2%, -4%, -6%, -8%}` global + `-6%` focal `medial_temporal` = `96` scans):**
+   - **100% strictly diffeomorphic & ICV-conserving:** `min det(J) = 0.229 > 0` everywhere across all 96 warps (median `0.444` at `-8%`, `0.793` at `-2%`); Monro-Kellie `max |ΔICV| = 0.58%`.
+   - **Exact volume tracking:** Commanded vs. realized Jacobian GM loss achieves **`r = 0.9998`** (`0.00% → -1.95% → -3.98% → -5.97% → -7.97%`), blind soft-PVE recovery reaches **`r = 0.984`** (`ΔGM%`) and **`r = 0.984`** (`ΔBPF`), and ventricular expansion tracks monotonically (`ρ = -0.945`, `+29% → +113%`). Focal `-6%` `medial_temporal` achieves **`-5.87%`** ROI GM contraction vs. **`-0.29%`** global GM (`20×` localization; blind MTL `-2.80%` vs. global `-0.36%`).
+   - **Zero false-positive QC inflation:** `cjv` (`0.578 → 0.572`) and `snrd_total` (`79.04 → 79.04`) remain flat across `-8%` global atrophy, and disjoint `MR-ART` `LR` QC FPR stays flat/declining (`6.25% → 0.00%`).
+2. **3B-2 — Longitudinal Atrophy Across a Mid-Study `Trio → Prisma` Upgrade + 20% Clinical Motion (`n = 30 × 3` timepoints = `90` scans; 15 `CN` `-0.5%/yr` vs. 15 `AD/MCI` `-1.75%/yr`):**
+   - Stage 2G **Mode B `W-BLR` Transfer QC gating** detects **`100.0%` (`6/6`)** of motion-corrupted follow-ups at **`11.9%`** clean FPR (whereas unanchored target-only ComBat flags `100%` of clean scans).
+   - Running **`ComBat (No Year)`** absorbs progression into the mid-study upgrade, flipping `CN` `BPF` slope positive (`-0.00294 → +0.00051 / yr`) and inflating slope `MAE` **`2.5×`** (`0.00247 → 0.00609 / yr`). Pairing Mode B QC gating with `year`-adjusted harmonization restores accurate longitudinal slopes (**`QC-Gated CovBat + Year`: `MAE = 0.00237 / yr`, `CN vs AD d = 3.73, AUC = 1.000`**; `QC-Gated W-BLR + Year`: `MAE = 0.00254`; `QC-Gated ComBat + Year`: `MAE = 0.00270, d = 3.90`).
+3. **3B-3 — Real `Age` & `Sex` Covariate Preservation Under 6-Site Confounding (`n = 119` clean real `MR-ART` subjects, real `age 18.15–74.80 yr`, `median 25.84`, `n >= 60: 7`, `76 F / 43 M`):**
+   - Blind volumetrics cross-check strongly against official `MRIQC 24.0.2` (`gm_frac ↔ icvs_gm ρ = +0.740`, `bpf ↔ 1-icvs_csf ρ = +0.759`) and capture real single-scanner biology (`Sex ICV d = +1.771`, `Sex GM vol d = +1.296`, `Sex BPF d = -0.010`, `Age–GM% ρ = -0.678`, `Age–BPF ρ = -0.264 / -0.00791 per decade`).
+   - Under strong 6-scanner confounding (`Site–Age η² = 0.285`, `Site–Sex η² = 0.523`, +14 motion scans caught at `92.9%` sensitivity / `6.7%` FPR by Mode B QC, `n = 99` retained), **`ComBat (No Covars)` erases 50% of the real Sex ICV effect (`1.771 → 0.893`)** and attenuates `Age–GM%` (`-0.678 → -0.524`). Covariate-aware **`CovBat (Age + Sex)`** (`Sex ICV d = 1.786`, `Age–BPF slope = -0.00821/dec`, **`residual Site η² = 0.0022` — `16×` removal**), **`ComBat (Age + Sex)`** (`d = 1.723`, `η² = 0.0077`), and **`PCNtoolkit W-BLR (Age + Sex)`** (`Age–GM% ρ = -0.684`, `η² = 0.0060`) preserve biology while removing scanner variance.
+4. **3B-4 — Motion-Induced "Pseudo-Atrophy" Stress Test (Reuter et al., 2015 Replication; `0%` True Atrophy):**
+   - Simulated `motion_3d` (`n = 16`, `s = 0.0 → 0.75`) produces apparent GM loss of **`-0.54%` (`s=0.20`) → `-2.95%` (`s=0.35`) → `-9.04%` (`s=0.55`) → `-10.21%` (`s=0.75`)**, closely matching real within-subject `MR-ART` human motion pseudo-atrophy (`Score 2: -3.26%`, `Score 3: -6.42%`, `n = 353` paired scans).
+   - Disjoint blind `ghibli` QC separates true biological atrophy (`3B-1`) from motion pseudo-atrophy (`3B-4`) with **`ROC-AUC = 0.991` (`LR`) / `0.884` (`HGB`)**, slashing mean residual motion-induced GM error from **`-10.21%`** down to **`0.38%`**.
+
+### Quickstart (Stage 3B)
+
+```bash
+uv run --no-sync python benchmarks/07_stage3b_atrophy_and_covariates.py
+```

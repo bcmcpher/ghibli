@@ -14,6 +14,7 @@ import pandas as pd
 from ghibli.artifacts.base import ArtifactRecord
 from ghibli.artifacts.registry import ARTIFACT_REGISTRY
 from ghibli.config import (
+    BiologicalTransformConfig,
     Modality,
     NoiseCalibrationMode,
     SimulationConfig,
@@ -293,6 +294,11 @@ def replay_scan(
             if cand.exists():
                 brain_mask_path = cand
 
+    raw_bio = row.get("biology_json")
+    biology_cfg: BiologicalTransformConfig | None = None
+    if not _is_missing(raw_bio):
+        biology_cfg = BiologicalTransformConfig.model_validate(json.loads(str(raw_bio)))
+
     recipe = ScanRecipe(
         recipe_id=str(scan_id),
         scan=scan,
@@ -302,6 +308,7 @@ def replay_scan(
         rotate_dwi_bvecs=rotate_dwi_bvecs,
         coupled_trajectory=coupled_trajectory,
         site_seed=site_seed,
+        biology=biology_cfg,
     )
 
     executed = execute_recipe(

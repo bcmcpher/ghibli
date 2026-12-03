@@ -10,7 +10,12 @@ from typing import Any
 import numpy as np
 
 from ghibli.artifacts.registry import ARTIFACT_REGISTRY, compatible_artifacts
-from ghibli.config import ArtifactSpec, SimulationConfig, SiteProfileConfig
+from ghibli.config import (
+    ArtifactSpec,
+    BiologicalTransformConfig,
+    SimulationConfig,
+    SiteProfileConfig,
+)
 from ghibli.io.bids import BIDSScan
 
 
@@ -45,6 +50,7 @@ class ScanRecipe:
     baseline_recipe_key: str = ""
     coupled_trajectory: bool = False
     site_seed: int | None = None
+    biology: BiologicalTransformConfig | None = None
 
 
 def derive_seed(global_seed: int, key: str) -> int:
@@ -430,5 +436,10 @@ def build_recipes(
                             baseline_recipe_key=base_key,
                         )
                     )
+
+    if config.biology is not None:
+        for rec in recipes:
+            if rec.biology is None:
+                rec.biology = config.biology
 
     return _assign_runs_and_acq(recipes, config)

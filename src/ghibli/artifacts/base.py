@@ -17,6 +17,7 @@ from ghibli.io.orientation import AnatomicalPriors
 class PipelineStage(IntEnum):
     """Strict causal ordering for physical MRI simulation."""
 
+    BIOLOGICAL_PRE = 5
     SITE_PRE = 10
     SPATIAL_FIELD_4D = 20
     KSPACE = 30

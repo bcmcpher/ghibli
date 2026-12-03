@@ -15,6 +15,7 @@ NamingScheme = Literal["blinded", "acq_blinded", "unblinded_validation"]
 NoiseCalibrationMode = Literal["excess_variance", "additive"]
 ContrastBackend = Literal["pchip_bloch"]
 BrainExtractionMode = Literal["auto", "evac", "morphological", "none"]
+AtrophyPattern = Literal["global", "medial_temporal", "frontal"]
 
 
 def _default_modalities() -> list[Modality]:
@@ -163,6 +164,29 @@ class OutputConfig(BaseModel):
         return self
 
 
+class AtrophyConfig(BaseModel):
+    """Pre-acquisition divergence-controlled diffeomorphic brain atrophy specification.
+
+    `target_gm_delta_pct` specifies the commanded gray-matter volume change in percent
+    (negative values = tissue contraction / atrophy, e.g. `-4.0` for 4% GM loss; `0.0` =
+    exact no-op). Executed in `BIOLOGICAL_PRE` strictly upstream of `SITE_PRE` and never
+    counted toward `defect_burden`.
+    """
+
+    target_gm_delta_pct: float = Field(default=0.0, ge=-25.0, le=5.0)
+    pattern: AtrophyPattern = "global"
+    wm_atrophy_ratio: float = Field(default=0.15, ge=0.0, le=1.0)
+    ventricle_expansion_weight: float = Field(default=1.2, ge=0.5, le=4.0)
+    smooth_sigma_mm: float = Field(default=2.5, ge=0.5, le=8.0)
+    spline_order: int = Field(default=3, ge=1, le=3)
+
+
+class BiologicalTransformConfig(BaseModel):
+    """Optional pre-acquisition biological phenotype transforms (`BIOLOGICAL_PRE`)."""
+
+    atrophy: AtrophyConfig | None = None
+
+
 class SimulationConfig(BaseModel):
     """Top-level configuration for a ghibli run."""
 
@@ -171,6 +195,7 @@ class SimulationConfig(BaseModel):
     acq: str | None = None
     sampling: SamplingPlanConfig = Field(default_factory=SamplingPlanConfig)
     sites: list[SiteProfileConfig] = Field(default_factory=list)
+    biology: BiologicalTransformConfig | None = None
     output: OutputConfig = Field(default_factory=OutputConfig)
 
     @classmethod

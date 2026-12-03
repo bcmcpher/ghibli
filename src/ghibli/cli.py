@@ -1,4 +1,4 @@
-"""Typer CLI for ghibli: init-phantom, convert-contrast, synthesize-cohort, generate, replay, extract-iqms, analyze-sensitivity, verify-harmonization, benchmark-deterministic."""
+"""Typer CLI for ghibli: init-phantom, convert-contrast, synthesize-cohort, generate, replay, extract-iqms, extract-volumetrics, analyze-sensitivity, verify-harmonization, benchmark-deterministic."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from ghibli.biology.volumetrics import extract_volumetrics_for_bids_dir
 from ghibli.config import (
     CohortSynthesisConfig,
     ContrastConversionConfig,
@@ -312,6 +313,37 @@ def extract_iqms_cmd(
     console.print(f"[green]Extracted blind IQMs for {len(df)} scans ->[/green] {out}")
 
 
+@app.command("extract-volumetrics")
+def extract_volumetrics_cmd(
+    bids_dir: Path = typer.Option(..., "--bids-dir", exists=True, help="BIDS directory to evaluate blindly."),
+    out: Path = typer.Option(..., "--out", help="Output TSV file path for extracted blind structural volumetrics."),
+    modality: Optional[list[str]] = typer.Option(
+        None, "--modality", help="Optional structural modality filter (repeatable: T1w, T2w, FLAIR)."
+    ),
+    workers: int = typer.Option(1, "--workers", min=1, help="Parallel worker processes."),
+    device: str = typer.Option("auto", "--device", help="Device for neural brain extraction: auto | cpu | cuda."),
+) -> None:
+    """Independently compute blind intracranial soft-PVE volumetrics (ICV, GM/WM/CSF, BPF, ventricles, MTL)."""
+    valid_struct = {"T1w", "T2w", "FLAIR"}
+    mods: list[Modality] | None = None
+    if modality:
+        invalid = [m for m in modality if m not in valid_struct]
+        if invalid:
+            raise typer.BadParameter(
+                f"Unsupported structural modality for volumetrics: {invalid}. Expected subset of {sorted(valid_struct)}"
+            )
+        mods = [cast(Modality, m) for m in modality]
+
+    df = extract_volumetrics_for_bids_dir(
+        bids_dir=bids_dir,
+        out_tsv=out,
+        modalities=mods,
+        workers=workers,
+        device=device,
+    )
+    console.print(f"[green]Extracted blind structural volumetrics for {len(df)} scans ->[/green] {out}")
+
+
 @app.command("analyze-sensitivity")
 def analyze_sensitivity_cmd(
     manifest: Path = typer.Option(..., "--manifest", exists=True, help="Path to ground-truth manifest.tsv."),
@@ -357,7 +389,7 @@ def analyze_sensitivity_cmd(
 @app.command("verify-harmonization")
 def verify_harmonization(
     manifest: Path = typer.Option(..., "--manifest", exists=True, help="Path to ground-truth manifest.tsv."),
-    out_dir: Path = typer.Option(..., "--out-dir", help="Output directory for ComBat/CovBat audit report & plots."),
+    out_dir: Path = typer.Option(..., "--out-dir", help="Output directory for harmonization audit report & plots."),
     iqms: Optional[Path] = typer.Option(
         None,
         "--iqms",
@@ -366,19 +398,37 @@ def verify_harmonization(
     ),
     modality: Optional[str] = typer.Option(None, "--modality", help="Modality subset to audit."),
     backend: str = typer.Option("auto", "--backend", help="Harmonization backend: auto or combatlearn."),
+    include_normative: bool = typer.Option(
+        False,
+        "--include-normative",
+        help="Also audit PCNtoolkit Sinh-Arcsinh Warped BLR (Z) and W-BLR + CovBat Hybrid.",
+    ),
 ) -> None:
-    """Run ComBat vs. CovBat multi-site harmonization audit on blind IQMs."""
+    """Run ComBat vs. CovBat (and optional PCNtoolkit W-BLR / Hybrid) multi-site audit on blind IQMs."""
     df = _load_tsv(manifest)
     iqms_df = _load_tsv(iqms) if iqms is not None else None
     res = run_harmonization_audit(
-        df, out_dir=out_dir, iqms_df=iqms_df, modality=modality, backend=backend
+        df,
+        out_dir=out_dir,
+        iqms_df=iqms_df,
+        modality=modality,
+        backend=backend,
+        include_normative=include_normative,
     )
 
-    table = Table(title=f"ComBat vs. CovBat Audit ({res.report['modality']}, n={res.report['n_scans']})")
+    title_str = (
+        f"ComBat / CovBat / W-BLR Audit ({res.report['modality']}, n={res.report['n_scans']})"
+        if include_normative
+        else f"ComBat vs. CovBat Audit ({res.report['modality']}, n={res.report['n_scans']})"
+    )
+    table = Table(title=title_str)
     table.add_column("Metric")
     table.add_column("Raw", justify="right")
     table.add_column("ComBat", justify="right")
     table.add_column("CovBat", justify="right")
+    if include_normative:
+        table.add_column("W-BLR (Z)", justify="right")
+        table.add_column("W-BLR+CovBat", justify="right")
     for key in [
         "mean_anova_f",
         "mean_site_eta2",
@@ -390,12 +440,16 @@ def verify_harmonization(
         "defect_burden_r2",
     ]:
         if key in res.report["raw"]:
-            table.add_row(
+            row_vals = [
                 key,
                 str(res.report["raw"].get(key, "-")),
                 str(res.report["combat"].get(key, "-")),
                 str(res.report["covbat"].get(key, "-")),
-            )
+            ]
+            if include_normative:
+                row_vals.append(str(res.report.get("wblr_z", {}).get(key, "-")))
+                row_vals.append(str(res.report.get("wblr_covbat_hybrid", {}).get(key, "-")))
+            table.add_row(*row_vals)
     console.print(table)
     console.print(f"Report saved to: {res.report_path}")
 

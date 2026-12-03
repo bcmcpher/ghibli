@@ -468,12 +468,14 @@ def run_simulation_plan(
             for r in recipes
         ]
     else:
+        # Avoid CUDA context fork/contention across multiple worker processes under device="auto"
+        worker_device = "cpu" if device == "auto" else device
         rows = Parallel(n_jobs=workers, prefer="processes")(
             delayed(simulate_single_recipe)(
                 r,
                 config,
                 out_root,
-                device,
+                worker_device,
                 mask_by_sub_ses.get((r.scan.subject, r.scan.session)),
             )
             for r in recipes

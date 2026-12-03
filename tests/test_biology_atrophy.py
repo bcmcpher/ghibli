@@ -157,3 +157,34 @@ def test_biological_pre_pipeline_zero_defect_leakage_and_exact_replay(
     disk_data = np.asarray(nib.load(str(nifti_on_disk)).get_fdata(dtype=np.float32))
     replayed = replay_scan(result.manifest_path, scan_id=str(row["scan_id"]))
     assert np.allclose(replayed.data, disk_data, atol=1e-5)
+
+
+def test_cli_extract_volumetrics(bids_phantom_dir: Path, tmp_path: Path) -> None:
+    from typer.testing import CliRunner
+
+    from ghibli.cli import app
+
+    out_tsv = tmp_path / "vols.tsv"
+    runner = CliRunner()
+    res = runner.invoke(
+        app,
+        [
+            "extract-volumetrics",
+            "--bids-dir",
+            str(bids_phantom_dir),
+            "--out",
+            str(out_tsv),
+            "--modality",
+            "T1w",
+            "--device",
+            "cpu",
+        ],
+    )
+    assert res.exit_code == 0, res.output
+    assert out_tsv.exists()
+    df = pd.read_csv(out_tsv, sep="\t")
+    assert len(df) == 2
+    assert {"vol_icv_ml", "vol_gm_frac", "vol_bpf", "vol_ventricle_frac", "vol_mtl_gm_frac"}.issubset(
+        df.columns
+    )
+    assert (df["vol_bpf"] > 0.0).all()

@@ -134,11 +134,18 @@ uv run --no-sync ghibli replay \
   --out ./replayed_scan.nii.gz
 ```
 
-### 4. Independently Extract Blind NiPreps IQMs (or Run Real MRIQC / fMRIPrep / QSIPrep)
+### 4. Independently Extract Blind NiPreps IQMs & Structural Volumetrics (or Run Real MRIQC / fMRIPrep / QSIPrep)
 ```bash
 uv run --no-sync ghibli extract-iqms \
   --bids-dir ./dose_bids \
   --out ./dose_iqms.tsv \
+  --workers 4
+
+# Optional: blind intracranial soft-PVE volumetrics (ICV, GM/WM/CSF, BPF, ventricles, MTL)
+uv run --no-sync ghibli extract-volumetrics \
+  --bids-dir ./dose_bids \
+  --out ./dose_volumetrics.tsv \
+  --modality T1w \
   --workers 4
 ```
 
@@ -152,14 +159,16 @@ uv run --no-sync ghibli analyze-sensitivity \
 ```
 Works with both `ghibli extract-iqms` TSVs and external **MRIQC / fMRIPrep / QSIPrep** group TSVs. Outputs `sensitivity_summary.tsv`, `sensitivity_matrix.tsv`, `sensitivity_report.json`, `sensitivity_heatmap.png`, and `dose_response_curves.png` (within-trajectory Spearman $\rho$, standardized slope, Cohen's $d$, Minimum Detectable Severity / LoD, and cross-artifact specificity).
 
-### 6. Audit ComBat vs. CovBat Multi-Site Harmonization
+### 6. Audit ComBat, CovBat & PCNtoolkit Normative Multi-Site Harmonization
 ```bash
 uv run --no-sync ghibli verify-harmonization \
   --manifest ./demo_manifest.tsv \
   --iqms ./demo_iqms.tsv \
   --out-dir ./demo_harmonization_audit \
-  --modality T1w
+  --modality T1w \
+  --include-normative
 ```
+*(Omit `--include-normative` for ComBat vs. CovBat only; pass `--include-normative` with `--extra normative` installed to include PCNtoolkit Sinh-Arcsinh Warped BLR $Z$-scores and the two-stage `W-BLR + CovBat` Hybrid.)*
 
 ### 7. (Optional) Benchmark Deterministic IQM Baseline
 ```bash
@@ -226,9 +235,13 @@ uv run --no-sync python tutorials/getting_started/run_all.py \
 
 - **Stage 2 Multi-Site Empirical Grounding, BOLD IQM v2 & Wave 1/2 Calibration (`benchmarks/03a_empirical_site_variance.py`, `benchmarks/03_harmonization_benchmark.py`):** Grounded across **1,230 real traveling-subject scans** (**ON-Harmony `ds004712`** `T1w`/`T2w`/`bold`/`dwi`, **SRPBS** 12 scanners `T1w`/`bold` + official MRIQC, and **SPINS `ds003011`** 3 mid-study scanner upgrades). Upgraded `SiteProfileConfig` with optional 4D EPI/DWI baselines and explicit site-vs-session `bias_field`/`rician_noise` decomposition, re-anchored Wave 1 & Wave 2 artifacts to smooth zero-intercept curves with `amplitude_scale` overrides, grounded `configs/sites_catalog.yaml` to 6 calibrated scanner profiles, and aligned **BOLD IQM v2** (`3dClipLevel` EPI automask + Nichols 2017 / Nipype robust DVARS) across all 405 SRPBS scans (`dvars_std` ρ `+0.947`, `dvars_nstd` `+0.962`, `tsnr` `+0.944`, `snr` `+0.854`, image-only `fd_mean` `+0.867`).
 
-- **Stage 2B Cross-Site Automated QC Transfer (`benchmarks/04_cross_site_qc_transfer.py`):** Quantifies raw cross-site QC failure (`73.9%–100%` clean FPR across 26 real unseen scanners) and demonstrates how clean-anchored / unsupervised ComBat & CovBat rescue zero-shot transfer and out-of-site `defect_burden R²` across `T1w`, `bold`, and `dwi` while characterizing prevalence-shift sensitivity.
+- **Stage 2B–2G Cross-Site Automated QC Transfer, Non-Gaussian Normative Harmonization & DWI `b0_tsnr` (`benchmarks/04*.py`):** Quantifies raw unseen-scanner FPR collapse (`56%–100%` across 24+ real scanners), validates `DWI` against `ON-Harmony` FSL `eddy_qc` (`n = 165`) and `SPINS` containerized `QSIPrep 1.0.1 + FSL eddy` (`30/30`), introduces vendor-invariant within-brain **`b0_tsnr`** (`ρ: -0.461 → +0.889`, `3/3` upgrade parity), and demonstrates **`PCNtoolkit` Warped-BLR + CovBat Hybrid** (`Stage 2E`) and **Mode B unseen-site transfer** (`Stage 2G`: `8.5%–17.0%` real FPR, `Macro-F1 = 0.803` under Prevalence Shift, `n_cal = 4–5` calibration plateau).
 
-See [benchmarks/README.md](benchmarks/README.md) for the full Stage 1A–2B tables and tracked aggregate reference baselines ([mrart_stage1a_v2_baseline.json](benchmarks/references/mrart_stage1a_v2_baseline.json), [mrart_stage1b_motion_calibration.json](benchmarks/references/mrart_stage1b_motion_calibration.json), [stage2_empirical_site_targets.json](benchmarks/references/stage2_empirical_site_targets.json), [stage2_harmonization_baseline.json](benchmarks/references/stage2_harmonization_baseline.json), [stage2b_cross_site_qc_transfer.json](benchmarks/references/stage2b_cross_site_qc_transfer.json)).
+- **Stage 2H–2I Full-Circle Mirror Twins, Cross-Cohort `TSTR` & Official `MRIQC 24.0.2` External Audit (`benchmarks/05*.py`, `benchmarks/06*.py`):** Pairs every real finding with a simulated mirror twin; demonstrates 100% cross-cohort `TSTR` (`ON-Harmony + ghibli → ALL 436 real MR-ART`: `Macro-F1 = 0.743`, `QWK = 0.828`, `97.9%` of full-real `TRTR` ceiling), exact `ρ = ±1.000` official containerized `MRIQC 24.0.2` monotonicity across all primary synthetic ramps, and `0.241 σ` Score-2 Wasserstein overlap.
+
+- **Stage 3B Longitudinal Diffeomorphic Atrophy & Biological Covariate Grounding (`src/ghibli/biology/`, `benchmarks/07_stage3b_atrophy_and_covariates.py`):** Adds `PipelineStage.BIOLOGICAL_PRE` (strictly upstream of `SITE_PRE`, excluded from `defect_burden`, bit-exact `ghibli replay`) with Monro-Kellie ICV-conserving global/MTL/frontal atrophy (`r = 0.9998`, `min det(J) = 0.229 > 0`, `|ΔICV| ≤ 0.58%`, zero `LR` QC FPR inflation), longitudinal `Trio → Prisma` upgrade recovery (`QC-Gated CovBat + Year MAE = 0.00237/yr`), real `MR-ART` `Age`/`Sex` preservation under 6-site confounding (`ComBat (No Covars)` erases 50% of Sex ICV `d`; `CovBat (Age + Sex)` restores `d = 1.786` & cuts site `η²` `16×`), and Reuter et al. (2015) motion pseudo-atrophy separation (`AUC = 0.991`).
+
+See [benchmarks/README.md](benchmarks/README.md) for the complete Stage 1A–3B tables and all 13 tracked aggregate reference baselines under [`benchmarks/references/`](benchmarks/references/).
 
 ---
 

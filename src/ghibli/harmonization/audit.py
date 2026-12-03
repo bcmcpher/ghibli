@@ -23,6 +23,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from ghibli.harmonization.combat import harmonize_combat, harmonize_covbat
+from ghibli.harmonization.normative import harmonize_pcntoolkit, harmonize_wblr_covbat
 
 
 @dataclass
@@ -32,6 +33,8 @@ class HarmonizationAuditResult:
     plot_path: Path | None
     combat_df: pd.DataFrame
     covbat_df: pd.DataFrame
+    wblr_df: pd.DataFrame | None = None
+    hybrid_df: pd.DataFrame | None = None
 
 
 def merge_manifest_and_iqms(
@@ -267,16 +270,16 @@ def _evaluate_stage(
 
 
 def _plot_pca_comparison(
-    raw_df: pd.DataFrame,
-    combat_df: pd.DataFrame,
-    covbat_df: pd.DataFrame,
+    stages: list[tuple[str, pd.DataFrame]],
     feature_cols: list[str],
     site_col: str,
     out_path: Path,
 ) -> None:
-    fig, axes = plt.subplots(1, 3, figsize=(13.5, 4.2), dpi=120)
-    stages = [("Raw IQMs", raw_df), ("After ComBat", combat_df), ("After CovBat", covbat_df)]
-    unique_sites = sorted(raw_df[site_col].astype(str).unique().tolist())
+    n_panels = len(stages)
+    fig, axes = plt.subplots(1, n_panels, figsize=(4.5 * n_panels, 4.2), dpi=120)
+    if n_panels == 1:
+        axes = [axes]
+    unique_sites = sorted(stages[0][1][site_col].astype(str).unique().tolist())
 
     for ax, (title, frame) in zip(axes, stages, strict=True):
         X = StandardScaler().fit_transform(frame[feature_cols].to_numpy(dtype=np.float64))
@@ -295,7 +298,7 @@ def _plot_pca_comparison(
         ax.set_ylabel("PC2", fontsize=8)
         ax.tick_params(labelsize=7)
     axes[-1].legend(fontsize=7, loc="best")
-    fig.suptitle("Multi-Site IQM Space: Raw vs. ComBat vs. CovBat", fontsize=11)
+    fig.suptitle("Multi-Site IQM Space Harmonization Comparison", fontsize=11)
     fig.tight_layout()
     fig.savefig(str(out_path), bbox_inches="tight")
     plt.close(fig)
@@ -310,9 +313,10 @@ def run_harmonization_audit(
     qc_col: str | None = None,
     protect_covars: list[str] | None = None,
     backend: str = "auto",
+    include_normative: bool = False,
     seed: int = 42,
 ) -> HarmonizationAuditResult:
-    """Run ComBat and CovBat on IQMs (inline or external TSV) and emit audit report + TSVs + plot."""
+    """Run ComBat & CovBat (and optional PCNtoolkit W-BLR / Hybrid) audit on blind IQMs."""
     out_root = Path(out_dir)
     out_root.mkdir(parents=True, exist_ok=True)
 
@@ -360,6 +364,14 @@ def run_harmonization_audit(
         covbat_df, feature_cols, site_col, qc_col, covar_cols=covar_cols, seed=seed
     )
 
+    wblr_df: pd.DataFrame | None = None
+    hybrid_df: pd.DataFrame | None = None
+    pca_stages: list[tuple[str, pd.DataFrame]] = [
+        ("Raw IQMs", df),
+        ("After ComBat", combat_df),
+        ("After CovBat", covbat_df),
+    ]
+
     report: dict[str, Any] = {
         "modality": modality or "all",
         "n_scans": int(len(df)),
@@ -402,13 +414,43 @@ def run_harmonization_audit(
         },
     }
 
+    if include_normative:
+        wblr_df = harmonize_pcntoolkit(
+            df,
+            feature_cols=feature_cols,
+            site_col=site_col,
+            covar_cols=covar_cols,
+            return_zscores=True,
+        )
+        hybrid_df = harmonize_wblr_covbat(
+            df,
+            feature_cols=feature_cols,
+            site_col=site_col,
+            covar_cols=covar_cols,
+        )
+        wblr_stats = _evaluate_stage(
+            wblr_df, feature_cols, site_col, qc_col, covar_cols=covar_cols, seed=seed
+        )
+        hybrid_stats = _evaluate_stage(
+            hybrid_df, feature_cols, site_col, qc_col, covar_cols=covar_cols, seed=seed
+        )
+        report["wblr_z"] = wblr_stats
+        report["wblr_covbat_hybrid"] = hybrid_stats
+        report["deltas"]["site_rf_auc_drop_hybrid"] = round(
+            raw_stats["site_rf_auc"] - hybrid_stats["site_rf_auc"], 4
+        )
+        wblr_df.to_csv(out_root / "iqms_wblr_z.tsv", sep="\t", index=False)
+        hybrid_df.to_csv(out_root / "iqms_wblr_covbat_hybrid.tsv", sep="\t", index=False)
+        pca_stages.append(("W-BLR (Z)", wblr_df))
+        pca_stages.append(("W-BLR + CovBat", hybrid_df))
+
     report_path = out_root / "harmonization_report.json"
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     combat_df.to_csv(out_root / "iqms_combat.tsv", sep="\t", index=False)
     covbat_df.to_csv(out_root / "iqms_covbat.tsv", sep="\t", index=False)
 
     plot_path = out_root / "site_pca_comparison.png"
-    _plot_pca_comparison(df, combat_df, covbat_df, feature_cols, site_col, plot_path)
+    _plot_pca_comparison(pca_stages, feature_cols, site_col, plot_path)
 
     return HarmonizationAuditResult(
         report=report,
@@ -416,4 +458,6 @@ def run_harmonization_audit(
         plot_path=plot_path,
         combat_df=combat_df,
         covbat_df=covbat_df,
+        wblr_df=wblr_df,
+        hybrid_df=hybrid_df,
     )

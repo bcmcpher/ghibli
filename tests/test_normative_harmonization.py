@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -154,3 +156,36 @@ def test_transfer_normative_zscores_unseen_sites_and_defect_detection() -> None:
     # Defective scans on unseen sites must have much higher normative Z than clean scans
     z_norm = np.linalg.norm(tgt_z[cols].to_numpy(dtype=np.float64), axis=1)
     assert float(z_norm[~tgt_df["is_clean"]].mean()) > float(z_norm[tgt_df["is_clean"]].mean()) + 1.5
+
+
+def test_cli_verify_harmonization_include_normative(tmp_path: Path) -> None:
+    """Verify `ghibli verify-harmonization --include-normative` runs ComBat, CovBat, W-BLR & Hybrid."""
+    from typer.testing import CliRunner
+
+    from ghibli.cli import app
+
+    df = _make_skewed_multisite_df(seed=303, n_per_site=20)
+    df["modality"] = "T1w"
+    manifest_tsv = tmp_path / "manifest.tsv"
+    df.to_csv(manifest_tsv, sep="\t", index=False)
+
+    out_dir = tmp_path / "audit_out"
+    runner = CliRunner()
+    res = runner.invoke(
+        app,
+        [
+            "verify-harmonization",
+            "--manifest",
+            str(manifest_tsv),
+            "--out-dir",
+            str(out_dir),
+            "--modality",
+            "T1w",
+            "--include-normative",
+        ],
+    )
+    assert res.exit_code == 0, res.output
+    assert (out_dir / "harmonization_report.json").exists()
+    assert (out_dir / "iqms_wblr_z.tsv").exists()
+    assert (out_dir / "iqms_wblr_covbat_hybrid.tsv").exists()
+    assert (out_dir / "site_pca_comparison.png").exists()

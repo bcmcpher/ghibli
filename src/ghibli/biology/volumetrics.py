@@ -7,10 +7,18 @@ expansion, and regional MTL/frontal GM) for longitudinal atrophy & covariate ben
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
+
 import numpy as np
+import pandas as pd
+from joblib import Parallel, delayed
 from scipy import ndimage
 from sklearn.mixture import GaussianMixture
 
+from ghibli.config import Modality
+from ghibli.io.bids import BIDSScan, discover_bids_scans, load_bids_scan
+from ghibli.io.orientation import canonicalize_to_ras
 from ghibli.iqm.structural import _estimate_n4_bias_field, _resolve_icv_mask
 
 _EPS = 1e-6
@@ -228,3 +236,64 @@ def extract_structural_volumetrics(
         "frontal_gm_frac": round(frontal_gm_ml / icv_ml, 6),
         "gm_wm_ratio": round(gm_ml / max(wm_ml, _EPS), 5),
     }
+
+
+def _extract_single_volumetrics(
+    scan: BIDSScan,
+    bids_root: Path,
+    device: str = "auto",
+) -> dict[str, Any]:
+    loaded = load_bids_scan(scan)
+    data, affine, zooms = canonicalize_to_ras(loaded.img)
+    vol = data[..., 0] if data.ndim == 4 else data
+    vols = extract_structural_volumetrics(
+        vol,
+        zooms=zooms,
+        affine=affine,
+        modality=scan.modality,
+        device=device,
+    )
+    row: dict[str, Any] = {
+        "scan_id": scan.base_id,
+        "nifti_path": str(scan.nifti_path.relative_to(bids_root)),
+        "subject": scan.subject,
+        "session": scan.session or "",
+        "modality": scan.modality,
+    }
+    for k, v in vols.items():
+        row[f"vol_{k}"] = v
+    return row
+
+
+def extract_volumetrics_for_bids_dir(
+    bids_dir: str | Path,
+    out_tsv: str | Path,
+    modalities: list[Modality] | None = None,
+    workers: int = 1,
+    device: str = "auto",
+) -> pd.DataFrame:
+    """Independently extract blind structural soft-PVE volumetrics for BIDS scans and save as TSV."""
+    root = Path(bids_dir)
+    target_mods: list[Modality] = (
+        modalities if modalities is not None else ["T1w", "T2w", "FLAIR"]
+    )
+    scans = discover_bids_scans(root, modalities=target_mods)
+    if not scans:
+        raise ValueError(
+            f"No matching structural BIDS scans found under {root} for {target_mods}"
+        )
+
+    if workers <= 1 or len(scans) <= 1:
+        rows = [_extract_single_volumetrics(s, root, device=device) for s in scans]
+    else:
+        worker_device = "cpu" if device == "auto" else device
+        rows = Parallel(n_jobs=workers, prefer="processes")(
+            delayed(_extract_single_volumetrics)(s, root, device=worker_device)
+            for s in scans
+        )
+
+    df = pd.DataFrame(rows)
+    out_path = Path(out_tsv)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(out_path, sep="\t", index=False)
+    return df

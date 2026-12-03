@@ -426,9 +426,13 @@ Tracked in [`references/stage3b_atrophy_and_covariates.json`](references/stage3b
 4. **3B-4 — Motion-Induced "Pseudo-Atrophy" Stress Test (Reuter et al., 2015 Replication; `0%` True Atrophy):**
    - Simulated `motion_3d` (`n = 16`, `s = 0.0 → 0.75`) produces apparent GM loss of **`-0.54%` (`s=0.20`) → `-2.95%` (`s=0.35`) → `-9.04%` (`s=0.55`) → `-10.21%` (`s=0.75`)**, closely matching real within-subject `MR-ART` human motion pseudo-atrophy (`Score 2: -3.26%`, `Score 3: -6.42%`, `n = 353` paired scans).
    - Disjoint blind `ghibli` QC separates true biological atrophy (`3B-1`) from motion pseudo-atrophy (`3B-4`) with **`ROC-AUC = 0.991` (`LR`) / `0.884` (`HGB`)**, slashing mean residual motion-induced GM error from **`-10.21%`** down to **`0.38%`**.
+5. **3B External Audit (`07b_stage3b_mriqc_and_fwhm_audit.py` → [`references/stage3b_mriqc_and_fwhm_audit.json`](references/stage3b_mriqc_and_fwhm_audit.json)):**
+   - **Official Containerized `MRIQC 24.0.2` Verification (`10` scans = 2 `MR-ART` subjects × `{0%, -2%, -4%, -6%, -8%}` global atrophy, zero self-grading):** Official `MRIQC` tissue fractions track commanded diffeomorphic atrophy with **exact `icvs_gm` `ρ = -1.000`** (`r = 0.947`), **`icvs_csf` `ρ = +0.950`**, and `ghibli ↔ MRIQC ΔBPF r = 0.893`, while official `cjv` shifts only `+3.8%` (`0.577 → 0.600`) and a disjoint **official-MRIQC `LR` classifier** (trained on the other 146 real `MR-ART` subjects) exhibits **`0.0%` FPR across all 10 scans** (`P = 0.140 → 0.148`; official-MRIQC `HGB` returns to `0.0%` at `-8%`, `P = 0.257 → 0.280`).
+   - **`fwhm_avg` & `HGB` Decomposition (`n = 119` real `MR-ART` + `n = 8` zero-atrophy `+0.5 vox` spline controls):** Real human aging/CSF expansion increases `fwhm_avg` (`CSF ↔ ghibli fwhm_avg ρ = +0.471`, `CSF ↔ MRIQC fwhm_avg ρ = +0.250`, `+1.03 mm` per `+0.10` CSF), accounting for **`+0.39 mm` (~50%)** of the `+0.80 mm` `-8%` shift, while worst-case `+0.5 vox` cubic B-spline (`order=3`) accounts for **`+0.28 mm`** (`0.0%` `LR`/`HGB` FPR—vs. `+1.56 mm` for linear `order=1`). Feature ablation shows `3B-1` `HGB`'s `+2/16` FPR tick at `-8%` is driven by mild periventricular `iqm_snr_wm` variance (`13.04 → 12.35`), clamping which restores exact baseline FPR (`31.25% → 18.75%`).
 
 ### Quickstart (Stage 3B)
 
 ```bash
 uv run --no-sync python benchmarks/07_stage3b_atrophy_and_covariates.py
+uv run --no-sync python benchmarks/07b_stage3b_mriqc_and_fwhm_audit.py --nprocs 6
 ```

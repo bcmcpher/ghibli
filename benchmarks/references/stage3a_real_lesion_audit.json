@@ -1,0 +1,1114 @@
+{
+  "stage": "3A-real-audit",
+  "cohorts_processed_physics": [
+    "ds001226_btc_preop",
+    "ds004199_bonn_fcd",
+    "ds004884_arc_stroke",
+    "ds007045_gbm",
+    "episurg",
+    "mslesseg",
+    "wmh_2017"
+  ],
+  "cohorts_processed_iqms": [
+    "ds001226_btc_preop",
+    "ds002080_btc_postop",
+    "ds004199_bonn_fcd",
+    "ds004884_arc_stroke",
+    "episurg",
+    "mslesseg",
+    "wmh_2017"
+  ],
+  "n_physics_rows": 1043,
+  "n_iqm_scans": 420,
+  "empirical_lesion_physics": {
+    "fcd__fcd_lesion__FLAIR": {
+      "n": 40,
+      "vol_cm3_median": 2.44,
+      "vol_cm3_iqr": [
+        1.612,
+        4.279
+      ],
+      "ratio_to_wm_median": 1.2735,
+      "ratio_to_wm_iqr": [
+        1.246,
+        1.3246
+      ],
+      "ratio_to_gm_median": 1.0541,
+      "z_vs_wm_median": 2.596,
+      "lesion_cv_median": 0.0955
+    },
+    "fcd__fcd_lesion__T1w": {
+      "n": 40,
+      "vol_cm3_median": 2.478,
+      "vol_cm3_iqr": [
+        1.63,
+        4.27
+      ],
+      "ratio_to_wm_median": 0.8541,
+      "ratio_to_wm_iqr": [
+        0.8241,
+        0.911
+      ],
+      "ratio_to_gm_median": 1.0781,
+      "z_vs_wm_median": -1.92,
+      "lesion_cv_median": 0.133
+    },
+    "ms_plaque__ms_plaque__FLAIR": {
+      "n": 40,
+      "vol_cm3_median": 4.749,
+      "vol_cm3_iqr": [
+        2.368,
+        12.352
+      ],
+      "ratio_to_wm_median": 1.6131,
+      "ratio_to_wm_iqr": [
+        1.5102,
+        1.6741
+      ],
+      "ratio_to_gm_median": 1.3169,
+      "z_vs_wm_median": 6.638,
+      "lesion_cv_median": 0.1063
+    },
+    "ms_plaque__ms_plaque__T1w": {
+      "n": 40,
+      "vol_cm3_median": 4.749,
+      "vol_cm3_iqr": [
+        2.368,
+        12.352
+      ],
+      "ratio_to_wm_median": 0.965,
+      "ratio_to_wm_iqr": [
+        0.7894,
+        1.3177
+      ],
+      "ratio_to_gm_median": 1.2781,
+      "z_vs_wm_median": -0.247,
+      "lesion_cv_median": 0.1051
+    },
+    "ms_plaque__ms_plaque__T2w": {
+      "n": 40,
+      "vol_cm3_median": 4.749,
+      "vol_cm3_iqr": [
+        2.368,
+        12.352
+      ],
+      "ratio_to_wm_median": 1.4127,
+      "ratio_to_wm_iqr": [
+        1.3336,
+        1.6147
+      ],
+      "ratio_to_gm_median": 0.9989,
+      "z_vs_wm_median": 2.096,
+      "lesion_cv_median": 0.212
+    },
+    "resection_cavity__resection_cavity__T1w": {
+      "n": 40,
+      "vol_cm3_median": 11.07,
+      "vol_cm3_iqr": [
+        5.103,
+        22.552
+      ],
+      "ratio_to_wm_median": 0.2412,
+      "ratio_to_wm_iqr": [
+        0.2079,
+        0.4031
+      ],
+      "ratio_to_gm_median": 0.3606,
+      "z_vs_wm_median": -7.844,
+      "lesion_cv_median": 0.4021
+    },
+    "stroke__stroke_core__FLAIR": {
+      "n": 24,
+      "vol_cm3_median": 104.064,
+      "vol_cm3_iqr": [
+        54.863,
+        148.964
+      ],
+      "ratio_to_wm_median": 1.2205,
+      "ratio_to_wm_iqr": [
+        1.0015,
+        1.4502
+      ],
+      "ratio_to_gm_median": 0.958,
+      "z_vs_wm_median": 1.535,
+      "lesion_cv_median": 0.4787
+    },
+    "stroke__stroke_core__T1w": {
+      "n": 32,
+      "vol_cm3_median": 106.974,
+      "vol_cm3_iqr": [
+        71.373,
+        148.649
+      ],
+      "ratio_to_wm_median": 0.4807,
+      "ratio_to_wm_iqr": [
+        0.4279,
+        0.5702
+      ],
+      "ratio_to_gm_median": 0.6483,
+      "z_vs_wm_median": -5.647,
+      "lesion_cv_median": 0.4115
+    },
+    "stroke__stroke_core__T2w": {
+      "n": 39,
+      "vol_cm3_median": 109.059,
+      "vol_cm3_iqr": [
+        67.631,
+        147.548
+      ],
+      "ratio_to_wm_median": 2.3357,
+      "ratio_to_wm_iqr": [
+        2.1009,
+        2.5926
+      ],
+      "ratio_to_gm_median": 1.3929,
+      "z_vs_wm_median": 3.276,
+      "lesion_cv_median": 0.2782
+    },
+    "stroke__stroke_rim__FLAIR": {
+      "n": 24,
+      "vol_cm3_median": 37.617,
+      "vol_cm3_iqr": [
+        19.631,
+        57.126
+      ],
+      "ratio_to_wm_median": 1.1227,
+      "ratio_to_wm_iqr": [
+        1.0486,
+        1.2236
+      ],
+      "ratio_to_gm_median": 0.9214,
+      "z_vs_wm_median": 1.156,
+      "lesion_cv_median": 0.4348
+    },
+    "stroke__stroke_rim__T1w": {
+      "n": 32,
+      "vol_cm3_median": 43.786,
+      "vol_cm3_iqr": [
+        29.784,
+        58.878
+      ],
+      "ratio_to_wm_median": 0.7551,
+      "ratio_to_wm_iqr": [
+        0.6866,
+        0.8044
+      ],
+      "ratio_to_gm_median": 0.9764,
+      "z_vs_wm_median": -2.573,
+      "lesion_cv_median": 0.4208
+    },
+    "stroke__stroke_rim__T2w": {
+      "n": 39,
+      "vol_cm3_median": 44.098,
+      "vol_cm3_iqr": [
+        29.487,
+        58.98
+      ],
+      "ratio_to_wm_median": 1.1823,
+      "ratio_to_wm_iqr": [
+        1.1218,
+        1.3698
+      ],
+      "ratio_to_gm_median": 0.7053,
+      "z_vs_wm_median": 0.563,
+      "lesion_cv_median": 0.5285
+    },
+    "tumor_gbm__edema__FLAIR": {
+      "n": 30,
+      "vol_cm3_median": 57.816,
+      "vol_cm3_iqr": [
+        27.146,
+        99.084
+      ],
+      "ratio_to_wm_median": 1.7191,
+      "ratio_to_wm_iqr": [
+        1.5095,
+        1.9
+      ],
+      "ratio_to_gm_median": 1.3777,
+      "z_vs_wm_median": 6.412,
+      "lesion_cv_median": 0.1235
+    },
+    "tumor_gbm__edema__T1ce": {
+      "n": 30,
+      "vol_cm3_median": 57.816,
+      "vol_cm3_iqr": [
+        27.146,
+        99.084
+      ],
+      "ratio_to_wm_median": 0.5737,
+      "ratio_to_wm_iqr": [
+        0.437,
+        0.7787
+      ],
+      "ratio_to_gm_median": 0.9127,
+      "z_vs_wm_median": -2.048,
+      "lesion_cv_median": 0.1578
+    },
+    "tumor_gbm__edema__T1w": {
+      "n": 30,
+      "vol_cm3_median": 57.816,
+      "vol_cm3_iqr": [
+        27.146,
+        99.084
+      ],
+      "ratio_to_wm_median": 0.8537,
+      "ratio_to_wm_iqr": [
+        0.7381,
+        0.9055
+      ],
+      "ratio_to_gm_median": 1.1586,
+      "z_vs_wm_median": -1.397,
+      "lesion_cv_median": 0.1275
+    },
+    "tumor_gbm__edema__T2w": {
+      "n": 30,
+      "vol_cm3_median": 57.816,
+      "vol_cm3_iqr": [
+        27.146,
+        99.084
+      ],
+      "ratio_to_wm_median": 1.5621,
+      "ratio_to_wm_iqr": [
+        1.4789,
+        1.8031
+      ],
+      "ratio_to_gm_median": 1.0648,
+      "z_vs_wm_median": 3.437,
+      "lesion_cv_median": 0.1973
+    },
+    "tumor_gbm__enhancing_rim__FLAIR": {
+      "n": 29,
+      "vol_cm3_median": 16.592,
+      "vol_cm3_iqr": [
+        6.334,
+        37.624
+      ],
+      "ratio_to_wm_median": 1.6571,
+      "ratio_to_wm_iqr": [
+        1.4594,
+        1.9027
+      ],
+      "ratio_to_gm_median": 1.3286,
+      "z_vs_wm_median": 5.133,
+      "lesion_cv_median": 0.1236
+    },
+    "tumor_gbm__enhancing_rim__T1ce": {
+      "n": 29,
+      "vol_cm3_median": 16.592,
+      "vol_cm3_iqr": [
+        6.334,
+        37.624
+      ],
+      "ratio_to_wm_median": 0.8892,
+      "ratio_to_wm_iqr": [
+        0.7188,
+        1.2301
+      ],
+      "ratio_to_gm_median": 1.5328,
+      "z_vs_wm_median": -0.509,
+      "lesion_cv_median": 0.2052
+    },
+    "tumor_gbm__enhancing_rim__T1w": {
+      "n": 29,
+      "vol_cm3_median": 16.592,
+      "vol_cm3_iqr": [
+        6.334,
+        37.624
+      ],
+      "ratio_to_wm_median": 0.8154,
+      "ratio_to_wm_iqr": [
+        0.6739,
+        0.9147
+      ],
+      "ratio_to_gm_median": 1.0933,
+      "z_vs_wm_median": -1.76,
+      "lesion_cv_median": 0.1219
+    },
+    "tumor_gbm__enhancing_rim__T2w": {
+      "n": 29,
+      "vol_cm3_median": 16.592,
+      "vol_cm3_iqr": [
+        6.334,
+        37.624
+      ],
+      "ratio_to_wm_median": 1.6421,
+      "ratio_to_wm_iqr": [
+        1.4746,
+        1.8465
+      ],
+      "ratio_to_gm_median": 1.1044,
+      "z_vs_wm_median": 3.185,
+      "lesion_cv_median": 0.184
+    },
+    "tumor_gbm__necrotic_core__FLAIR": {
+      "n": 28,
+      "vol_cm3_median": 5.124,
+      "vol_cm3_iqr": [
+        1.537,
+        14.42
+      ],
+      "ratio_to_wm_median": 1.6111,
+      "ratio_to_wm_iqr": [
+        1.4095,
+        1.9954
+      ],
+      "ratio_to_gm_median": 1.2658,
+      "z_vs_wm_median": 5.016,
+      "lesion_cv_median": 0.124
+    },
+    "tumor_gbm__necrotic_core__T1ce": {
+      "n": 28,
+      "vol_cm3_median": 5.124,
+      "vol_cm3_iqr": [
+        1.537,
+        14.42
+      ],
+      "ratio_to_wm_median": 0.4358,
+      "ratio_to_wm_iqr": [
+        0.2801,
+        0.6642
+      ],
+      "ratio_to_gm_median": 0.774,
+      "z_vs_wm_median": -2.539,
+      "lesion_cv_median": 0.2362
+    },
+    "tumor_gbm__necrotic_core__T1w": {
+      "n": 28,
+      "vol_cm3_median": 5.124,
+      "vol_cm3_iqr": [
+        1.537,
+        14.42
+      ],
+      "ratio_to_wm_median": 0.7127,
+      "ratio_to_wm_iqr": [
+        0.5051,
+        0.8378
+      ],
+      "ratio_to_gm_median": 0.991,
+      "z_vs_wm_median": -2.471,
+      "lesion_cv_median": 0.1449
+    },
+    "tumor_gbm__necrotic_core__T2w": {
+      "n": 28,
+      "vol_cm3_median": 5.124,
+      "vol_cm3_iqr": [
+        1.537,
+        14.42
+      ],
+      "ratio_to_wm_median": 2.1174,
+      "ratio_to_wm_iqr": [
+        1.7049,
+        2.5524
+      ],
+      "ratio_to_gm_median": 1.4588,
+      "z_vs_wm_median": 6.544,
+      "lesion_cv_median": 0.1578
+    },
+    "tumor_gbm__whole_tumor__FLAIR": {
+      "n": 30,
+      "vol_cm3_median": 81.358,
+      "vol_cm3_iqr": [
+        42.845,
+        146.454
+      ],
+      "ratio_to_wm_median": 1.674,
+      "ratio_to_wm_iqr": [
+        1.4875,
+        1.94
+      ],
+      "ratio_to_gm_median": 1.3692,
+      "z_vs_wm_median": 6.145,
+      "lesion_cv_median": 0.1412
+    },
+    "tumor_gbm__whole_tumor__T1ce": {
+      "n": 30,
+      "vol_cm3_median": 81.358,
+      "vol_cm3_iqr": [
+        42.845,
+        146.454
+      ],
+      "ratio_to_wm_median": 0.6255,
+      "ratio_to_wm_iqr": [
+        0.4425,
+        0.8064
+      ],
+      "ratio_to_gm_median": 0.9322,
+      "z_vs_wm_median": -1.765,
+      "lesion_cv_median": 0.3176
+    },
+    "tumor_gbm__whole_tumor__T1w": {
+      "n": 30,
+      "vol_cm3_median": 81.358,
+      "vol_cm3_iqr": [
+        42.845,
+        146.454
+      ],
+      "ratio_to_wm_median": 0.8176,
+      "ratio_to_wm_iqr": [
+        0.6954,
+        0.9051
+      ],
+      "ratio_to_gm_median": 1.1122,
+      "z_vs_wm_median": -1.605,
+      "lesion_cv_median": 0.1526
+    },
+    "tumor_gbm__whole_tumor__T2w": {
+      "n": 30,
+      "vol_cm3_median": 81.358,
+      "vol_cm3_iqr": [
+        42.845,
+        146.454
+      ],
+      "ratio_to_wm_median": 1.635,
+      "ratio_to_wm_iqr": [
+        1.5311,
+        1.836
+      ],
+      "ratio_to_gm_median": 1.134,
+      "z_vs_wm_median": 3.746,
+      "lesion_cv_median": 0.2165
+    },
+    "tumor_glioma__whole_tumor__T1w": {
+      "n": 11,
+      "vol_cm3_median": 13.915,
+      "vol_cm3_iqr": [
+        11.71,
+        30.818
+      ],
+      "ratio_to_wm_median": 0.7554,
+      "ratio_to_wm_iqr": [
+        0.6877,
+        0.7726
+      ],
+      "ratio_to_gm_median": 0.9844,
+      "z_vs_wm_median": -3.002,
+      "lesion_cv_median": 0.1468
+    },
+    "tumor_meningioma__whole_tumor__T1w": {
+      "n": 14,
+      "vol_cm3_median": 2.696,
+      "vol_cm3_iqr": [
+        1.46,
+        16.837
+      ],
+      "ratio_to_wm_median": 0.7442,
+      "ratio_to_wm_iqr": [
+        0.7369,
+        0.7981
+      ],
+      "ratio_to_gm_median": 0.9665,
+      "z_vs_wm_median": -2.971,
+      "lesion_cv_median": 0.0839
+    },
+    "wmh__wmh__FLAIR": {
+      "n": 60,
+      "vol_cm3_median": 15.059,
+      "vol_cm3_iqr": [
+        3.09,
+        25.905
+      ],
+      "ratio_to_wm_median": 1.8283,
+      "ratio_to_wm_iqr": [
+        1.6417,
+        2.3574
+      ],
+      "ratio_to_gm_median": 1.3648,
+      "z_vs_wm_median": 4.887,
+      "lesion_cv_median": 0.1283
+    },
+    "wmh__wmh__T1w": {
+      "n": 60,
+      "vol_cm3_median": 15.059,
+      "vol_cm3_iqr": [
+        3.09,
+        25.905
+      ],
+      "ratio_to_wm_median": 0.8371,
+      "ratio_to_wm_iqr": [
+        0.7969,
+        0.8706
+      ],
+      "ratio_to_gm_median": 1.208,
+      "z_vs_wm_median": -1.116,
+      "lesion_cv_median": 0.1608
+    }
+  },
+  "real_qc_fpr_audit": {
+    "cohorts": {
+      "ds001226_btc_preop": {
+        "n_total": 36,
+        "cal_strategy": "controls",
+        "wblr_ok": true,
+        "groups": {
+          "control": {
+            "n": 11,
+            "pathology": "control",
+            "median_lesion_cm3": 0.0,
+            "raw_fpr_LR": 1.0,
+            "raw_fpr_HGB": 0.8182,
+            "raw_fpr_RF": 0.8182,
+            "mean_cjv": 0.7983,
+            "mean_inu_range": 0.2487,
+            "mean_efc": 0.5172,
+            "mean_fwhm_avg": 4.7581,
+            "mean_bpf": 0.8238,
+            "wblr_fpr_LR": 0.1818,
+            "wblr_fpr_HGB": 0.0,
+            "wblr_prob_LR": 0.2465
+          },
+          "glioma": {
+            "n": 11,
+            "pathology": "tumor",
+            "median_lesion_cm3": 13.915,
+            "raw_fpr_LR": 1.0,
+            "raw_fpr_HGB": 0.8182,
+            "raw_fpr_RF": 0.6364,
+            "mean_cjv": 0.7804,
+            "mean_inu_range": 0.241,
+            "mean_efc": 0.5098,
+            "mean_fwhm_avg": 4.6801,
+            "mean_bpf": 0.8334,
+            "wblr_fpr_LR": 0.0909,
+            "wblr_fpr_HGB": 0.0909,
+            "wblr_prob_LR": 0.1811
+          },
+          "meningioma": {
+            "n": 14,
+            "pathology": "tumor",
+            "median_lesion_cm3": 2.696,
+            "raw_fpr_LR": 1.0,
+            "raw_fpr_HGB": 0.9286,
+            "raw_fpr_RF": 0.8571,
+            "mean_cjv": 0.8471,
+            "mean_inu_range": 0.2509,
+            "mean_efc": 0.5004,
+            "mean_fwhm_avg": 4.6174,
+            "mean_bpf": 0.842,
+            "wblr_fpr_LR": 0.5,
+            "wblr_fpr_HGB": 0.4286,
+            "wblr_prob_LR": 0.4847
+          }
+        },
+        "lesion_vol_spearman": {
+          "iqm_cjv": 0.18,
+          "iqm_cnr": -0.2131,
+          "iqm_inu_range": 0.4235,
+          "iqm_efc": 0.4909,
+          "iqm_fwhm_avg": -0.1569,
+          "iqm_wm2max": -0.3369,
+          "iqm_snrd_total": -0.37,
+          "vol_bpf": -0.3369,
+          "raw_prob_LR": 0.2446,
+          "wblr_prob_LR": 0.3208
+        }
+      },
+      "ds002080_btc_postop": {
+        "n_total": 29,
+        "cal_strategy": "controls",
+        "wblr_ok": true,
+        "groups": {
+          "control": {
+            "n": 10,
+            "pathology": "control",
+            "median_lesion_cm3": 0.0,
+            "raw_fpr_LR": 1.0,
+            "raw_fpr_HGB": 0.7,
+            "raw_fpr_RF": 0.7,
+            "mean_cjv": 0.8062,
+            "mean_inu_range": 0.247,
+            "mean_efc": 0.5124,
+            "mean_fwhm_avg": 4.7467,
+            "mean_bpf": 0.8144,
+            "wblr_fpr_LR": 0.2,
+            "wblr_fpr_HGB": 0.1,
+            "wblr_prob_LR": 0.2566
+          },
+          "postop_glioma": {
+            "n": 7,
+            "pathology": "resection_cavity",
+            "median_lesion_cm3": null,
+            "raw_fpr_LR": 1.0,
+            "raw_fpr_HGB": 0.7143,
+            "raw_fpr_RF": 0.1429,
+            "mean_cjv": 0.825,
+            "mean_inu_range": 0.2626,
+            "mean_efc": 0.5159,
+            "mean_fwhm_avg": 4.6999,
+            "mean_bpf": 0.8097,
+            "wblr_fpr_LR": 0.2857,
+            "wblr_fpr_HGB": 0.0,
+            "wblr_prob_LR": 0.2444
+          },
+          "postop_meningioma": {
+            "n": 12,
+            "pathology": "resection_cavity",
+            "median_lesion_cm3": null,
+            "raw_fpr_LR": 1.0,
+            "raw_fpr_HGB": 1.0,
+            "raw_fpr_RF": 0.8333,
+            "mean_cjv": 0.8598,
+            "mean_inu_range": 0.2563,
+            "mean_efc": 0.4912,
+            "mean_fwhm_avg": 4.6006,
+            "mean_bpf": 0.8351,
+            "wblr_fpr_LR": 0.6667,
+            "wblr_fpr_HGB": 0.25,
+            "wblr_prob_LR": 0.5864
+          }
+        },
+        "lesion_vol_spearman": {}
+      },
+      "ds004199_bonn_fcd": {
+        "n_total": 80,
+        "cal_strategy": "controls",
+        "wblr_ok": true,
+        "groups": {
+          "control": {
+            "n": 40,
+            "pathology": "control",
+            "median_lesion_cm3": 0.0,
+            "raw_fpr_LR": 0.75,
+            "raw_fpr_HGB": 1.0,
+            "raw_fpr_RF": 0.925,
+            "mean_cjv": 0.6754,
+            "mean_inu_range": 0.2203,
+            "mean_efc": 0.5024,
+            "mean_fwhm_avg": 4.3873,
+            "mean_bpf": 0.8684,
+            "wblr_fpr_LR": 0.075,
+            "wblr_fpr_HGB": 0.2,
+            "wblr_prob_LR": 0.2298
+          },
+          "fcd": {
+            "n": 40,
+            "pathology": "fcd",
+            "median_lesion_cm3": 2.44,
+            "raw_fpr_LR": 0.85,
+            "raw_fpr_HGB": 0.975,
+            "raw_fpr_RF": 0.975,
+            "mean_cjv": 0.7498,
+            "mean_inu_range": 0.3021,
+            "mean_efc": 0.5441,
+            "mean_fwhm_avg": 4.6393,
+            "mean_bpf": 0.8724,
+            "wblr_fpr_LR": 0.725,
+            "wblr_fpr_HGB": 0.75,
+            "wblr_prob_LR": 0.7148
+          }
+        },
+        "lesion_vol_spearman": {
+          "iqm_cjv": 0.2317,
+          "iqm_cnr": -0.2098,
+          "iqm_inu_range": 0.0675,
+          "iqm_efc": -0.0261,
+          "iqm_fwhm_avg": 0.0358,
+          "iqm_wm2max": 0.0916,
+          "iqm_snrd_total": -0.0139,
+          "vol_bpf": 0.0156,
+          "raw_prob_LR": 0.2038,
+          "wblr_prob_LR": 0.2009
+        }
+      },
+      "ds004884_arc_stroke": {
+        "n_total": 40,
+        "cal_strategy": "low_lesion_quartile",
+        "wblr_ok": true,
+        "groups": {
+          "stroke": {
+            "n": 40,
+            "pathology": "stroke",
+            "median_lesion_cm3": 106.973,
+            "raw_fpr_LR": 0.825,
+            "raw_fpr_HGB": 0.45,
+            "raw_fpr_RF": 0.825,
+            "mean_cjv": 0.8064,
+            "mean_inu_range": 0.3027,
+            "mean_efc": 0.3795,
+            "mean_fwhm_avg": 4.9961,
+            "mean_bpf": 0.744,
+            "wblr_fpr_LR": 0.125,
+            "wblr_fpr_HGB": 0.425,
+            "wblr_prob_LR": 0.2213
+          }
+        },
+        "lesion_vol_spearman": {
+          "iqm_cjv": -0.0538,
+          "iqm_cnr": 0.0192,
+          "iqm_inu_range": 0.2348,
+          "iqm_efc": 0.264,
+          "iqm_fwhm_avg": 0.2225,
+          "iqm_wm2max": -0.2966,
+          "iqm_snrd_total": -0.4496,
+          "vol_bpf": -0.4619,
+          "raw_prob_LR": 0.283,
+          "wblr_prob_LR": -0.1864
+        }
+      },
+      "episurg": {
+        "n_total": 80,
+        "cal_strategy": "controls",
+        "wblr_ok": true,
+        "groups": {
+          "postop_cavity": {
+            "n": 40,
+            "pathology": "resection_cavity",
+            "median_lesion_cm3": 11.07,
+            "raw_fpr_LR": 0.875,
+            "raw_fpr_HGB": 0.875,
+            "raw_fpr_RF": 0.9,
+            "mean_cjv": 0.6808,
+            "mean_inu_range": 0.2722,
+            "mean_efc": 0.3896,
+            "mean_fwhm_avg": 5.1622,
+            "mean_bpf": 0.8557,
+            "wblr_fpr_LR": 0.325,
+            "wblr_fpr_HGB": 0.2,
+            "wblr_prob_LR": 0.3061
+          },
+          "preop_control": {
+            "n": 40,
+            "pathology": "control",
+            "median_lesion_cm3": 0.0,
+            "raw_fpr_LR": 0.875,
+            "raw_fpr_HGB": 0.9,
+            "raw_fpr_RF": 0.9,
+            "mean_cjv": 0.6699,
+            "mean_inu_range": 0.2828,
+            "mean_efc": 0.4234,
+            "mean_fwhm_avg": 5.3571,
+            "mean_bpf": 0.8643,
+            "wblr_fpr_LR": 0.25,
+            "wblr_fpr_HGB": 0.075,
+            "wblr_prob_LR": 0.2814
+          }
+        },
+        "lesion_vol_spearman": {
+          "iqm_cjv": 0.2383,
+          "iqm_cnr": -0.2659,
+          "iqm_inu_range": 0.3679,
+          "iqm_efc": 0.1535,
+          "iqm_fwhm_avg": -0.0961,
+          "iqm_wm2max": -0.0424,
+          "iqm_snrd_total": -0.1728,
+          "vol_bpf": -0.2403,
+          "raw_prob_LR": 0.2422,
+          "wblr_prob_LR": 0.2805
+        }
+      },
+      "mslesseg": {
+        "n_total": 35,
+        "cal_strategy": "low_lesion_quartile",
+        "wblr_ok": true,
+        "groups": {
+          "ms_raw": {
+            "n": 35,
+            "pathology": "ms_plaque",
+            "median_lesion_cm3": 4.293,
+            "raw_fpr_LR": 0.6857,
+            "raw_fpr_HGB": 0.7714,
+            "raw_fpr_RF": 0.9714,
+            "mean_cjv": 0.9167,
+            "mean_inu_range": 0.199,
+            "mean_efc": 0.3424,
+            "mean_fwhm_avg": 5.1949,
+            "mean_bpf": 0.9043,
+            "wblr_fpr_LR": 0.0571,
+            "wblr_fpr_HGB": 0.8857,
+            "wblr_prob_LR": 0.0571
+          }
+        },
+        "lesion_vol_spearman": {
+          "iqm_cjv": 0.0008,
+          "iqm_cnr": -0.0972,
+          "iqm_inu_range": -0.5672,
+          "iqm_efc": -0.3459,
+          "iqm_fwhm_avg": -0.0734,
+          "iqm_wm2max": -0.1112,
+          "iqm_snrd_total": -0.2597,
+          "vol_bpf": -0.33,
+          "raw_prob_LR": 0.1548,
+          "wblr_prob_LR": 0.0609
+        }
+      },
+      "wmh_2017": {
+        "n_total": 60,
+        "cal_strategy": "low_lesion_quartile",
+        "wblr_ok": true,
+        "groups": {
+          "wmh_Amsterdam": {
+            "n": 20,
+            "pathology": "wmh",
+            "median_lesion_cm3": 6.0,
+            "raw_fpr_LR": 0.95,
+            "raw_fpr_HGB": 1.0,
+            "raw_fpr_RF": 1.0,
+            "mean_cjv": 0.7357,
+            "mean_inu_range": 0.2719,
+            "mean_efc": 0.4931,
+            "mean_fwhm_avg": 4.5931,
+            "mean_bpf": 0.8117,
+            "wblr_fpr_LR": 0.3,
+            "wblr_fpr_HGB": 0.25,
+            "wblr_prob_LR": 0.4431
+          },
+          "wmh_Singapore": {
+            "n": 20,
+            "pathology": "wmh",
+            "median_lesion_cm3": 16.984,
+            "raw_fpr_LR": 1.0,
+            "raw_fpr_HGB": 1.0,
+            "raw_fpr_RF": 1.0,
+            "mean_cjv": 0.8345,
+            "mean_inu_range": 0.5443,
+            "mean_efc": 0.4679,
+            "mean_fwhm_avg": 5.1941,
+            "mean_bpf": 0.7531,
+            "wblr_fpr_LR": 0.05,
+            "wblr_fpr_HGB": 0.05,
+            "wblr_prob_LR": 0.281
+          },
+          "wmh_Utrecht": {
+            "n": 20,
+            "pathology": "wmh",
+            "median_lesion_cm3": 24.137,
+            "raw_fpr_LR": 0.35,
+            "raw_fpr_HGB": 0.25,
+            "raw_fpr_RF": 0.9,
+            "mean_cjv": 0.7008,
+            "mean_inu_range": 0.3499,
+            "mean_efc": 0.477,
+            "mean_fwhm_avg": 5.6048,
+            "mean_bpf": 0.7643,
+            "wblr_fpr_LR": 0.4,
+            "wblr_fpr_HGB": 0.45,
+            "wblr_prob_LR": 0.4182
+          }
+        },
+        "lesion_vol_spearman": {
+          "iqm_cjv": 0.503,
+          "iqm_cnr": -0.3717,
+          "iqm_inu_range": 0.297,
+          "iqm_efc": -0.0201,
+          "iqm_fwhm_avg": 0.0892,
+          "iqm_wm2max": 0.0757,
+          "iqm_snrd_total": -0.0922,
+          "vol_bpf": -0.3326,
+          "raw_prob_LR": 0.2453,
+          "wblr_prob_LR": 0.449
+        }
+      }
+    },
+    "btc_precomputed_mriqc_parity": {
+      "ds001226_btc_preop": {
+        "n_matched": 36,
+        "spearman_vs_mriqc_v21": {
+          "cjv": 0.6057,
+          "cnr": 0.5519,
+          "efc": 0.8322,
+          "inu_range": 0.4054,
+          "fwhm_avg": 0.6291,
+          "snrd_total": 0.2934,
+          "wm2max": 0.4386
+        }
+      },
+      "ds002080_btc_postop": {
+        "n_matched": 29,
+        "spearman_vs_mriqc_v21": {
+          "cjv": 0.4582,
+          "cnr": 0.2842,
+          "efc": 0.9227,
+          "inu_range": 0.4207,
+          "fwhm_avg": 0.6034,
+          "snrd_total": 0.2931,
+          "wm2max": 0.2103
+        }
+      }
+    },
+    "wblr_notes": {}
+  },
+  "wmh_multivendor_harmonization": {
+    "T1w": {
+      "n": 60,
+      "n_sites": 3,
+      "methods": {
+        "Raw": {
+          "mean_site_eta2": 0.4681,
+          "max_site_eta2": 0.917,
+          "site_rf_auc_ovr": 0.9938,
+          "wmh_vol_spearman": {
+            "iqm_cjv": 0.503,
+            "iqm_inu_range": 0.297,
+            "iqm_fwhm_avg": 0.0892,
+            "iqm_efc": -0.0201
+          }
+        },
+        "ComBat_NoCov": {
+          "mean_site_eta2": 0.0021,
+          "max_site_eta2": 0.0106,
+          "site_rf_auc_ovr": 0.8323,
+          "wmh_vol_spearman": {
+            "iqm_cjv": 0.563,
+            "iqm_inu_range": 0.2189,
+            "iqm_fwhm_avg": -0.1109,
+            "iqm_efc": 0.0421
+          }
+        },
+        "ComBat_WMH": {
+          "mean_site_eta2": 0.0079,
+          "max_site_eta2": 0.0236,
+          "site_rf_auc_ovr": 0.8802,
+          "wmh_vol_spearman": {
+            "iqm_cjv": 0.5912,
+            "iqm_inu_range": 0.2036,
+            "iqm_fwhm_avg": -0.1149,
+            "iqm_efc": 0.0537
+          }
+        },
+        "CovBat_WMH": {
+          "mean_site_eta2": 0.0074,
+          "max_site_eta2": 0.0194,
+          "site_rf_auc_ovr": 0.8521,
+          "wmh_vol_spearman": {
+            "iqm_cjv": 0.5958,
+            "iqm_inu_range": 0.2025,
+            "iqm_fwhm_avg": -0.12,
+            "iqm_efc": 0.0794
+          }
+        },
+        "WBLR_WMH": {
+          "mean_site_eta2": 0.007,
+          "max_site_eta2": 0.0357,
+          "site_rf_auc_ovr": 0.6417,
+          "wmh_vol_spearman": {
+            "iqm_cjv": 0.0166,
+            "iqm_inu_range": -0.1021,
+            "iqm_fwhm_avg": -0.0245,
+            "iqm_efc": -0.0192
+          }
+        }
+      }
+    },
+    "FLAIR": {
+      "n": 60,
+      "n_sites": 3,
+      "methods": {
+        "Raw": {
+          "mean_site_eta2": 0.6013,
+          "max_site_eta2": 0.9352,
+          "site_rf_auc_ovr": 1.0,
+          "wmh_vol_spearman": {
+            "iqm_cjv": -0.2009,
+            "iqm_inu_range": -0.1502,
+            "iqm_fwhm_avg": 0.2796,
+            "iqm_efc": -0.0828
+          }
+        },
+        "ComBat_NoCov": {
+          "mean_site_eta2": 0.001,
+          "max_site_eta2": 0.0039,
+          "site_rf_auc_ovr": 0.9167,
+          "wmh_vol_spearman": {
+            "iqm_cjv": -0.0354,
+            "iqm_inu_range": 0.0396,
+            "iqm_fwhm_avg": 0.2023,
+            "iqm_efc": 0.0493
+          }
+        },
+        "ComBat_WMH": {
+          "mean_site_eta2": 0.0032,
+          "max_site_eta2": 0.0141,
+          "site_rf_auc_ovr": 0.9,
+          "wmh_vol_spearman": {
+            "iqm_cjv": -0.0137,
+            "iqm_inu_range": 0.045,
+            "iqm_fwhm_avg": 0.241,
+            "iqm_efc": 0.0507
+          }
+        },
+        "CovBat_WMH": {
+          "mean_site_eta2": 0.0027,
+          "max_site_eta2": 0.0128,
+          "site_rf_auc_ovr": 0.8458,
+          "wmh_vol_spearman": {
+            "iqm_cjv": -0.0132,
+            "iqm_inu_range": 0.0561,
+            "iqm_fwhm_avg": 0.2116,
+            "iqm_efc": 0.0577
+          }
+        },
+        "WBLR_WMH": {
+          "mean_site_eta2": 0.0049,
+          "max_site_eta2": 0.0247,
+          "site_rf_auc_ovr": 0.5729,
+          "wmh_vol_spearman": {
+            "iqm_cjv": 0.0236,
+            "iqm_inu_range": 0.0223,
+            "iqm_fwhm_avg": 0.0295,
+            "iqm_efc": -0.0661
+          }
+        }
+      }
+    }
+  },
+  "official_mriqc24_real_audit": {
+    "n_scans": 20,
+    "n_failed_mriqc": 0,
+    "failed_scans": [],
+    "ghibli_vs_mriqc24_spearman": {
+      "cjv": 0.4632,
+      "cnr": 0.406,
+      "efc": -0.4241,
+      "inu_range": 0.7759,
+      "fwhm_avg": 0.8692,
+      "snrd_total": 0.0542,
+      "wm2max": 0.806,
+      "snr_wm": 0.5158
+    },
+    "official_mriqc24_fpr_by_pathology": {
+      "control": {
+        "n": 6,
+        "mriqc24_raw_fpr_LR": 0.8333,
+        "mriqc24_raw_fpr_HGB": 1.0,
+        "mriqc24_mean_cjv": 0.7609,
+        "mriqc24_mean_inu_range": 0.2125
+      },
+      "ms_plaque": {
+        "n": 1,
+        "mriqc24_raw_fpr_LR": 1.0,
+        "mriqc24_raw_fpr_HGB": 1.0,
+        "mriqc24_mean_cjv": 10.6161,
+        "mriqc24_mean_inu_range": 0.1482
+      },
+      "resection_cavity": {
+        "n": 4,
+        "mriqc24_raw_fpr_LR": 0.75,
+        "mriqc24_raw_fpr_HGB": 1.0,
+        "mriqc24_mean_cjv": 0.7795,
+        "mriqc24_mean_inu_range": 0.2248
+      },
+      "stroke": {
+        "n": 3,
+        "mriqc24_raw_fpr_LR": 0.0,
+        "mriqc24_raw_fpr_HGB": 0.3333,
+        "mriqc24_mean_cjv": 1.0576,
+        "mriqc24_mean_inu_range": 0.2897
+      },
+      "tumor": {
+        "n": 2,
+        "mriqc24_raw_fpr_LR": 1.0,
+        "mriqc24_raw_fpr_HGB": 1.0,
+        "mriqc24_mean_cjv": 1.1958,
+        "mriqc24_mean_inu_range": 0.2625
+      },
+      "wmh": {
+        "n": 4,
+        "mriqc24_raw_fpr_LR": 0.25,
+        "mriqc24_raw_fpr_HGB": 0.5,
+        "mriqc24_mean_cjv": 0.8255,
+        "mriqc24_mean_inu_range": 0.4529
+      }
+    }
+  },
+  "figure": "benchmark_output/08a_stage3a_real_lesion_audit/fig1_stage3a_real_lesion_audit.png"
+}

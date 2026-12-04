@@ -430,9 +430,16 @@ def extract_structural_iqms(
     affine: np.ndarray | None = None,
     modality: str = "T1w",
     icv_mask: np.ndarray | None = None,
+    exclude_mask: np.ndarray | None = None,
     device: str = "auto",
 ) -> dict[str, float]:
-    """Extract MRIQC-aligned structural IQMs strictly from a single 3D volume."""
+    """Extract MRIQC-aligned structural IQMs strictly from a single 3D volume.
+
+    When `exclude_mask` is provided (e.g., clinical lesion mask for pathology-robust QC),
+    voxels inside `exclude_mask` are excluded from N4 bias fitting, 3-class tissue GMM
+    statistics (`cjv`, `cnr`, `snr_*`, `wm2max`), and spatial smoothness (`fwhm_*`), while
+    preserving full-head background air and `efc`.
+    """
     v = np.nan_to_num(np.asarray(vol, dtype=np.float32), nan=0.0, posinf=0.0, neginf=0.0)
     aff = (
         np.asarray(affine, dtype=np.float64)
@@ -444,17 +451,23 @@ def extract_structural_iqms(
         v, aff, modality=modality, icv_mask=icv_mask, device=device
     )
 
-    # 1. N4ITK bias field estimation inside intracranial brain mask
-    bias_arr, inu_med, inu_range = _estimate_n4_bias_field(v, brain)
+    eval_brain = brain
+    if exclude_mask is not None and exclude_mask.shape == brain.shape:
+        cand_eval = brain & (~np.asarray(exclude_mask, dtype=bool))
+        if int(cand_eval.sum()) >= 128:
+            eval_brain = cand_eval
+
+    # 1. N4ITK bias field estimation inside intracranial brain mask (excluding optional lesion mask)
+    bias_arr, inu_med, inu_range = _estimate_n4_bias_field(v, eval_brain)
     v_corr = (v.astype(np.float64) / np.maximum(bias_arr, 1e-3)).astype(np.float32)
 
     # 2. 3-class spatial-MRF tissue segmentation on N4-corrected ICV
-    csf_raw, gm_raw, wm_raw = _segment_icv_tissues(v_corr, brain, modality=modality)
+    csf_raw, gm_raw, wm_raw = _segment_icv_tissues(v_corr, eval_brain, modality=modality)
 
     # 3. MRIQC-style intensity harmonization: scale p95(v_corr[icv]) -> 1000.0
     #    Scale raw air background by scale_h / inu_med to match brain scale without
     #    amplifying out-of-mask N4 B-spline extrapolation artifacts.
-    fg_corr = v_corr[brain].astype(np.float64)
+    fg_corr = v_corr[eval_brain].astype(np.float64)
     icv_p95 = max(float(np.percentile(fg_corr, 95.0)), _EPS) if fg_corr.size > 0 else 1.0
     scale_h = 1000.0 / icv_p95
     bg_scale = scale_h / max(inu_med, _EPS)
@@ -507,7 +520,7 @@ def extract_structural_iqms(
     fber = float(min(fg_energy / (bg_energy + 1e-4), 1e5))
 
     qi1, qi2 = compute_qi1_qi2(bg_h)
-    fwhm_x, fwhm_y, fwhm_z, fwhm_avg = compute_fwhm(v_corr, brain, zooms)
+    fwhm_x, fwhm_y, fwhm_z, fwhm_avg = compute_fwhm(v_corr, eval_brain, zooms)
 
     # 6. Blind supplemental metrics computed purely from the modified image:
     #    1. Edge clipping fraction (head/brain touching FOV faces)

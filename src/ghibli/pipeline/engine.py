@@ -389,6 +389,12 @@ def simulate_single_recipe(
         "bio_realized_icv_delta_pct": float(bio_meta.get("realized_icv_delta_pct", 0.0)),
         "bio_realized_bpf_delta": float(bio_meta.get("realized_bpf_delta", 0.0)),
         "bio_min_jac_det": float(bio_meta.get("min_jac_det", 1.0)),
+        "bio_lesion_type": str((bio_meta.get("lesion") or {}).get("lesion_type", "")),
+        "bio_lesion_mask_source": str((bio_meta.get("lesion") or {}).get("mask_source", "")),
+        "bio_lesion_target_cm3": float((bio_meta.get("lesion") or {}).get("target_volume_cm3", 0.0)),
+        "bio_lesion_realized_cm3": float(
+            (bio_meta.get("lesion") or {}).get("realized_volume_cm3", 0.0)
+        ),
         "biology_json": (
             json.dumps(recipe.biology.model_dump(mode="json"))
             if recipe.biology is not None

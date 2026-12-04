@@ -557,35 +557,61 @@ def apply_biological_pre(
 ) -> dict[str, Any]:
     """Execute Stage `BIOLOGICAL_PRE` strictly upstream of `SITE_PRE` (no-op if None).
 
-    Biological phenotype transforms mutate anatomy prior to scanner physics and are
-    deliberately excluded from `ArtifactRecord` / `defect_burden` provenance so true
-    biology is never conflated with technical acquisition artifacts.
+    Biological phenotype transforms (diffeomorphic atrophy and/or focal lesions) mutate
+    anatomy prior to scanner physics and are deliberately excluded from `ArtifactRecord` /
+    `defect_burden` provenance so true biology is never conflated with acquisition artifacts.
     """
-    if biology is None or biology.atrophy is None:
-        return {"applied": False}
-
-    atrophy_cfg = biology.atrophy
-    if abs(float(atrophy_cfg.target_gm_delta_pct)) < 1e-4:
+    if biology is None or (biology.atrophy is None and biology.lesion is None):
         return {"applied": False}
 
     explicit_icv = ctx.priors.brain_mask if ctx.priors.head_mask is not None else None
-    res = apply_diffeomorphic_atrophy(
-        data=ctx.data,
-        affine=ctx.affine,
-        zooms=ctx.zooms,
-        cfg=atrophy_cfg,
-        modality=ctx.modality,
-        icv_mask=explicit_icv,
-        bvals=ctx.bvals,
-        device=ctx.device,
-    )
-    if res.applied:
-        ctx.data = res.warped_data
-        ctx.priors = compute_anatomical_priors(
-            ctx.data,
-            bvals=ctx.bvals,
+    meta: dict[str, Any] = {"applied": False}
+
+    if biology.atrophy is not None and abs(float(biology.atrophy.target_gm_delta_pct)) >= 1e-4:
+        res = apply_diffeomorphic_atrophy(
+            data=ctx.data,
+            affine=ctx.affine,
+            zooms=ctx.zooms,
+            cfg=biology.atrophy,
+            modality=ctx.modality,
             icv_mask=explicit_icv,
+            bvals=ctx.bvals,
+            device=ctx.device,
         )
-    meta = res.to_metadata()
+        if res.applied:
+            ctx.data = res.warped_data
+            ctx.priors = compute_anatomical_priors(
+                ctx.data,
+                bvals=ctx.bvals,
+                icv_mask=explicit_icv,
+            )
+        meta.update(res.to_metadata())
+
+    if biology.lesion is not None and (
+        biology.lesion.mask_path is not None or float(biology.lesion.target_volume_cm3) > 1e-4
+    ):
+        from ghibli.biology.lesions import apply_focal_lesion
+
+        les_res = apply_focal_lesion(
+            data=ctx.data,
+            affine=ctx.affine,
+            zooms=ctx.zooms,
+            cfg=biology.lesion,
+            modality=ctx.modality,
+            icv_mask=explicit_icv,
+            seed=ctx.seed,
+            device=ctx.device,
+        )
+        if les_res.applied:
+            ctx.data = les_res.data
+            ctx.priors = compute_anatomical_priors(
+                ctx.data,
+                bvals=ctx.bvals,
+                icv_mask=explicit_icv,
+            )
+            ctx.metadata["lesion_label_map"] = les_res.lesion_label_map
+            meta["applied"] = True
+        meta["lesion"] = les_res.to_metadata()
+
     ctx.metadata["biological_pre"] = meta
     return meta

@@ -1,0 +1,522 @@
+{
+  "stage": "3A-full-circle",
+  "exp3a1_mirror_twin_physics_and_qc": {
+    "non_monotone_contrast_parity": {
+      "wmh": {
+        "real_T1w": 0.837,
+        "sim_T1w": 0.848,
+        "real_FLAIR": 1.828,
+        "sim_FLAIR": 1.677,
+        "sim_T2w": 1.536
+      },
+      "ms_plaque": {
+        "real_T1w": 0.965,
+        "sim_T1w": 0.944,
+        "real_FLAIR": 1.613,
+        "sim_FLAIR": 1.487,
+        "sim_T2w": 1.39
+      },
+      "tumor": {
+        "real_T1w": 0.818,
+        "sim_T1w": 0.832,
+        "real_FLAIR": 1.674,
+        "sim_FLAIR": 1.522,
+        "sim_T2w": 2.126
+      },
+      "resection_cavity": {
+        "real_T1w": 0.241,
+        "sim_T1w": 0.259,
+        "real_FLAIR": 0.12,
+        "sim_FLAIR": 0.124,
+        "sim_T2w": 2.393
+      },
+      "stroke": {
+        "real_T1w": 0.481,
+        "sim_T1w": 0.53,
+        "real_FLAIR": 1.22,
+        "sim_FLAIR": 1.176,
+        "sim_T2w": 2.358
+      },
+      "fcd": {
+        "real_T1w": 0.854,
+        "sim_T1w": 0.843,
+        "real_FLAIR": 1.274,
+        "sim_FLAIR": 1.253,
+        "sim_T2w": 1.264
+      }
+    },
+    "by_lesion_condition": {
+      "clean": {
+        "n": 12,
+        "realized_vol_cm3": 0.0,
+        "unmasked_cjv": 0.5549,
+        "masked_cjv": 0.5549,
+        "unmasked_inu_range": 0.2008,
+        "masked_inu_range": 0.2008,
+        "unmasked_fpr_LR": 0.0,
+        "masked_fpr_LR": 0.0,
+        "unmasked_fpr_HGB": 0.3333,
+        "masked_fpr_HGB": 0.3333,
+        "min_jac_det": 1.0
+      },
+      "fcd_3cm3": {
+        "n": 12,
+        "realized_vol_cm3": 3.0,
+        "unmasked_cjv": 0.5558,
+        "masked_cjv": 0.5544,
+        "unmasked_inu_range": 0.2006,
+        "masked_inu_range": 0.2006,
+        "unmasked_fpr_LR": 0.0833,
+        "masked_fpr_LR": 0.0,
+        "unmasked_fpr_HGB": 0.3333,
+        "masked_fpr_HGB": 0.25,
+        "min_jac_det": 1.0
+      },
+      "fcd_transplanted": {
+        "n": 6,
+        "realized_vol_cm3": 3.06,
+        "unmasked_cjv": 0.5558,
+        "masked_cjv": 0.5532,
+        "unmasked_inu_range": 0.2048,
+        "masked_inu_range": 0.2047,
+        "unmasked_fpr_LR": 0.0,
+        "masked_fpr_LR": 0.0,
+        "unmasked_fpr_HGB": 0.1667,
+        "masked_fpr_HGB": 0.0,
+        "min_jac_det": 1.0
+      },
+      "ms_plaque_6cm3": {
+        "n": 12,
+        "realized_vol_cm3": 6.0,
+        "unmasked_cjv": 0.5574,
+        "masked_cjv": 0.5543,
+        "unmasked_inu_range": 0.2005,
+        "masked_inu_range": 0.2011,
+        "unmasked_fpr_LR": 0.0833,
+        "masked_fpr_LR": 0.0,
+        "unmasked_fpr_HGB": 0.3333,
+        "masked_fpr_HGB": 0.25,
+        "min_jac_det": 1.0
+      },
+      "ms_plaque_transplanted": {
+        "n": 6,
+        "realized_vol_cm3": 5.67,
+        "unmasked_cjv": 0.5559,
+        "masked_cjv": 0.5526,
+        "unmasked_inu_range": 0.2039,
+        "masked_inu_range": 0.2042,
+        "unmasked_fpr_LR": 0.0,
+        "masked_fpr_LR": 0.0,
+        "unmasked_fpr_HGB": 0.1667,
+        "masked_fpr_HGB": 0.0,
+        "min_jac_det": 1.0
+      },
+      "resection_cavity_15cm3": {
+        "n": 12,
+        "realized_vol_cm3": 17.11,
+        "unmasked_cjv": 0.5578,
+        "masked_cjv": 0.5542,
+        "unmasked_inu_range": 0.2007,
+        "masked_inu_range": 0.1998,
+        "unmasked_fpr_LR": 0.0,
+        "masked_fpr_LR": 0.0,
+        "unmasked_fpr_HGB": 0.3333,
+        "masked_fpr_HGB": 0.1667,
+        "min_jac_det": 1.0
+      },
+      "resection_cavity_40cm3": {
+        "n": 12,
+        "realized_vol_cm3": 44.29,
+        "unmasked_cjv": 0.562,
+        "masked_cjv": 0.5554,
+        "unmasked_inu_range": 0.2021,
+        "masked_inu_range": 0.2007,
+        "unmasked_fpr_LR": 0.0,
+        "masked_fpr_LR": 0.0,
+        "unmasked_fpr_HGB": 0.1667,
+        "masked_fpr_HGB": 0.25,
+        "min_jac_det": 1.0
+      },
+      "resection_cavity_transplanted": {
+        "n": 6,
+        "realized_vol_cm3": 22.39,
+        "unmasked_cjv": 0.5536,
+        "masked_cjv": 0.5514,
+        "unmasked_inu_range": 0.2034,
+        "masked_inu_range": 0.2027,
+        "unmasked_fpr_LR": 0.0,
+        "masked_fpr_LR": 0.0,
+        "unmasked_fpr_HGB": 0.1667,
+        "masked_fpr_HGB": 0.0,
+        "min_jac_det": 1.0
+      },
+      "stroke_55cm3": {
+        "n": 12,
+        "realized_vol_cm3": 70.0,
+        "unmasked_cjv": 0.5615,
+        "masked_cjv": 0.5545,
+        "unmasked_inu_range": 0.205,
+        "masked_inu_range": 0.2022,
+        "unmasked_fpr_LR": 0.0833,
+        "masked_fpr_LR": 0.0,
+        "unmasked_fpr_HGB": 0.1667,
+        "masked_fpr_HGB": 0.25,
+        "min_jac_det": 1.0
+      },
+      "stroke_105cm3": {
+        "n": 12,
+        "realized_vol_cm3": 124.67,
+        "unmasked_cjv": 0.5714,
+        "masked_cjv": 0.5591,
+        "unmasked_inu_range": 0.2248,
+        "masked_inu_range": 0.206,
+        "unmasked_fpr_LR": 0.25,
+        "masked_fpr_LR": 0.0,
+        "unmasked_fpr_HGB": 0.25,
+        "masked_fpr_HGB": 0.25,
+        "min_jac_det": 1.0
+      },
+      "stroke_transplanted": {
+        "n": 6,
+        "realized_vol_cm3": 105.86,
+        "unmasked_cjv": 0.5766,
+        "masked_cjv": 0.5625,
+        "unmasked_inu_range": 0.2181,
+        "masked_inu_range": 0.2139,
+        "unmasked_fpr_LR": 0.0,
+        "masked_fpr_LR": 0.0,
+        "unmasked_fpr_HGB": 0.0,
+        "masked_fpr_HGB": 0.0,
+        "min_jac_det": 1.0
+      },
+      "tumor_35cm3": {
+        "n": 12,
+        "realized_vol_cm3": 35.0,
+        "unmasked_cjv": 0.5788,
+        "masked_cjv": 0.5577,
+        "unmasked_inu_range": 0.2104,
+        "masked_inu_range": 0.2085,
+        "unmasked_fpr_LR": 0.0833,
+        "masked_fpr_LR": 0.0,
+        "unmasked_fpr_HGB": 0.5,
+        "masked_fpr_HGB": 0.3333,
+        "min_jac_det": 0.1797
+      },
+      "tumor_80cm3": {
+        "n": 12,
+        "realized_vol_cm3": 80.0,
+        "unmasked_cjv": 0.6197,
+        "masked_cjv": 0.5645,
+        "unmasked_inu_range": 0.2176,
+        "masked_inu_range": 0.2133,
+        "unmasked_fpr_LR": 0.4167,
+        "masked_fpr_LR": 0.0833,
+        "unmasked_fpr_HGB": 0.75,
+        "masked_fpr_HGB": 0.4167,
+        "min_jac_det": 0.1927
+      },
+      "tumor_transplanted": {
+        "n": 6,
+        "realized_vol_cm3": 59.87,
+        "unmasked_cjv": 0.597,
+        "masked_cjv": 0.5562,
+        "unmasked_inu_range": 0.2098,
+        "masked_inu_range": 0.2082,
+        "unmasked_fpr_LR": 0.0,
+        "masked_fpr_LR": 0.0,
+        "unmasked_fpr_HGB": 0.5,
+        "masked_fpr_HGB": 0.1667,
+        "min_jac_det": 0.236
+      },
+      "wmh_15cm3": {
+        "n": 12,
+        "realized_vol_cm3": 15.0,
+        "unmasked_cjv": 0.5676,
+        "masked_cjv": 0.5553,
+        "unmasked_inu_range": 0.2032,
+        "masked_inu_range": 0.2024,
+        "unmasked_fpr_LR": 0.0833,
+        "masked_fpr_LR": 0.0,
+        "unmasked_fpr_HGB": 0.3333,
+        "masked_fpr_HGB": 0.1667,
+        "min_jac_det": 1.0
+      },
+      "wmh_45cm3": {
+        "n": 12,
+        "realized_vol_cm3": 45.0,
+        "unmasked_cjv": 0.592,
+        "masked_cjv": 0.5552,
+        "unmasked_inu_range": 0.207,
+        "masked_inu_range": 0.2036,
+        "unmasked_fpr_LR": 0.0833,
+        "masked_fpr_LR": 0.0833,
+        "unmasked_fpr_HGB": 0.4167,
+        "masked_fpr_HGB": 0.25,
+        "min_jac_det": 1.0
+      },
+      "wmh_transplanted": {
+        "n": 6,
+        "realized_vol_cm3": 14.68,
+        "unmasked_cjv": 0.5649,
+        "masked_cjv": 0.5545,
+        "unmasked_inu_range": 0.2076,
+        "masked_inu_range": 0.2073,
+        "unmasked_fpr_LR": 0.0,
+        "masked_fpr_LR": 0.0,
+        "unmasked_fpr_HGB": 0.3333,
+        "masked_fpr_HGB": 0.3333,
+        "min_jac_det": 1.0
+      }
+    }
+  },
+  "exp3a2_real_lesions_plus_artifacts": {
+    "real_lesion_plus_artifact": {
+      "n_total_scans": 120,
+      "by_pathology": {
+        "fcd": {
+          "n_scans": 12,
+          "motion_auc_unmasked_LR": 0.8125,
+          "motion_auc_masked_LR": 0.8125,
+          "motion_auc_unmasked_HGB": 0.875,
+          "motion_auc_masked_HGB": 1.0,
+          "clean_cjv_unmasked": 0.8375,
+          "clean_cjv_masked": 0.8182,
+          "defacing_ant_inf_zero_clean": 0.4955,
+          "defacing_ant_inf_zero_defaced": 0.7248
+        },
+        "ms_plaque": {
+          "n_scans": 12,
+          "motion_auc_unmasked_LR": 0.6562,
+          "motion_auc_masked_LR": 0.6562,
+          "motion_auc_unmasked_HGB": 0.6875,
+          "motion_auc_masked_HGB": 0.6875,
+          "clean_cjv_unmasked": 0.7797,
+          "clean_cjv_masked": 0.7797,
+          "defacing_ant_inf_zero_clean": 0.8297,
+          "defacing_ant_inf_zero_defaced": 0.8688
+        },
+        "resection_cavity": {
+          "n_scans": 12,
+          "motion_auc_unmasked_LR": 0.625,
+          "motion_auc_masked_LR": 0.625,
+          "motion_auc_unmasked_HGB": 0.5,
+          "motion_auc_masked_HGB": 0.4688,
+          "clean_cjv_unmasked": 0.6774,
+          "clean_cjv_masked": 0.6772,
+          "defacing_ant_inf_zero_clean": 0.7724,
+          "defacing_ant_inf_zero_defaced": 0.8001
+        },
+        "stroke": {
+          "n_scans": 12,
+          "motion_auc_unmasked_LR": 0.5938,
+          "motion_auc_masked_LR": 0.5938,
+          "motion_auc_unmasked_HGB": 1.0,
+          "motion_auc_masked_HGB": 0.9062,
+          "clean_cjv_unmasked": 0.804,
+          "clean_cjv_masked": 0.7874,
+          "defacing_ant_inf_zero_clean": 0.8594,
+          "defacing_ant_inf_zero_defaced": 0.8899
+        },
+        "tumor": {
+          "n_scans": 12,
+          "motion_auc_unmasked_LR": 0.9062,
+          "motion_auc_masked_LR": 0.9375,
+          "motion_auc_unmasked_HGB": 0.6875,
+          "motion_auc_masked_HGB": 0.7812,
+          "clean_cjv_unmasked": 0.8566,
+          "clean_cjv_masked": 0.8504,
+          "defacing_ant_inf_zero_clean": 0.7402,
+          "defacing_ant_inf_zero_defaced": 0.8439
+        },
+        "wmh": {
+          "n_scans": 12,
+          "motion_auc_unmasked_LR": 0.8125,
+          "motion_auc_masked_LR": 0.8125,
+          "motion_auc_unmasked_HGB": 0.8594,
+          "motion_auc_masked_HGB": 0.8594,
+          "clean_cjv_unmasked": 0.7613,
+          "clean_cjv_masked": 0.7525,
+          "defacing_ant_inf_zero_clean": 0.6533,
+          "defacing_ant_inf_zero_defaced": 0.7219
+        }
+      },
+      "resection_cavity_vs_defacing_ant_inf_zero_auc": 0.625
+    }
+  },
+  "exp3a3_downstream_wmh_and_selection_bias": {
+    "n_scans": 36,
+    "clean_baseline_dice": 0.3815,
+    "corrupted_mean_dice": 0.6238,
+    "uncorrupted_mean_dice": 0.5217,
+    "pipelines": {
+      "No_QC": {
+        "n_retained": 36,
+        "motion_sensitivity": 0.0,
+        "clean_wmh_fpr": 0.0,
+        "retained_mean_dice": 0.5472,
+        "retained_vol_mae_cm3": 14.251,
+        "wmh_selection_bias_pct": 0.0
+      },
+      "Raw_MRART_QC": {
+        "n_retained": 0,
+        "motion_sensitivity": 1.0,
+        "clean_wmh_fpr": 1.0,
+        "retained_mean_dice": 0.0,
+        "retained_vol_mae_cm3": 0.0,
+        "wmh_selection_bias_pct": -100.0
+      },
+      "WBLR_Unmasked_QC": {
+        "n_retained": 23,
+        "motion_sensitivity": 1.0,
+        "clean_wmh_fpr": 0.1481,
+        "retained_mean_dice": 0.5167,
+        "retained_vol_mae_cm3": 15.122,
+        "wmh_selection_bias_pct": -6.47
+      },
+      "WBLR_LesionMasked_QC": {
+        "n_retained": 24,
+        "motion_sensitivity": 1.0,
+        "clean_wmh_fpr": 0.1111,
+        "retained_mean_dice": 0.516,
+        "retained_vol_mae_cm3": 15.789,
+        "wmh_selection_bias_pct": -2.73
+      }
+    }
+  },
+  "exp3a4_paired_preop_to_postop_longitudinal": {
+    "real_paired_longitudinal": {
+      "episurg_paired": {
+        "n_pairs": 40,
+        "delta_cjv_mean": 0.0109,
+        "delta_inu_range_mean": -0.0106,
+        "delta_bpf_mean": -0.0087
+      },
+      "btc_pre_to_post_paired": {
+        "n_pairs": 19,
+        "delta_cjv_mean": 0.0249,
+        "delta_inu_range_mean": 0.0128,
+        "delta_bpf_mean": -0.0121
+      }
+    },
+    "sim_preop_tumor_to_postop_cavity_upgrade": {
+      "n_clean_pairs": 9,
+      "delta_cjv_unmasked": -0.0046,
+      "delta_cjv_masked": -0.0031,
+      "delta_bpf_mean": -0.0029,
+      "postop_motion_auc_unmasked_LR": 1.0,
+      "postop_motion_auc_masked_LR": 1.0
+    }
+  },
+  "official_mriqc24_synthetic_lesion_audit": {
+    "n_scans": 18,
+    "ghibli_vs_mriqc24_spearman": {
+      "cjv": 0.6491,
+      "cnr": 0.969,
+      "efc": 0.1982,
+      "inu_range": 0.9788,
+      "fwhm_avg": 0.7482
+    },
+    "by_condition": {
+      "cavDef": {
+        "n": 2,
+        "mriqc_cjv": 0.5055,
+        "mriqc_inu_range": 0.1701,
+        "mriqc_efc": 0.5901,
+        "mriqc_fwhm_avg": 4.8195,
+        "mriqc_prob_LR": 0.0267,
+        "mriqc_fpr_LR": 0.0,
+        "mriqc_fpr_HGB": 0.0,
+        "ghibli_cjv": 0.532
+      },
+      "cavity20": {
+        "n": 2,
+        "mriqc_cjv": 0.5068,
+        "mriqc_inu_range": 0.1765,
+        "mriqc_efc": 0.5614,
+        "mriqc_fwhm_avg": 4.9297,
+        "mriqc_prob_LR": 0.1115,
+        "mriqc_fpr_LR": 0.0,
+        "mriqc_fpr_HGB": 0.0,
+        "ghibli_cjv": 0.5289
+      },
+      "clean": {
+        "n": 2,
+        "mriqc_cjv": 0.5077,
+        "mriqc_inu_range": 0.1765,
+        "mriqc_efc": 0.5616,
+        "mriqc_fwhm_avg": 4.9414,
+        "mriqc_prob_LR": 0.1124,
+        "mriqc_fpr_LR": 0.0,
+        "mriqc_fpr_HGB": 0.0,
+        "ghibli_cjv": 0.5287
+      },
+      "fcd04": {
+        "n": 2,
+        "mriqc_cjv": 0.5059,
+        "mriqc_inu_range": 0.1765,
+        "mriqc_efc": 0.5617,
+        "mriqc_fwhm_avg": 4.9409,
+        "mriqc_prob_LR": 0.1099,
+        "mriqc_fpr_LR": 0.0,
+        "mriqc_fpr_HGB": 0.0,
+        "ghibli_cjv": 0.5294
+      },
+      "ms08": {
+        "n": 2,
+        "mriqc_cjv": 0.5195,
+        "mriqc_inu_range": 0.1897,
+        "mriqc_efc": 0.562,
+        "mriqc_fwhm_avg": 4.9088,
+        "mriqc_prob_LR": 0.1484,
+        "mriqc_fpr_LR": 0.0,
+        "mriqc_fpr_HGB": 0.0,
+        "ghibli_cjv": 0.5293
+      },
+      "stroke60": {
+        "n": 2,
+        "mriqc_cjv": 0.5178,
+        "mriqc_inu_range": 0.181,
+        "mriqc_efc": 0.5626,
+        "mriqc_fwhm_avg": 4.8861,
+        "mriqc_prob_LR": 0.1278,
+        "mriqc_fpr_LR": 0.0,
+        "mriqc_fpr_HGB": 0.0,
+        "ghibli_cjv": 0.5403
+      },
+      "tumor45": {
+        "n": 2,
+        "mriqc_cjv": 0.5066,
+        "mriqc_inu_range": 0.1759,
+        "mriqc_efc": 0.5621,
+        "mriqc_fwhm_avg": 4.9539,
+        "mriqc_prob_LR": 0.1095,
+        "mriqc_fpr_LR": 0.0,
+        "mriqc_fpr_HGB": 0.0,
+        "ghibli_cjv": 0.5315
+      },
+      "tumorMot": {
+        "n": 2,
+        "mriqc_cjv": 0.6322,
+        "mriqc_inu_range": 0.2088,
+        "mriqc_efc": 0.4567,
+        "mriqc_fwhm_avg": 5.6418,
+        "mriqc_prob_LR": 0.9986,
+        "mriqc_fpr_LR": 1.0,
+        "mriqc_fpr_HGB": 1.0,
+        "ghibli_cjv": 0.6421
+      },
+      "wmh25": {
+        "n": 2,
+        "mriqc_cjv": 0.5307,
+        "mriqc_inu_range": 0.2162,
+        "mriqc_efc": 0.5631,
+        "mriqc_fwhm_avg": 4.9857,
+        "mriqc_prob_LR": 0.3376,
+        "mriqc_fpr_LR": 0.0,
+        "mriqc_fpr_HGB": 0.0,
+        "ghibli_cjv": 0.5333
+      }
+    }
+  },
+  "figure": "benchmark_output/08b_stage3a_full_circle/fig1_stage3a_full_circle.png"
+}

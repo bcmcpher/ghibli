@@ -436,3 +436,36 @@ Tracked in [`references/stage3b_atrophy_and_covariates.json`](references/stage3b
 uv run --no-sync python benchmarks/07_stage3b_atrophy_and_covariates.py
 uv run --no-sync python benchmarks/07b_stage3b_mriqc_and_fwhm_audit.py --nprocs 6
 ```
+
+---
+
+## Stage 3A Results: Multi-Pathology Real Lesion Audit, `BIOLOGICAL_PRE` Lesion Engine & Full-Circle Mirror Twins
+
+Tracked in [`references/stage3a_real_lesion_audit.json`](references/stage3a_real_lesion_audit.json) (`08a_stage3a_real_lesion_audit.py`) and [`references/stage3a_lesion_full_circle.json`](references/stage3a_lesion_full_circle.json) (`08b_stage3a_lesion_simulation_and_full_circle.py`), backed by `src/ghibli/biology/lesions.py` (`LesionConfig`, `apply_focal_lesion`, `render_lesion_on_contrast`), non-monotone multi-contrast overrides in `src/ghibli/synthesis/contrast.py`, and lesion-masked IQM extraction (`exclude_mask`) in `src/ghibli/iqm/structural.py`.
+
+1. **Real Multi-Pathology Empirical Grounding (`8` curated open-access cohorts, `21.6 GB`, `n = 275` mask-annotated multi-contrast patients + `n = 420` intact whole-head scans):**
+   - **Non-Monotone Cross-Contrast Physics (`ratio_to_wm` medians):**
+     - `WMH 2017` (`n = 60`, 3 vendors, median `15.1 cm³`): `T1w = 0.837× NAWM` (`z = -1.12`) vs. **`FLAIR = 1.828× NAWM`** (`1.365× GM`, `z = +4.89`).
+     - `MSLesSeg` (`n = 40`, median `4.75 cm³`): **`T1w = 0.965× NAWM`** (T1-isointense, `z = -0.25`) vs. `T2w = 1.413×` / **`FLAIR = 1.613× NAWM`** (`z = +6.64`).
+     - `ds007045` Multi-Institutional GBM (`n = 30`, 8 hospitals, median `81.4 cm³`): necrotic core (`T1w 0.713 / T2w 2.117 / FLAIR 1.611`), enhancing rim (`T1ce 1.533× GM`), peritumoral edema (`T1w 0.854 / T2w 1.562 / FLAIR 1.719`); consistent with intact `ds001226` glioma (`0.755×`) & meningioma (`0.744×`).
+     - `EPISURG` Resection Cavities (`n = 40`, median `11.1 cm³`): deepest focal void (`T1w = 0.241× NAWM`, `z = -7.84`).
+     - `ds004884` ARC Chronic Stroke (`n = 40`, median `107.0 cm³`): core `T1w = 0.481×` / `T2w = 2.336×` / heterogeneous `FLAIR = 1.220×` (`CV = 0.479`), plus 2-voxel perilesional gliosis rim (`T1w = 0.755×`).
+     - `ds004199` Bonn FCD Type II (`n = 40`, median `2.44 cm³`): subtle cortical `T1w = 0.854×` (`1.078× GM`) / `FLAIR = 1.274× NAWM` (`z = +2.60`).
+   - **Real Pathology-Induced QC False-Positive Bias & Multi-Vendor `WMH 2017` Harmonization:**
+     - Across intact patient cohorts, raw `MR-ART` QC suffers severe cross-scanner rejection (`68.6%–100%`), while **Mode B `W-BLR` transfer** exposes true pathology-driven FPR inflation: `EPISURG` paired pre-op (`7.5%` HGB) → post-op cavity (`20.0%` HGB; cavity volume ↔ `inu_range ρ = +0.368`, `wblr_prob_LR ρ = +0.281`); `ds001226` matched controls (`0.0%` HGB) → meningioma (`42.9%` HGB; tumor vol ↔ `efc ρ = +0.491`, `inu_range ρ = +0.424`); and `WMH 2017` **`WMH vol ↔ T1w cjv ρ = +0.503`** & **`wblr_prob_LR ρ = +0.449`** (preferentially flagging high-WMH patients!).
+     - Across `WMH 2017`'s 3 real vendors (Philips/Siemens/GE), `Raw` Site RF AUC is `0.994` (`T1w`) / `1.000` (`FLAIR`); `CovBat + WMH` cuts `mean Site η²` `63×` (`0.468 → 0.0074`) while strengthening `cjv ↔ WMH vol` (`0.503 → 0.596`), and **`WBLR_WMH` (conditioned on `log_wmh_vol`)** achieves the lowest residual Site RF AUC (`0.642` `T1w` / `0.573` `FLAIR`) while orthogonalizing `Z`-scores against WMH volume (`ρ = 0.017`).
+   - **Targeted Official Containerized `MRIQC 24.0.2` Real Audit (`24` stratified scans):** `20/24` completed cleanly (`ghibli ↔ MRIQC 24.0.2` `fwhm_avg ρ = +0.869`, `wm2max +0.806`, `inu_range +0.776`), confirming real pathology `cjv` inflation (controls `0.761` vs. tumor `1.196`, stroke `1.058`, WMH `0.826`), while `4/24` vendor-air-masked clinical scans (`3` `MSLesSeg_RAW`, `1` `ARC`) crashed `MRIQC`'s `ComputeQI2` (`MAD = 0.0 → NaN`), compared to `0` crashes in `ghibli`.
+2. **Full-Circle Mirror Twins (`08b_stage3a_lesion_simulation_and_full_circle.py`):**
+   - **3A-1 (Real-vs-Simulated Non-Monotone Physics & Lesion-Masked QC Fix):** Parametric & real-transplanted `BIOLOGICAL_PRE` lesions match real 8-cohort `T1w` and `FLAIR` ratios across all 6 classes (`wmh`: `0.848 / 1.677` vs. real `0.837 / 1.828`; `ms_plaque`: `0.944 / 1.487` vs. `0.965 / 1.613`; `tumor`: `0.832 / 1.522` with diffeomorphic mass effect `min det(J) = 0.180 > 0`; `cavity`: `0.259 / 0.124`; `stroke`: `0.530 / 1.176`; `fcd`: `0.843 / 1.253`). Unmasked artifact-free `80 cm³` tumors (`LR FPR = 41.7%`, `HGB = 75.0%`) and `105 cm³` strokes (`LR FPR = 25.0%`) are slashed by **lesion-masked IQM extraction (`exclude_mask`)** to `8.3%` (`5×` reduction) and `0.0%` (`100%` eliminated), respectively, with `0.0%` `LR` FPR across all 6 transplanted-mask classes.
+   - **3A-2 (Real Patient Scans + `ghibli` Artifacts, `n = 120` scans):** Lesion-masked QC preserves or improves real-scan `motion_3d` detection across all 6 clinical cohorts (`tumor LR AUC 0.906 → 0.938`, `fcd HGB AUC 0.875 → 1.000`, `wmh HGB 0.859`, `stroke HGB 0.906–1.000`).
+   - **3A-3 (Downstream 6-Site Clinical WMH Cohort & Selection Bias):** `Raw MR-ART QC` rejects `100%` of multi-site scans; `Mode B W-BLR` recovers **`100%` motion sensitivity**, and **lesion-masked `W-BLR`** cuts clinical WMH selection bias **`2.4×`** (`-6.47% → -2.73%`) and clean WMH FPR (`14.8% → 11.1%`).
+   - **3A-4 (Paired Pre-Op Tumor → Post-Op Resection Cavity + `Trio → Prisma` Upgrade):** Mirrors real paired `EPISURG` (`n = 40`, `ΔBPF = -0.0087`) and `BTC` (`n = 19`, `ΔBPF = -0.0121`) surgical transitions while achieving **`ROC-AUC = 1.000`** post-op motion detection.
+   - **Part E (Independent Official Containerized `MRIQC 24.0.2` Synthetic Audit, `18/18` scans):** `ghibli ↔ MRIQC` parity reaches `inu_range ρ = +0.979`, `cnr +0.969`, `fwhm_avg +0.748`; disjoint official-MRIQC `LR` & `HGB` classifiers exhibit **`0.0%` FPR across all 12 artifact-free synthetic lesion scans** (while `wmh25` triples `P(Artifact)` `0.112 → 0.338`, mirroring real `WMH 2017`) and **`100%` detection on `tumor45 + motion_3d` (`P = 0.999`)**.
+
+### Quickstart (Stage 3A)
+
+```bash
+uv run --no-sync python benchmarks/stage3a_fetch_lesion_datasets.py --workers 8
+uv run --no-sync python benchmarks/08a_stage3a_real_lesion_audit.py --workers 8 --run-mriqc --mriqc-nprocs 6
+uv run --no-sync python benchmarks/08b_stage3a_lesion_simulation_and_full_circle.py --workers 6 --run-mriqc --mriqc-nprocs 6
+```

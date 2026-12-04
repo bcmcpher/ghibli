@@ -189,6 +189,9 @@ def invert_t1w_to_t2w(
     brain_mask_array: np.ndarray | None = None,
     te_ms: float | None = None,
     seed: int = 42,
+    lesion_label_map: np.ndarray | None = None,
+    lesion_type: str | None = None,
+    lesion_contrast_scale: float = 1.0,
 ) -> ContrastConversionResult:
     """Convert a 3D RAS+ T1w image into continuous T2w / FLAIR / BOLD S0 / DWI b=0 contrast."""
     cfg = cfg or ContrastConversionConfig()
@@ -280,6 +283,29 @@ def invert_t1w_to_t2w(
     brain_out = np.zeros_like(t1_norm, dtype=np.float32)
     x_eval = np.clip(t1_norm[icv_mask].astype(np.float64), 0.0, x_hi)
     brain_out[icv_mask] = np.maximum(pchip(x_eval), 0.0).astype(np.float32)
+
+    # Non-monotone lesion-aware override inside pathological compartments (Stage 3A)
+    if (
+        lesion_label_map is not None
+        and lesion_type is not None
+        and target in ("T2w", "FLAIR")
+        and np.any(lesion_label_map > 0)
+    ):
+        from ghibli.biology.lesions import render_lesion_on_contrast
+
+        zooms_t = tuple(float(np.linalg.norm(affine[:3, ax])) for ax in range(3))
+        zooms_3 = (max(zooms_t[0], 0.25), max(zooms_t[1], 0.25), max(zooms_t[2], 0.25))
+        brain_out, _ = render_lesion_on_contrast(
+            brain_out,
+            lesion_label_map=np.where(icv_mask, lesion_label_map, 0).astype(np.int16),
+            lesion_type=lesion_type,
+            modality=target,
+            zooms=zooms_3,
+            wm_med=max(float(s_wm), 1e-4),
+            contrast_scale=float(lesion_contrast_scale),
+            seed=seed,
+        )
+        brain_out[~icv_mask] = 0.0
 
     if not cfg.preserve_micro_texture:
         brain_out = ndimage.gaussian_filter(brain_out, sigma=0.8) * icv_mask

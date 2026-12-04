@@ -16,6 +16,8 @@ NoiseCalibrationMode = Literal["excess_variance", "additive"]
 ContrastBackend = Literal["pchip_bloch"]
 BrainExtractionMode = Literal["auto", "evac", "morphological", "none"]
 AtrophyPattern = Literal["global", "medial_temporal", "frontal"]
+LesionType = Literal["wmh", "ms_plaque", "tumor", "resection_cavity", "stroke", "fcd"]
+LesionHemisphere = Literal["left", "right", "bilateral", "auto"]
 
 
 def _default_modalities() -> list[Modality]:
@@ -181,10 +183,34 @@ class AtrophyConfig(BaseModel):
     spline_order: int = Field(default=3, ge=1, le=3)
 
 
+class LesionConfig(BaseModel):
+    """Pre-acquisition focal/multifocal structural pathology specification (`BIOLOGICAL_PRE`).
+
+    Injects empirically grounded structural lesions (`wmh`, `ms_plaque`, `tumor`,
+    `resection_cavity`, `stroke`, `fcd`) strictly upstream of `SITE_PRE`, excluded from
+    `defect_burden`, and deterministically replayable via `ghibli replay`.
+
+    Supports both transplanted real NIfTI lesion masks (`mask_path`) and zero-external-data
+    parametric anatomically constrained masks (`mask_path=None`). Setting
+    `target_volume_cm3=0.0` (with `mask_path=None`) is an exact no-op.
+    """
+
+    lesion_type: LesionType = "wmh"
+    target_volume_cm3: float = Field(default=10.0, ge=0.0, le=250.0)
+    mask_path: str | None = None
+    hemisphere: LesionHemisphere = "auto"
+    n_foci: int | None = Field(default=None, ge=1, le=60)
+    mass_effect_mm: float = Field(default=0.0, ge=0.0, le=12.0)
+    contrast_scale: float = Field(default=1.0, ge=0.25, le=2.5)
+    texture_cv: float | None = Field(default=None, ge=0.0, le=1.0)
+    seed: int | None = None
+
+
 class BiologicalTransformConfig(BaseModel):
     """Optional pre-acquisition biological phenotype transforms (`BIOLOGICAL_PRE`)."""
 
     atrophy: AtrophyConfig | None = None
+    lesion: LesionConfig | None = None
 
 
 class SimulationConfig(BaseModel):

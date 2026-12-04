@@ -243,7 +243,7 @@ uv run --no-sync python tutorials/getting_started/run_all.py \
 
 - **Stage 3A Multi-Pathology Focal Lesions, Non-Monotone Contrast Physics & Lesion-Aware QC (`src/ghibli/biology/lesions.py`, `benchmarks/08*.py`):** Empirically grounded across **8 open-access clinical lesion cohorts** (`275` mask-annotated multi-contrast patients + `420` intact whole-head scans spanning tumors, resection cavities, aging WMH, MS plaques, chronic stroke, and FCD Type II); adds parametric & real-mask-transplanted `BIOLOGICAL_PRE` lesion injection (`LesionConfig`, diffeomorphic tumor mass effect `min det(J) = 0.180`, non-monotone `T1w → FLAIR/T2w` contrast overrides, bit-exact `ghibli replay`) plus **lesion-masked IQMs (`exclude_mask`)** that slash artifact-free pathology FPR (`80 cm³` tumor `41.7% → 8.3%`, `105 cm³` stroke `25.0% → 0.0%`) and cut 6-site clinical WMH selection bias **`2.4×`** (`-6.47% → -2.73%`), externally verified on `20` real + `18` synthetic scans via official containerized `MRIQC 24.0.2`.
 
-See [benchmarks/README.md](benchmarks/README.md) for the complete Stage 1A–3B tables and all 15 tracked aggregate reference baselines under [`benchmarks/references/`](benchmarks/references/).
+See [benchmarks/README.md](benchmarks/README.md) for the complete Stage 1A–3B tables and all 16 tracked aggregate reference baselines under [`benchmarks/references/`](benchmarks/references/).
 
 ---
 

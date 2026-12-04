@@ -461,11 +461,16 @@ Tracked in [`references/stage3a_real_lesion_audit.json`](references/stage3a_real
    - **3A-3 (Downstream 6-Site Clinical WMH Cohort & Selection Bias):** `Raw MR-ART QC` rejects `100%` of multi-site scans; `Mode B W-BLR` recovers **`100%` motion sensitivity**, and **lesion-masked `W-BLR`** cuts clinical WMH selection bias **`2.4×`** (`-6.47% → -2.73%`) and clean WMH FPR (`14.8% → 11.1%`).
    - **3A-4 (Paired Pre-Op Tumor → Post-Op Resection Cavity + `Trio → Prisma` Upgrade):** Mirrors real paired `EPISURG` (`n = 40`, `ΔBPF = -0.0087`) and `BTC` (`n = 19`, `ΔBPF = -0.0121`) surgical transitions while achieving **`ROC-AUC = 1.000`** post-op motion detection.
    - **Part E (Independent Official Containerized `MRIQC 24.0.2` Synthetic Audit, `18/18` scans):** `ghibli ↔ MRIQC` parity reaches `inu_range ρ = +0.979`, `cnr +0.969`, `fwhm_avg +0.748`; disjoint official-MRIQC `LR` & `HGB` classifiers exhibit **`0.0%` FPR across all 12 artifact-free synthetic lesion scans** (while `wmh25` triples `P(Artifact)` `0.112 → 0.338`, mirroring real `WMH 2017`) and **`100%` detection on `tumor45 + motion_3d` (`P = 0.999`)**.
+3. **5-Scanner `WMH 2017` Unseen-Site Transfer Extension (`08c_stage3a_wmh_5scanner_transfer.py` → [`references/stage3a_wmh_5scanner_transfer.json`](references/stage3a_wmh_5scanner_transfer.json), `n = 170` patients, `340` scans across `5` clinical scanners incl. unseen `GE 1.5T` & `Philips VU PET/MR`):**
+   - Non-monotone WMH contrast holds across all field strengths (`GE 1.5T`: `T1w 0.811× / FLAIR 1.923×`; `Philips PET/MR`: `0.942× / 1.929×`).
+   - Pooled 5-scanner `CovBat_WMH` slashes `T1w Site η²` **`267×`** (`0.641 → 0.0024`, `RF AUC 0.999 → 0.749`) while preserving `cjv ↔ WMH vol` (`0.447 → 0.540`), and `WBLR_WMH` achieves the lowest `FLAIR Site RF AUC` (`0.707`) while orthogonalizing `Z`-scores against WMH load (`ρ = +0.025 / +0.044`).
+   - Strict 3-training-scanner → 5-test-scanner (`n = 85` held-out, `n_cal = 5`) Mode B `W-BLR` transfer cuts `T1w Site η²` `6.8×` (`0.658 → 0.096`) and `FLAIR Site η²` `4.6×` (`0.576 → 0.124`), slashing zero-shot `MR-ART HGB` FPR on unseen **`GE 1.5T` (`100% → 10%`)** and **`Philips PET/MR` (`70% → 10%`)** while confirming residual `WMH vol ↔ wblr_prob_LR` selection bias (`ρ = +0.27 to +0.55` across 4/5 scanners).
 
 ### Quickstart (Stage 3A)
 
 ```bash
-uv run --no-sync python benchmarks/stage3a_fetch_lesion_datasets.py --workers 8
+uv run --no-sync python benchmarks/stage3a_fetch_lesion_datasets.py --workers 8 --include-wmh-test
 uv run --no-sync python benchmarks/08a_stage3a_real_lesion_audit.py --workers 8 --run-mriqc --mriqc-nprocs 6
 uv run --no-sync python benchmarks/08b_stage3a_lesion_simulation_and_full_circle.py --workers 6 --run-mriqc --mriqc-nprocs 6
+uv run --no-sync python benchmarks/08c_stage3a_wmh_5scanner_transfer.py --workers 8
 ```

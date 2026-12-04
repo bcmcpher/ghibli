@@ -276,8 +276,9 @@ def fetch_ds004199_fcd(out_dir: Path, n_per_group: int, workers: int) -> dict:
     return res
 
 
-def fetch_wmh_2017(out_dir: Path, workers: int) -> dict:
-    print(f"\n=== Staging MICCAI 2017 WMH training (60 subjects, 3 vendors) -> {out_dir} ===", flush=True)
+def fetch_wmh_2017(out_dir: Path, workers: int, include_test: bool = False) -> dict:
+    split_lbl = "training + test (170 subjects, 5 scanners)" if include_test else "training (60 subjects, 3 vendors)"
+    print(f"\n=== Staging MICCAI 2017 WMH {split_lbl} -> {out_dir} ===", flush=True)
     req = urllib.request.Request(
         "https://dataverse.nl/api/datasets/:persistentId/?persistentId=doi:10.34894/AECRSD",
         headers=UA,
@@ -291,8 +292,11 @@ def fetch_wmh_2017(out_dir: Path, workers: int) -> dict:
         fname = df["filename"]
         fid = df["id"]
         sz = df.get("filesize")
-        # Keep root files + full training/ (60 subjects, 3 vendors) + additional_annotations/
-        if dlabel == "" or dlabel.startswith("training") or dlabel.startswith("additional_annotations"):
+        # Keep root files + training/ + additional_annotations/ (+ optional test/ unseen scanners)
+        keep = dlabel == "" or dlabel.startswith("training") or dlabel.startswith("additional_annotations")
+        if include_test and dlabel.startswith("test"):
+            keep = True
+        if keep:
             rel = Path(dlabel) / fname if dlabel else Path(fname)
             url = f"https://dataverse.nl/api/access/datafile/{fid}"
             jobs.append((url, out_dir / rel, sz))
@@ -346,6 +350,7 @@ def main() -> None:
     ap.add_argument("--out-root", type=Path, default=Path("/media/data/qc-studio/data/lesions"))
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--only", nargs="*", default=None, help="Optional subset of dataset keys to run")
+    ap.add_argument("--include-wmh-test", action="store_true", help="Also pull WMH 2017 test/ (5 scanners, +5.67 GB)")
     args = ap.parse_args()
 
     out_root: Path = args.out_root
@@ -359,7 +364,7 @@ def main() -> None:
         ("ds007045_gbm", lambda: fetch_ds007045_gbm(out_root / "ds007045_gbm", 30, args.workers)),
         ("ds004884_arc_stroke", lambda: fetch_ds004884_arc(out_root / "ds004884_arc_stroke", 40, args.workers)),
         ("ds004199_bonn_fcd", lambda: fetch_ds004199_fcd(out_root / "ds004199_bonn_fcd", 40, args.workers)),
-        ("wmh_2017", lambda: fetch_wmh_2017(out_root / "wmh_2017", args.workers)),
+        ("wmh_2017", lambda: fetch_wmh_2017(out_root / "wmh_2017", args.workers, include_test=args.include_wmh_test)),
         (
             "mslesseg",
             lambda: fetch_figshare_article(

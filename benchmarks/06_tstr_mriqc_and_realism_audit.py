@@ -56,10 +56,17 @@ import pandas as pd
 from joblib import Parallel, delayed
 from scipy import stats
 from sklearn.decomposition import PCA
+from sklearn.linear_model import Ridge
 from sklearn.metrics import cohen_kappa_score, f1_score, roc_auc_score
+from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from ghibli.config import SiteProfileConfig
+from ghibli.harmonization.combat import (
+    fit_transform_covbat_split,
+    harmonize_combat,
+    harmonize_covbat,
+)
 from ghibli.harmonization.normative import transfer_normative_zscores
 from ghibli.io.bids import BIDSScan, discover_bids_scans
 from ghibli.iqm.functional import extract_functional_iqms
@@ -417,16 +424,42 @@ def run_analysis1_and_3_tstr_and_realism(
     mrart_all = mrart_df.copy().reset_index(drop=True)
     mrart_all["site_id"] = "MRART_Prisma"
 
-    # Evaluate Raw, Iter-Pseudo CovBat, and W-BLR Transfer (Iter-Pseudo) from ON-Harmony Synth -> Real MR-ART
+    # Evaluate Raw, Balanced CovBat, Quantile-Anchored Iter-Pseudo CovBat, Iter-Pseudo CovBat, and W-BLR Transfer
     common = ["subject", "site_id", "score", *features]
     comb_x = pd.concat(
         [syn_onh[common].assign(is_src=True), mrart_all[common].assign(is_src=False)],
         ignore_index=True,
     )
     src_m = comb_x["is_src"].to_numpy(dtype=bool)
+    cb_bal = harmonize_covbat(comb_x, features, site_col="site_id")
     cb_iter = s2c._iterative_pseudo_clean_harmonize(comb_x, features, src_m, "covbat")
 
-    # Mode B W-BLR Transfer (Iter-Pseudo) from ON-Harmony Synth -> Real MR-ART
+    # Quantile-anchored zero-label pseudo-clean CovBat (matches Stage 2G: selects cleanest 35% of target
+    # scans by rank rather than an uncalibrated raw probability cutoff)
+    df_q = comb_x.copy()
+    cur_h = harmonize_combat(df_q, features, site_col="site_id")
+    for _rd in range(2):
+        s_h = cur_h[src_m]
+        t_h = cur_h[~src_m]
+        clf_q = s2c._make_clf("lr")
+        clf_q.fit(s_h[features].to_numpy(dtype=np.float64), s_h["score"].to_numpy(dtype=int))
+        p_cl = clf_q.predict_proba(t_h[features].to_numpy(dtype=np.float64))[:, 0]
+        k_q = max(15, int(round(0.35 * len(t_h))))
+        top_idx = np.argsort(-p_cl)[:k_q]
+        tgt_clean = np.zeros(len(t_h), dtype=bool)
+        tgt_clean[top_idx] = True
+        anchor_m = np.zeros(len(df_q), dtype=bool)
+        anchor_m[src_m] = df_q.loc[src_m, "score"].to_numpy(dtype=int) == 1
+        anchor_m[~src_m] = tgt_clean
+        _, cur_h = fit_transform_covbat_split(
+            df_q.loc[anchor_m].reset_index(drop=True),
+            df_q.reset_index(drop=True),
+            features,
+            site_col="site_id",
+        )
+    cb_q_iter = cur_h
+
+    # Mode B W-BLR Transfer (Quantile-Anchored Iter-Pseudo) from ON-Harmony Synth -> Real MR-ART
     src_clean_m = syn_onh["score"].to_numpy(dtype=int) == 1
     sz0, tz0 = transfer_normative_zscores(
         syn_onh[common],
@@ -439,11 +472,9 @@ def run_analysis1_and_3_tstr_and_realism(
     clf_r0 = s2c._make_clf("lr")
     clf_r0.fit(sz0[features].to_numpy(dtype=np.float64), sz0["score"].to_numpy(dtype=int))
     p_clean = clf_r0.predict_proba(tz0[features].to_numpy(dtype=np.float64))[:, 0]
-    tgt_anchor = p_clean >= 0.45
-    if int(tgt_anchor.sum()) < max(10, int(0.25 * len(mrart_all))):
-        top_k = np.argsort(-p_clean)[: max(10, int(0.25 * len(mrart_all)))]
-        tgt_anchor = np.zeros(len(mrart_all), dtype=bool)
-        tgt_anchor[top_k] = True
+    k_w = max(15, int(round(0.35 * len(mrart_all))))
+    tgt_anchor = np.zeros(len(mrart_all), dtype=bool)
+    tgt_anchor[np.argsort(-p_clean)[:k_w]] = True
     sz_wblr, tz_wblr = transfer_normative_zscores(
         syn_onh[common],
         mrart_all[common],
@@ -456,11 +487,13 @@ def run_analysis1_and_3_tstr_and_realism(
     tstr_cross: dict[str, Any] = {}
     for st_name, (s_df, t_df) in [
         ("raw", (syn_onh, mrart_all)),
+        ("covbat_balanced", (cb_bal[cb_bal["is_src"]].reset_index(drop=True), cb_bal[~cb_bal["is_src"]].reset_index(drop=True))),
+        ("covbat_quantile_pseudo", (cb_q_iter[cb_q_iter["is_src"]].reset_index(drop=True), cb_q_iter[~cb_q_iter["is_src"]].reset_index(drop=True))),
         ("covbat_iter_pseudo", (cb_iter[cb_iter["is_src"]].reset_index(drop=True), cb_iter[~cb_iter["is_src"]].reset_index(drop=True))),
         ("wblr_transfer_iter", (sz_wblr, tz_wblr)),
     ]:
         st_res: dict[str, Any] = {}
-        for m_name in ("lr", "hgb"):
+        for m_name in ("lr", "rf", "hgb"):
             clf = s2c._make_clf(m_name)
             clf.fit(s_df[features].to_numpy(dtype=np.float64), s_df["score"].to_numpy(dtype=int))
             st_res[m_name] = _score_clf(clf, t_df, features)
@@ -582,6 +615,133 @@ def run_analysis1_and_3_tstr_and_realism(
         "mean_wasserstein_z": mean_w1,
     }
     return analysis1, analysis3, real_z, syn_z
+
+
+def run_analysis1d_4d_tstr() -> dict[str, Any]:
+    """Analysis 1D: Symmetric 4D Zero-Shot TSTR (Sim BOLD -> Real SRPBS; Sim DWI -> Real SPINS)."""
+    out: dict[str, Any] = {}
+
+    # 1. BOLD TSTR: Train strictly on synthetic 6-site Sim BOLD (n=72) -> test zero-shot on 405 Real SRPBS BOLD scans
+    sim_b_p = REPO_ROOT / "benchmark_output" / "03_harmonization_benchmark" / "sim_bold" / "manifest.tsv"
+    srpbs_b_p = REPO_ROOT / "benchmark_output" / "03a_empirical_site_variance" / "srpbs_bold_iqms.tsv"
+    srpbs_mriqc_p = DEFAULT_DATA_ROOT / "srpbs" / "SRPBS_TS" / "QC" / "group_bold.tsv"
+    if sim_b_p.exists() and srpbs_b_p.exists() and srpbs_mriqc_p.exists():
+        sb_syn = pd.read_csv(sim_b_p, sep="\t")
+        sb_real = pd.read_csv(srpbs_b_p, sep="\t")
+        sb_mq = pd.read_csv(srpbs_mriqc_p, sep="\t")
+        sb_real["bids_key"] = sb_real["scan_id"].astype(str).str.replace(".nii.gz", "", regex=False)
+        sb_mq["bids_key"] = sb_mq["bids_name"].astype(str).str.replace(".nii.gz", "", regex=False)
+        sb_m = sb_real.merge(sb_mq[["bids_key", "fd_mean", "dvars_nstd", "tsnr", "aqi"]], on="bids_key", how="inner")
+
+        bold_feats = [
+            c for c in [
+                "iqm_snr", "iqm_efc", "iqm_fber", "iqm_fwhm_avg", "iqm_gsr_x", "iqm_gsr_y",
+                "iqm_tsnr", "iqm_tsnr_iqr", "iqm_dvars_nstd", "iqm_dvars_std", "iqm_dvars_vstd",
+                "iqm_fd_mean", "iqm_aqi", "iqm_aor", "iqm_global_signal_cv", "iqm_temporal_drift_slope",
+            ]
+            if c in sb_syn.columns and c in sb_m.columns
+        ]
+        tr_b = sb_syn.dropna(subset=[*bold_feats, "sev_motion_4d"]).reset_index(drop=True)
+        te_b = sb_m.dropna(subset=[*bold_feats, "fd_mean", "dvars_nstd"]).reset_index(drop=True)
+
+        X_tr_raw = tr_b[bold_feats].to_numpy(dtype=np.float64)
+        X_te_raw = te_b[bold_feats].to_numpy(dtype=np.float64)
+        y_mot = tr_b["sev_motion_4d"].to_numpy(dtype=np.float64)
+        y_bur = tr_b["defect_burden"].to_numpy(dtype=np.float64)
+
+        bold_res: dict[str, Any] = {
+            "n_synth_train": int(len(tr_b)),
+            "n_real_srpbs_test": int(len(te_b)),
+            "n_features": int(len(bold_feats)),
+        }
+        comb_b = pd.concat(
+            [
+                tr_b[["site_id", *bold_feats]].assign(is_src=True),
+                te_b[["site_id", *bold_feats]].assign(is_src=False),
+            ],
+            ignore_index=True,
+        )
+        comb_b_cb = harmonize_combat(comb_b, bold_feats, site_col="site_id")
+        for tag, Xtr, Xte in [
+            ("raw", X_tr_raw, X_te_raw),
+            (
+                "combat_harmonized",
+                comb_b_cb.loc[comb_b_cb["is_src"], bold_feats].to_numpy(dtype=np.float64),
+                comb_b_cb.loc[~comb_b_cb["is_src"], bold_feats].to_numpy(dtype=np.float64),
+            ),
+        ]:
+            reg_mot = Pipeline([("sc", StandardScaler()), ("r", Ridge(alpha=5.0))]).fit(Xtr, y_mot)
+            pred_mot = reg_mot.predict(Xte)
+            reg_bur = Pipeline([("sc", StandardScaler()), ("r", Ridge(alpha=5.0))]).fit(Xtr, y_bur)
+            pred_bur = reg_bur.predict(Xte)
+
+            fd_real = te_b["fd_mean"].to_numpy(dtype=np.float64)
+            dv_real = te_b["dvars_nstd"].to_numpy(dtype=np.float64)
+            tsnr_real = te_b["tsnr"].to_numpy(dtype=np.float64)
+            aqi_real = te_b["aqi"].to_numpy(dtype=np.float64)
+            hi_fd_02 = (fd_real >= 0.20).astype(int)
+            hi_fd_q75 = (fd_real >= float(np.quantile(fd_real, 0.75))).astype(int)
+
+            bold_res[tag] = {
+                "pred_motion_vs_mriqc_fd_rho": round(float(stats.spearmanr(pred_mot, fd_real).statistic), 4),
+                "pred_motion_vs_mriqc_dvars_rho": round(float(stats.spearmanr(pred_mot, dv_real).statistic), 4),
+                "pred_motion_vs_mriqc_aqi_rho": round(float(stats.spearmanr(pred_mot, aqi_real).statistic), 4),
+                "pred_burden_vs_neg_mriqc_tsnr_rho": round(float(stats.spearmanr(pred_bur, -tsnr_real).statistic), 4),
+                "auc_detect_fd_gt_02mm": round(float(roc_auc_score(hi_fd_02, pred_mot)), 4)
+                if len(np.unique(hi_fd_02)) == 2
+                else None,
+                "auc_detect_top_quartile_fd": round(float(roc_auc_score(hi_fd_q75, pred_mot)), 4),
+            }
+        out["bold_sim_to_real_srpbs"] = bold_res
+
+    # 2. DWI TSTR: Train strictly on synthetic 6-site Sim DWI (n=72) -> test zero-shot on 30 Real SPINS DWI scans (QSIPrep + FSL eddy)
+    sim_d_p = REPO_ROOT / "benchmark_output" / "03_harmonization_benchmark" / "sim_dwi" / "manifest.tsv"
+    spins_d_p = REPO_ROOT / "benchmark_output" / "04e_spins_qsiprep_dwi_alignment" / "spins_qsiprep_merged.tsv"
+    if sim_d_p.exists() and spins_d_p.exists():
+        sd_syn = pd.read_csv(sim_d_p, sep="\t")
+        sd_real = pd.read_csv(spins_d_p, sep="\t")
+        dwi_feats = [
+            c for c in [
+                "iqm_raw_neighbor_corr", "iqm_raw_num_bad_slices", "iqm_raw_coherence_index",
+                "iqm_raw_b0_snr", "iqm_snr_shell_high", "iqm_piesno_sigma", "iqm_efc_b0",
+                "iqm_gsr_y_b0", "iqm_fwhm_avg_b0", "iqm_mean_fd", "iqm_max_fd",
+            ]
+            if c in sd_syn.columns and c in sd_real.columns
+        ]
+        tr_d = sd_syn.dropna(subset=[*dwi_feats, "defect_burden"]).reset_index(drop=True)
+        te_d = sd_real.dropna(subset=[*dwi_feats, "t1_neighbor_corr", "CNR1_median", "mean_fd"]).reset_index(drop=True)
+        X_tr_d = tr_d[dwi_feats].to_numpy(dtype=np.float64)
+        X_te_d = te_d[dwi_feats].to_numpy(dtype=np.float64)
+        y_bur_d = tr_d["defect_burden"].to_numpy(dtype=np.float64)
+        y_mot_d = tr_d["sev_motion_4d"].to_numpy(dtype=np.float64)
+
+        reg_bd = Pipeline([("sc", StandardScaler()), ("r", Ridge(alpha=5.0))]).fit(X_tr_d, y_bur_d)
+        pred_bd = reg_bd.predict(X_te_d)
+        reg_md = Pipeline([("sc", StandardScaler()), ("r", Ridge(alpha=5.0))]).fit(X_tr_d, y_mot_d)
+        pred_md = reg_md.predict(X_te_d)
+
+        is_pre_upgrade = te_d["site_id"].astype(str).isin(["MRC", "CMH", "ZHH"]).astype(int).to_numpy()
+        out["dwi_sim_to_real_spins_qsiprep"] = {
+            "n_synth_train": int(len(tr_d)),
+            "n_real_spins_test": int(len(te_d)),
+            "n_features": int(len(dwi_feats)),
+            "pred_burden_vs_neg_qsiprep_t1_ndc_rho": round(
+                float(stats.spearmanr(pred_bd, -te_d["t1_neighbor_corr"].to_numpy()).statistic), 4
+            ),
+            "pred_burden_vs_neg_eddy_cnr1_rho": round(
+                float(stats.spearmanr(pred_bd, -te_d["CNR1_median"].to_numpy()).statistic), 4
+            ),
+            "pred_motion_vs_eddy_mean_fd_rho": round(
+                float(stats.spearmanr(pred_md, te_d["mean_fd"].to_numpy()).statistic), 4
+            ),
+            "auc_detect_pre_upgrade_noisier_scanner": round(
+                float(roc_auc_score(is_pre_upgrade, pred_bd)), 4
+            )
+            if len(np.unique(is_pre_upgrade)) == 2
+            else None,
+        }
+
+    return out
 
 
 def plot_visual_contact_sheet(mrart_dir: Path, out_path: Path) -> None:
@@ -870,6 +1030,8 @@ def main() -> None:
     analysis1, analysis3, real_z, syn_z = run_analysis1_and_3_tstr_and_realism(
         s2b, s2c, mrart_df, cal_df, oh_dir, features, args.out_dir, workers=args.workers
     )
+    print("[Analysis 1D] Running 4D Zero-Shot TSTR (Sim BOLD -> SRPBS; Sim DWI -> SPINS QSIPrep)...", flush=True)
+    analysis1["tstr_4d_multimodal"] = run_analysis1d_4d_tstr()
 
     print("[Analysis 2] Parsing official MRIQC 24.0.2 outputs on ghibli ramps...", flush=True)
     analysis2 = analyze_mriqc_audit(args.out_dir)
@@ -910,9 +1072,13 @@ def main() -> None:
         )
     print("Analysis 1B — 100% Cross-Cohort TSTR (ON-Harmony Clean + ghibli -> ALL 436 Real MR-ART):")
     for st, d_st in analysis1["tstr_cross_cohort_onh_to_mrart"]["stages"].items():
-        for m in ("lr", "hgb"):
-            r = d_st[m]
-            print(f"  {st:18s} {m:3s} | F1={r['macro_f1']:.3f} QWK={r['qwk']:.3f} AUC1v23={r['auc_1v23']:.3f} AUC3v12={r['auc_3v12']:.3f}")
+        for m in ("lr", "rf", "hgb"):
+            if m in d_st:
+                r = d_st[m]
+                print(f"  {st:22s} {m:3s} | F1={r['macro_f1']:.3f} QWK={r['qwk']:.3f} AUC1v23={r['auc_1v23']:.3f} AUC3v12={r['auc_3v12']:.3f}")
+    if "tstr_4d_multimodal" in analysis1:
+        print("\nAnalysis 1D — 4D Zero-Shot TSTR (BOLD -> SRPBS MRIQC; DWI -> SPINS QSIPrep/eddy):")
+        print(" ", json.dumps(analysis1["tstr_4d_multimodal"], indent=2))
     print("\nAnalysis 3 — Standardized Wasserstein-1 Distance (Mean across 7 Primary IQMs):")
     print(" ", analysis3["mean_wasserstein_z"])
     if analysis2 is not None:

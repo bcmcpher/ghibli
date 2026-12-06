@@ -330,6 +330,46 @@ def _worker_iqm_job(job: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _worker_iqm_masked_job(job: dict[str, Any]) -> dict[str, Any]:
+    """Extract lesion-masked (`exclude_mask`) blind ghibli IQMs on one mask-bearing real T1w scan."""
+    t0 = time.time()
+    out: dict[str, Any] = {
+        "cohort": job["cohort"],
+        "pathology": job["pathology"],
+        "group": job["group"],
+        "subject": job["subject"],
+        "site": job.get("site", job["cohort"]),
+        "modality": job["modality"],
+        "scan_path": job["scan_path"],
+        "mask_path": job.get("mask_path", ""),
+    }
+    try:
+        vol, aff, zooms = _load_ras(Path(job["scan_path"]))
+        m_data, m_aff, _ = _load_ras(Path(job["mask_path"]))
+        m_vals = job.get("mask_label_vals", [1])
+        res_mask = _resample_mask_to_target(m_data, m_aff, vol.shape, aff)
+        excl = np.isin(res_mask, m_vals)
+        icv, _, _ = _resolve_icv_mask(vol, aff, modality=job["modality"], icv_mask=None, device="cpu")
+        iqms = extract_structural_iqms(
+            vol,
+            zooms=zooms,
+            affine=aff,
+            modality=job["modality"],
+            icv_mask=icv,
+            exclude_mask=excl if np.any(excl) else None,
+            device="cpu",
+        )
+        for k, v in iqms.items():
+            out[f"iqm_{k}"] = float(v)
+        out["masked_voxels"] = int(excl.sum())
+        out["elapsed_s"] = round(time.time() - t0, 2)
+        out["status"] = "ok"
+    except Exception as e:
+        out["status"] = f"error: {e}"
+        out["elapsed_s"] = round(time.time() - t0, 2)
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Cohort Discovery Builders
 # ---------------------------------------------------------------------------
@@ -1377,10 +1417,89 @@ def main() -> None:
     print("\n[Part B/C] Running frozen MR-ART QC FPR audit & WMH 2017 multi-vendor harmonization...", flush=True)
     mrart_models, mrart_full, mrart_clean = fit_mrart_qc_models()
     qc_res = evaluate_cohort_qc_fpr(iqm_df, mrart_models, mrart_full, mrart_clean)
+
+    # Part B2: Real focal-pathology lesion-masked (`exclude_mask`) QC audit on non-aging cohorts
+    focal_cohorts = ("ds001226_btc_preop", "episurg", "ds004884_arc_stroke", "ds004199_bonn_fcd")
+    masked_jobs = [
+        j
+        for coh in focal_cohorts
+        for j in iqm_jobs.get(coh, [])
+        if j.get("modality") == "T1w" and j.get("pathology") != "control" and j.get("mask_path")
+    ]
+    masked_cache = OUT_DIR / "masked_focal_iqms.tsv"
+    if masked_cache.exists() and len(pd.read_csv(masked_cache, sep="\t")) >= len(masked_jobs) - 2 and masked_jobs:
+        print(f"[Part B2] Reusing cached lesion-masked focal IQMs ({masked_cache.name})", flush=True)
+        masked_focal_df = pd.read_csv(masked_cache, sep="\t")
+    elif masked_jobs:
+        t0_m = time.time()
+        print(f"[Part B2] Extracting lesion-masked (`exclude_mask`) IQMs on {len(masked_jobs)} real focal-lesion scans...", flush=True)
+        m_rows: list[dict[str, Any]] = []
+        with ProcessPoolExecutor(max_workers=args.workers) as ex:
+            futs = [ex.submit(_worker_iqm_masked_job, j) for j in masked_jobs]
+            for idx, fut in enumerate(as_completed(futs), 1):
+                m_rows.append(fut.result())
+                if idx % 20 == 0 or idx == len(masked_jobs):
+                    print(f"  [Part B2] {idx}/{len(masked_jobs)} focal scans ({time.time() - t0_m:.0f}s)", flush=True)
+        masked_focal_df = pd.DataFrame(m_rows)
+        masked_focal_df.to_csv(masked_cache, sep="\t", index=False)
+    else:
+        masked_focal_df = pd.DataFrame()
+
+    focal_masked_audit: dict[str, Any] = {}
+    if not masked_focal_df.empty:
+        mf_ok = masked_focal_df[masked_focal_df["status"] == "ok"].copy()
+        # Build paired table for focal cohorts where controls stay unmasked and lesion scans use masked IQMs
+        iqm_masked_combined = iqm_df[iqm_df["cohort"].isin(focal_cohorts)].copy().reset_index(drop=True)
+        iqm_cols_m = [c for c in mf_ok.columns if c.startswith("iqm_") and c in iqm_masked_combined.columns]
+        key_map = mf_ok.set_index(["cohort", "group", "subject"])[iqm_cols_m].to_dict(orient="index")
+        n_replaced = 0
+        for row_i, r in iqm_masked_combined.iterrows():
+            k = (r["cohort"], r["group"], r["subject"])
+            if k in key_map:
+                for col_m, val_m in key_map[k].items():
+                    iqm_masked_combined.at[row_i, col_m] = val_m
+                n_replaced += 1
+        qc_masked_res = evaluate_cohort_qc_fpr(iqm_masked_combined, mrart_models, mrart_full, mrart_clean)
+        comp_by_cohort: dict[str, Any] = {}
+        for coh in focal_cohorts:
+            if coh not in qc_res["cohorts"] or coh not in qc_masked_res["cohorts"]:
+                continue
+            u_c = qc_res["cohorts"][coh]
+            m_c = qc_masked_res["cohorts"][coh]
+            grp_comp: dict[str, Any] = {}
+            for grp, u_g in u_c["groups"].items():
+                if grp not in m_c["groups"]:
+                    continue
+                m_g = m_c["groups"][grp]
+                grp_comp[grp] = {
+                    "n": u_g["n"],
+                    "pathology": u_g["pathology"],
+                    "median_lesion_cm3": u_g["median_lesion_cm3"],
+                    "unmasked_cjv": u_g["mean_cjv"],
+                    "masked_cjv": m_g["mean_cjv"],
+                    "unmasked_inu_range": u_g["mean_inu_range"],
+                    "masked_inu_range": m_g["mean_inu_range"],
+                    "unmasked_wblr_fpr_LR": u_g.get("wblr_fpr_LR"),
+                    "masked_wblr_fpr_LR": m_g.get("wblr_fpr_LR"),
+                    "unmasked_wblr_fpr_HGB": u_g.get("wblr_fpr_HGB"),
+                    "masked_wblr_fpr_HGB": m_g.get("wblr_fpr_HGB"),
+                    "unmasked_wblr_prob_LR": u_g.get("wblr_prob_LR"),
+                    "masked_wblr_prob_LR": m_g.get("wblr_prob_LR"),
+                }
+            comp_by_cohort[coh] = {
+                "groups": grp_comp,
+                "unmasked_lesion_vol_spearman": u_c.get("lesion_vol_spearman", {}),
+                "masked_lesion_vol_spearman": m_c.get("lesion_vol_spearman", {}),
+            }
+        focal_masked_audit = {
+            "n_focal_scans_masked": int(n_replaced),
+            "cohorts": comp_by_cohort,
+        }
+
     wmh_res = run_wmh_multivendor_harmonization(iqm_df)
 
     mriqc_res: dict[str, Any] = {"skipped": True}
-    if args.run_mriqc:
+    if args.run_mriqc or (OUT_DIR / "mriqc_real_out" / "group_T1w.tsv").exists():
         mriqc_res = run_targeted_mriqc_real_audit(iqm_df, nprocs=args.mriqc_nprocs)
 
     fig_path = plot_real_audit_figure(phys_df, qc_res, wmh_res)
@@ -1393,6 +1512,7 @@ def main() -> None:
         "n_iqm_scans": int(len(iqm_df)),
         "empirical_lesion_physics": physics_summary,
         "real_qc_fpr_audit": qc_res,
+        "focal_lesion_masked_qc_audit": focal_masked_audit,
         "wmh_multivendor_harmonization": wmh_res,
         "official_mriqc24_real_audit": mriqc_res,
         "figure": str(fig_path.relative_to(REPO_ROOT)),

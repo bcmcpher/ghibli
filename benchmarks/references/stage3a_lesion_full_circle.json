@@ -277,8 +277,8 @@
           "n_scans": 12,
           "motion_auc_unmasked_LR": 0.8125,
           "motion_auc_masked_LR": 0.8125,
-          "motion_auc_unmasked_HGB": 0.875,
-          "motion_auc_masked_HGB": 1.0,
+          "motion_auc_unmasked_HGB": 0.9375,
+          "motion_auc_masked_HGB": 0.9062,
           "clean_cjv_unmasked": 0.8375,
           "clean_cjv_masked": 0.8182,
           "defacing_ant_inf_zero_clean": 0.4955,
@@ -286,10 +286,10 @@
         },
         "ms_plaque": {
           "n_scans": 12,
-          "motion_auc_unmasked_LR": 0.6562,
-          "motion_auc_masked_LR": 0.6562,
-          "motion_auc_unmasked_HGB": 0.6875,
-          "motion_auc_masked_HGB": 0.6875,
+          "motion_auc_unmasked_LR": 0.4688,
+          "motion_auc_masked_LR": 0.4688,
+          "motion_auc_unmasked_HGB": 0.7188,
+          "motion_auc_masked_HGB": 0.7188,
           "clean_cjv_unmasked": 0.7797,
           "clean_cjv_masked": 0.7797,
           "defacing_ant_inf_zero_clean": 0.8297,
@@ -297,10 +297,10 @@
         },
         "resection_cavity": {
           "n_scans": 12,
-          "motion_auc_unmasked_LR": 0.625,
-          "motion_auc_masked_LR": 0.625,
-          "motion_auc_unmasked_HGB": 0.5,
-          "motion_auc_masked_HGB": 0.4688,
+          "motion_auc_unmasked_LR": 0.6562,
+          "motion_auc_masked_LR": 0.6562,
+          "motion_auc_unmasked_HGB": 0.625,
+          "motion_auc_masked_HGB": 0.625,
           "clean_cjv_unmasked": 0.6774,
           "clean_cjv_masked": 0.6772,
           "defacing_ant_inf_zero_clean": 0.7724,
@@ -308,10 +308,10 @@
         },
         "stroke": {
           "n_scans": 12,
-          "motion_auc_unmasked_LR": 0.5938,
-          "motion_auc_masked_LR": 0.5938,
-          "motion_auc_unmasked_HGB": 1.0,
-          "motion_auc_masked_HGB": 0.9062,
+          "motion_auc_unmasked_LR": 0.6875,
+          "motion_auc_masked_LR": 0.6562,
+          "motion_auc_unmasked_HGB": 0.9062,
+          "motion_auc_masked_HGB": 0.875,
           "clean_cjv_unmasked": 0.804,
           "clean_cjv_masked": 0.7874,
           "defacing_ant_inf_zero_clean": 0.8594,
@@ -319,10 +319,10 @@
         },
         "tumor": {
           "n_scans": 12,
-          "motion_auc_unmasked_LR": 0.9062,
-          "motion_auc_masked_LR": 0.9375,
-          "motion_auc_unmasked_HGB": 0.6875,
-          "motion_auc_masked_HGB": 0.7812,
+          "motion_auc_unmasked_LR": 0.9375,
+          "motion_auc_masked_LR": 0.9688,
+          "motion_auc_unmasked_HGB": 0.7812,
+          "motion_auc_masked_HGB": 0.9375,
           "clean_cjv_unmasked": 0.8566,
           "clean_cjv_masked": 0.8504,
           "defacing_ant_inf_zero_clean": 0.7402,
@@ -346,15 +346,15 @@
   "exp3a3_downstream_wmh_and_selection_bias": {
     "n_scans": 36,
     "clean_baseline_dice": 0.3815,
-    "corrupted_mean_dice": 0.6238,
+    "corrupted_mean_dice": 0.6062,
     "uncorrupted_mean_dice": 0.5217,
     "pipelines": {
       "No_QC": {
         "n_retained": 36,
         "motion_sensitivity": 0.0,
         "clean_wmh_fpr": 0.0,
-        "retained_mean_dice": 0.5472,
-        "retained_vol_mae_cm3": 14.251,
+        "retained_mean_dice": 0.5428,
+        "retained_vol_mae_cm3": 14.348,
         "wmh_selection_bias_pct": 0.0
       },
       "Raw_MRART_QC": {
@@ -411,9 +411,9 @@
     "n_scans": 18,
     "ghibli_vs_mriqc24_spearman": {
       "cjv": 0.6491,
-      "cnr": 0.969,
+      "cnr": 0.967,
       "efc": 0.1982,
-      "inu_range": 0.9788,
+      "inu_range": 0.9644,
       "fwhm_avg": 0.7482
     },
     "by_condition": {
@@ -503,7 +503,7 @@
         "mriqc_prob_LR": 0.9986,
         "mriqc_fpr_LR": 1.0,
         "mriqc_fpr_HGB": 1.0,
-        "ghibli_cjv": 0.6421
+        "ghibli_cjv": 0.6327
       },
       "wmh25": {
         "n": 2,

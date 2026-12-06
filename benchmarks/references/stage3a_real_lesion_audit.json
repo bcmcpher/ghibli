@@ -927,6 +927,243 @@
     },
     "wblr_notes": {}
   },
+  "focal_lesion_masked_qc_audit": {
+    "n_focal_scans_masked": 145,
+    "cohorts": {
+      "ds001226_btc_preop": {
+        "groups": {
+          "control": {
+            "n": 11,
+            "pathology": "control",
+            "median_lesion_cm3": 0.0,
+            "unmasked_cjv": 0.7983,
+            "masked_cjv": 0.7983,
+            "unmasked_inu_range": 0.2487,
+            "masked_inu_range": 0.2487,
+            "unmasked_wblr_fpr_LR": 0.1818,
+            "masked_wblr_fpr_LR": 0.1818,
+            "unmasked_wblr_fpr_HGB": 0.0,
+            "masked_wblr_fpr_HGB": 0.0,
+            "unmasked_wblr_prob_LR": 0.2465,
+            "masked_wblr_prob_LR": 0.2465
+          },
+          "glioma": {
+            "n": 11,
+            "pathology": "tumor",
+            "median_lesion_cm3": 13.915,
+            "unmasked_cjv": 0.7804,
+            "masked_cjv": 0.7792,
+            "unmasked_inu_range": 0.241,
+            "masked_inu_range": 0.2387,
+            "unmasked_wblr_fpr_LR": 0.0909,
+            "masked_wblr_fpr_LR": 0.0909,
+            "unmasked_wblr_fpr_HGB": 0.0909,
+            "masked_wblr_fpr_HGB": 0.0909,
+            "unmasked_wblr_prob_LR": 0.1811,
+            "masked_wblr_prob_LR": 0.1802
+          },
+          "meningioma": {
+            "n": 14,
+            "pathology": "tumor",
+            "median_lesion_cm3": 2.696,
+            "unmasked_cjv": 0.8471,
+            "masked_cjv": 0.8457,
+            "unmasked_inu_range": 0.2509,
+            "masked_inu_range": 0.2432,
+            "unmasked_wblr_fpr_LR": 0.5,
+            "masked_wblr_fpr_LR": 0.5,
+            "unmasked_wblr_fpr_HGB": 0.4286,
+            "masked_wblr_fpr_HGB": 0.4286,
+            "unmasked_wblr_prob_LR": 0.4847,
+            "masked_wblr_prob_LR": 0.4728
+          }
+        },
+        "unmasked_lesion_vol_spearman": {
+          "iqm_cjv": 0.18,
+          "iqm_cnr": -0.2131,
+          "iqm_inu_range": 0.4235,
+          "iqm_efc": 0.4909,
+          "iqm_fwhm_avg": -0.1569,
+          "iqm_wm2max": -0.3369,
+          "iqm_snrd_total": -0.37,
+          "vol_bpf": -0.3369,
+          "raw_prob_LR": 0.2446,
+          "wblr_prob_LR": 0.3208
+        },
+        "masked_lesion_vol_spearman": {
+          "iqm_cjv": 0.1785,
+          "iqm_cnr": -0.1585,
+          "iqm_inu_range": 0.3323,
+          "iqm_efc": 0.4909,
+          "iqm_fwhm_avg": -0.1954,
+          "iqm_wm2max": -0.2977,
+          "iqm_snrd_total": -0.3515,
+          "vol_bpf": -0.3369,
+          "raw_prob_LR": 0.2369,
+          "wblr_prob_LR": 0.2623
+        }
+      },
+      "episurg": {
+        "groups": {
+          "postop_cavity": {
+            "n": 40,
+            "pathology": "resection_cavity",
+            "median_lesion_cm3": 11.07,
+            "unmasked_cjv": 0.6808,
+            "masked_cjv": 0.6805,
+            "unmasked_inu_range": 0.2722,
+            "masked_inu_range": 0.2707,
+            "unmasked_wblr_fpr_LR": 0.325,
+            "masked_wblr_fpr_LR": 0.35,
+            "unmasked_wblr_fpr_HGB": 0.2,
+            "masked_wblr_fpr_HGB": 0.2,
+            "unmasked_wblr_prob_LR": 0.3061,
+            "masked_wblr_prob_LR": 0.3061
+          },
+          "preop_control": {
+            "n": 40,
+            "pathology": "control",
+            "median_lesion_cm3": 0.0,
+            "unmasked_cjv": 0.6699,
+            "masked_cjv": 0.6699,
+            "unmasked_inu_range": 0.2828,
+            "masked_inu_range": 0.2828,
+            "unmasked_wblr_fpr_LR": 0.25,
+            "masked_wblr_fpr_LR": 0.25,
+            "unmasked_wblr_fpr_HGB": 0.075,
+            "masked_wblr_fpr_HGB": 0.075,
+            "unmasked_wblr_prob_LR": 0.2814,
+            "masked_wblr_prob_LR": 0.2814
+          }
+        },
+        "unmasked_lesion_vol_spearman": {
+          "iqm_cjv": 0.2383,
+          "iqm_cnr": -0.2659,
+          "iqm_inu_range": 0.3679,
+          "iqm_efc": 0.1535,
+          "iqm_fwhm_avg": -0.0961,
+          "iqm_wm2max": -0.0424,
+          "iqm_snrd_total": -0.1728,
+          "vol_bpf": -0.2403,
+          "raw_prob_LR": 0.2422,
+          "wblr_prob_LR": 0.2805
+        },
+        "masked_lesion_vol_spearman": {
+          "iqm_cjv": 0.2295,
+          "iqm_cnr": -0.2769,
+          "iqm_inu_range": 0.3437,
+          "iqm_efc": 0.1535,
+          "iqm_fwhm_avg": -0.1143,
+          "iqm_wm2max": -0.034,
+          "iqm_snrd_total": -0.1762,
+          "vol_bpf": -0.2403,
+          "raw_prob_LR": 0.2439,
+          "wblr_prob_LR": 0.2786
+        }
+      },
+      "ds004884_arc_stroke": {
+        "groups": {
+          "stroke": {
+            "n": 40,
+            "pathology": "stroke",
+            "median_lesion_cm3": 106.973,
+            "unmasked_cjv": 0.8064,
+            "masked_cjv": 0.8015,
+            "unmasked_inu_range": 0.3027,
+            "masked_inu_range": 0.288,
+            "unmasked_wblr_fpr_LR": 0.125,
+            "masked_wblr_fpr_LR": 0.125,
+            "unmasked_wblr_fpr_HGB": 0.425,
+            "masked_wblr_fpr_HGB": 0.375,
+            "unmasked_wblr_prob_LR": 0.2213,
+            "masked_wblr_prob_LR": 0.216
+          }
+        },
+        "unmasked_lesion_vol_spearman": {
+          "iqm_cjv": -0.0538,
+          "iqm_cnr": 0.0192,
+          "iqm_inu_range": 0.2348,
+          "iqm_efc": 0.264,
+          "iqm_fwhm_avg": 0.2225,
+          "iqm_wm2max": -0.2966,
+          "iqm_snrd_total": -0.4496,
+          "vol_bpf": -0.4619,
+          "raw_prob_LR": 0.283,
+          "wblr_prob_LR": -0.1864
+        },
+        "masked_lesion_vol_spearman": {
+          "iqm_cjv": -0.0567,
+          "iqm_cnr": 0.0403,
+          "iqm_inu_range": 0.0443,
+          "iqm_efc": 0.264,
+          "iqm_fwhm_avg": 0.0906,
+          "iqm_wm2max": -0.2326,
+          "iqm_snrd_total": -0.449,
+          "vol_bpf": -0.4619,
+          "raw_prob_LR": 0.2464,
+          "wblr_prob_LR": -0.2227
+        }
+      },
+      "ds004199_bonn_fcd": {
+        "groups": {
+          "control": {
+            "n": 40,
+            "pathology": "control",
+            "median_lesion_cm3": 0.0,
+            "unmasked_cjv": 0.6754,
+            "masked_cjv": 0.6754,
+            "unmasked_inu_range": 0.2203,
+            "masked_inu_range": 0.2203,
+            "unmasked_wblr_fpr_LR": 0.075,
+            "masked_wblr_fpr_LR": 0.075,
+            "unmasked_wblr_fpr_HGB": 0.2,
+            "masked_wblr_fpr_HGB": 0.2,
+            "unmasked_wblr_prob_LR": 0.2298,
+            "masked_wblr_prob_LR": 0.2298
+          },
+          "fcd": {
+            "n": 40,
+            "pathology": "fcd",
+            "median_lesion_cm3": 2.44,
+            "unmasked_cjv": 0.7498,
+            "masked_cjv": 0.7489,
+            "unmasked_inu_range": 0.3021,
+            "masked_inu_range": 0.3023,
+            "unmasked_wblr_fpr_LR": 0.725,
+            "masked_wblr_fpr_LR": 0.725,
+            "unmasked_wblr_fpr_HGB": 0.75,
+            "masked_wblr_fpr_HGB": 0.75,
+            "unmasked_wblr_prob_LR": 0.7148,
+            "masked_wblr_prob_LR": 0.7128
+          }
+        },
+        "unmasked_lesion_vol_spearman": {
+          "iqm_cjv": 0.2317,
+          "iqm_cnr": -0.2098,
+          "iqm_inu_range": 0.0675,
+          "iqm_efc": -0.0261,
+          "iqm_fwhm_avg": 0.0358,
+          "iqm_wm2max": 0.0916,
+          "iqm_snrd_total": -0.0139,
+          "vol_bpf": 0.0156,
+          "raw_prob_LR": 0.2038,
+          "wblr_prob_LR": 0.2009
+        },
+        "masked_lesion_vol_spearman": {
+          "iqm_cjv": 0.1803,
+          "iqm_cnr": -0.1745,
+          "iqm_inu_range": 0.057,
+          "iqm_efc": -0.0261,
+          "iqm_fwhm_avg": 0.043,
+          "iqm_wm2max": 0.0962,
+          "iqm_snrd_total": -0.021,
+          "vol_bpf": 0.0156,
+          "raw_prob_LR": 0.1809,
+          "wblr_prob_LR": 0.1786
+        }
+      }
+    }
+  },
   "wmh_multivendor_harmonization": {
     "T1w": {
       "n": 60,

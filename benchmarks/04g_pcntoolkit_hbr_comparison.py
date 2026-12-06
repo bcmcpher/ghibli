@@ -61,34 +61,40 @@ from ghibli.harmonization.normative import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-STAGE2A_T1_TSV = REPO_ROOT / "benchmark_output" / "03a_empirical_site_variance" / "on_harmony_T1w_iqms.tsv"
-STAGE2_SIM_T1_TSV = REPO_ROOT / "benchmark_output" / "03_harmonization_benchmark" / "sim_T1w" / "manifest.tsv"
+STAGE2A_DIR = REPO_ROOT / "benchmark_output" / "03a_empirical_site_variance"
+STAGE2A_T1_TSV = STAGE2A_DIR / "on_harmony_T1w_iqms.tsv"
+STAGE2_DIR = REPO_ROOT / "benchmark_output" / "03_harmonization_benchmark"
+STAGE2_SIM_T1_TSV = STAGE2_DIR / "sim_T1w" / "manifest.tsv"
 WMH_5SC_TSV = REPO_ROOT / "benchmark_output" / "08c_stage3a_wmh_5scanner" / "wmh_5scanner_all_iqms.tsv"
 
 OUT_DIR = REPO_ROOT / "benchmark_output" / "04g_pcntoolkit_hbr_comparison"
 REF_JSON = REPO_ROOT / "benchmarks" / "references" / "stage2e_hbr_comparison.json"
 
-CORE_T1W_IQMS: list[str] = [
-    "iqm_cjv",
-    "iqm_cnr",
-    "iqm_efc",
-    "iqm_fber",
-    "iqm_fwhm_avg",
-    "iqm_fwhm_x",
-    "iqm_fwhm_y",
-    "iqm_fwhm_z",
-    "iqm_inu_med",
-    "iqm_inu_range",
-    "iqm_snr_wm",
-    "iqm_snr_gm",
-    "iqm_snr_total",
-    "iqm_snrd_total",
-    "iqm_wm2max",
-    "iqm_summary_bg_mean",
-    "iqm_summary_bg_stdv",
-    "iqm_qi1",
-    "iqm_qi2",
-]
+CORE_IQMS_BY_MOD: dict[str, list[str]] = {
+    "T1w": [
+        "iqm_cjv", "iqm_cnr", "iqm_efc", "iqm_fber", "iqm_fwhm_avg",
+        "iqm_fwhm_x", "iqm_fwhm_y", "iqm_fwhm_z", "iqm_inu_med", "iqm_inu_range",
+        "iqm_snr_wm", "iqm_snr_gm", "iqm_snr_total", "iqm_snrd_total", "iqm_wm2max",
+        "iqm_summary_bg_mean", "iqm_summary_bg_stdv", "iqm_qi1", "iqm_qi2",
+    ],
+    "T2w": [
+        "iqm_cjv", "iqm_cnr", "iqm_efc", "iqm_fber", "iqm_fwhm_avg",
+        "iqm_fwhm_x", "iqm_fwhm_y", "iqm_fwhm_z", "iqm_inu_med", "iqm_inu_range",
+        "iqm_snr_wm", "iqm_snr_gm", "iqm_snr_total", "iqm_snrd_total", "iqm_wm2max",
+        "iqm_summary_bg_mean", "iqm_summary_bg_stdv", "iqm_qi1", "iqm_qi2",
+    ],
+    "bold": [
+        "iqm_snr", "iqm_efc", "iqm_fber", "iqm_fwhm_avg", "iqm_gsr_x", "iqm_gsr_y",
+        "iqm_tsnr", "iqm_tsnr_iqr", "iqm_dvars_nstd", "iqm_dvars_std", "iqm_dvars_vstd",
+        "iqm_fd_mean", "iqm_aqi", "iqm_aor", "iqm_global_signal_cv", "iqm_temporal_drift_slope",
+    ],
+    "dwi": [
+        "iqm_raw_neighbor_corr", "iqm_raw_num_bad_slices", "iqm_raw_coherence_index",
+        "iqm_raw_b0_snr", "iqm_snr_shell_high", "iqm_piesno_sigma", "iqm_efc_b0",
+        "iqm_gsr_y_b0", "iqm_fwhm_avg_b0", "iqm_mean_fd", "iqm_max_fd",
+    ],
+}
+CORE_T1W_IQMS = CORE_IQMS_BY_MOD["T1w"]
 
 
 def _usable_cols(df: pd.DataFrame, candidates: list[str]) -> list[str]:
@@ -206,7 +212,7 @@ def _build_confounded_sim_df(sim_t1_df: pd.DataFrame, cols: list[str]) -> pd.Dat
 
 
 def _plot_figure(summary: dict[str, Any], out_path: Path) -> None:
-    fig, axes = plt.subplots(1, 3, figsize=(17.2, 5.2), constrained_layout=True)
+    fig, axes = plt.subplots(2, 2, figsize=(16.5, 10.5), constrained_layout=True)
 
     methods = [
         ("raw", "Raw", "#6b7280"),
@@ -217,225 +223,143 @@ def _plot_figure(summary: dict[str, Any], out_path: Path) -> None:
         ("shash_hbr_z", "SHASH HBR\n(Z)", "#d97706"),
         ("shash_hbr_covbat", "SHASH HBR\n+CovBat", "#0891b2"),
     ]
-    x = np.arange(len(methods))
+    mods = [m for m in ("T1w", "T2w", "bold", "dwi") if m in summary.get("part_a_on_harmony_4modalities", {})]
+    xm = np.arange(len(mods))
+    bw = 0.115
 
-    # Panel A: ON-Harmony T1w (Skewness & Site RF AUC)
-    oh = summary["part_a_on_harmony_t1w"]["methods"]
-    w = 0.36
-    axes[0].bar(x - w / 2, [oh[k]["mean_abs_skewness"] for k, _, _ in methods], width=w, color="#7c3aed", alpha=0.88, label="Mean |Skewness| (↓)")
-    axes[0].bar(x + w / 2, [oh[k]["site_rf_auc"] for k, _, _ in methods], width=w, color="#0891b2", alpha=0.88, label="Site RF AUC (↓)")
-    axes[0].axhline(0.5, color="#111827", ls="--", lw=0.9)
-    axes[0].set_xticks(x)
-    axes[0].set_xticklabels([lbl for _, lbl, _ in methods], fontsize=7.6)
-    axes[0].set_ylim(0, 1.12)
-    axes[0].set_title("A. Real ON-Harmony T1w (19 IQMs, 8 Scanners)", fontweight="bold")
-    axes[0].legend(fontsize=8)
-    axes[0].grid(axis="y", alpha=0.25)
+    # Panel A: 4-Modality ON-Harmony Mean |Skewness|
+    oh4 = summary.get("part_a_on_harmony_4modalities", {})
+    for i, (mkey, lbl, col) in enumerate(methods):
+        vals = [oh4[m]["methods"][mkey]["mean_abs_skewness"] for m in mods]
+        axes[0, 0].bar(xm + (i - 3.0) * bw, vals, bw, label=lbl.replace("\n", " "), color=col, alpha=0.9)
+    axes[0, 0].set_xticks(xm)
+    axes[0, 0].set_xticklabels(mods, fontsize=9)
+    axes[0, 0].set_ylabel("Mean |Skewness| (↓ More Gaussian)")
+    axes[0, 0].set_title("A. Real ON-Harmony 4-Modality IQM Skewness", fontweight="bold")
+    axes[0, 0].legend(fontsize=7.2, ncol=2)
+    axes[0, 0].grid(axis="y", alpha=0.25)
 
-    # Panel B: Confounded 6-Site T1w Strict 5-Fold OOS CV (Burden R^2 vs Site RF AUC)
-    oos = summary["part_b_confounded_t1w"]["strict_oos_5fold_cv"]
-    axes[1].bar(x - w / 2, [oos[k]["defect_burden_r2"] for k, _, _ in methods], width=w, color="#059669", alpha=0.9, label="OOS Defect Burden R² (↑)")
-    axes[1].bar(x + w / 2, [oos[k]["site_rf_auc"] for k, _, _ in methods], width=w, color="#dc2626", alpha=0.82, label="OOS Site RF AUC (↓)")
-    axes[1].axhline(0.5, color="#111827", ls="--", lw=0.9)
-    axes[1].set_xticks(x)
-    axes[1].set_xticklabels([lbl for _, lbl, _ in methods], fontsize=7.6)
-    axes[1].set_ylim(0, 1.08)
-    axes[1].set_title("B. Confounded 6-Site T1w (Strict 5-Fold OOS CV)", fontweight="bold")
-    axes[1].legend(fontsize=8)
-    axes[1].grid(axis="y", alpha=0.25)
+    # Panel B: 4-Modality ON-Harmony Nonlinear Site RF AUC
+    for i, (mkey, lbl, col) in enumerate(methods):
+        vals = [oh4[m]["methods"][mkey]["site_rf_auc"] for m in mods]
+        axes[0, 1].bar(xm + (i - 3.0) * bw, vals, bw, label=lbl.replace("\n", " "), color=col, alpha=0.9)
+    axes[0, 1].axhline(0.5, color="#111827", ls="--", lw=0.9)
+    axes[0, 1].set_xticks(xm)
+    axes[0, 1].set_xticklabels(mods, fontsize=9)
+    axes[0, 1].set_ylim(0, 1.08)
+    axes[0, 1].set_ylabel("Site RF AUC (↓ Better Removal)")
+    axes[0, 1].set_title("B. Real ON-Harmony 4-Modality Nonlinear Site RF AUC", fontweight="bold")
+    axes[0, 1].grid(axis="y", alpha=0.25)
 
-    # Panel C: WMH 2017 3->5 Unseen-Scanner Mode B Transfer (W-BLR vs SHASH HBR)
+    # Panel C: Confounded T1w & Balanced Multimodal Strict OOS CV Defect Burden R^2
+    oos_groups: list[tuple[str, dict[str, Any]]] = [
+        ("Confounded\nT1w", summary["part_b_confounded_t1w"]["strict_oos_5fold_cv"])
+    ]
+    for m in ("T1w", "bold", "dwi"):
+        if m in summary.get("part_b2_sim_multimodal_oos_cv", {}):
+            oos_groups.append((f"Sim {m}\n(Balanced)", summary["part_b2_sim_multimodal_oos_cv"][m]["strict_oos_cv"]))
+    xg = np.arange(len(oos_groups))
+    for i, (mkey, lbl, col) in enumerate(methods):
+        vals = [grp[mkey]["defect_burden_r2"] for _, grp in oos_groups]
+        axes[1, 0].bar(xg + (i - 3.0) * bw, vals, bw, label=lbl.replace("\n", " "), color=col, alpha=0.9)
+    axes[1, 0].set_xticks(xg)
+    axes[1, 0].set_xticklabels([n for n, _ in oos_groups], fontsize=8.5)
+    axes[1, 0].set_ylim(0, 1.05)
+    axes[1, 0].set_ylabel("Strict In-Fold OOS Defect Burden R² (↑)")
+    axes[1, 0].set_title("C. Strict In-Fold OOS Defect Burden R² (Confounded & Balanced)", fontweight="bold")
+    axes[1, 0].grid(axis="y", alpha=0.25)
+
+    # Panel D: WMH 2017 3->5 Unseen-Scanner Mode B Transfer (W-BLR vs SHASH HBR)
     wt = summary.get("part_c_wmh_3to5_transfer", {})
     if wt and "methods" in wt:
         wkeys = [("Raw_Test", "Raw Test", "#6b7280"), ("ModeB_WBLR", "Mode B\nW-BLR", "#7c3aed"), ("ModeB_SHASH_HBR", "Mode B\nSHASH HBR", "#d97706")]
         xw = np.arange(len(wkeys))
-        axes[2].bar(xw - 0.18, [wt["methods"][k]["mean_site_eta2_5scanners"] for k, _, _ in wkeys], width=0.35, color="#2563eb", label="Mean Site η² (↓)")
-        axes[2].bar(xw + 0.18, [wt["methods"][k]["site_rf_auc_5scanners"] for k, _, _ in wkeys], width=0.35, color="#dc2626", label="Site RF AUC (↓)")
-        axes[2].axhline(0.5, color="#111827", ls="--", lw=0.9)
-        axes[2].set_xticks(xw)
-        axes[2].set_xticklabels([lbl for _, lbl, _ in wkeys], fontsize=8.5)
-        axes[2].set_ylim(0, 1.08)
-        axes[2].set_title("C. WMH 2017 3→5 Unseen-Scanner Transfer (n_cal=5)", fontweight="bold")
-        axes[2].legend(fontsize=8)
-        axes[2].grid(axis="y", alpha=0.25)
+        axes[1, 1].bar(xw - 0.18, [wt["methods"][k]["mean_site_eta2_5scanners"] for k, _, _ in wkeys], width=0.35, color="#2563eb", label="Mean Site η² (↓)")
+        axes[1, 1].bar(xw + 0.18, [wt["methods"][k]["site_rf_auc_5scanners"] for k, _, _ in wkeys], width=0.35, color="#dc2626", label="Site RF AUC (↓)")
+        axes[1, 1].axhline(0.5, color="#111827", ls="--", lw=0.9)
+        axes[1, 1].set_xticks(xw)
+        axes[1, 1].set_xticklabels([lbl for _, lbl, _ in wkeys], fontsize=8.5)
+        axes[1, 1].set_ylim(0, 1.08)
+        axes[1, 1].set_title("D. WMH 2017 3→5 Unseen-Scanner Transfer (n_cal=5)", fontweight="bold")
+        axes[1, 1].legend(fontsize=8)
+        axes[1, 1].grid(axis="y", alpha=0.25)
     else:
-        axes[2].axis("off")
+        axes[1, 1].axis("off")
 
     fig.suptitle(
-        "Stage 2E Extension: PCNtoolkit SHASH HBR (MCMC) vs. Warped-BLR, ComBat & CovBat (Full 19 T1w IQMs)",
-        fontsize=11.5,
+        "Stage 2E Full Multimodal Extension: SHASH HBR (MCMC) vs. Warped-BLR, ComBat & CovBat",
+        fontsize=12.0,
         fontweight="bold",
     )
     fig.savefig(out_path, dpi=180)
     plt.close(fig)
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser(description="Stage 2E Extension: SHASH HBR MCMC vs W-BLR/ComBat/CovBat.")
-    ap.add_argument("--n-jobs", type=int, default=6)
-    ap.add_argument("--draws", type=int, default=450)
-    ap.add_argument("--tune", type=int, default=450)
-    ap.add_argument("--chains", type=int, default=2)
-    args = ap.parse_args()
-
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    t_start = time.time()
-
-    summary: dict[str, Any] = {
-        "stage": "2E-shash-hbr-comparison",
-        "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "mcmc_config": {
-            "draws": args.draws,
-            "tune": args.tune,
-            "chains": args.chains,
-            "nuts_sampler": "nutpie",
-            "likelihood": "SHASHbLikelihood",
-        },
-    }
-
-    # -------------------------------------------------------------------------
-    # Part A: Real ON-Harmony T1w (n = 165, 8 scanners, all 19 IQMs)
-    # -------------------------------------------------------------------------
-    print("[Part A] Real ON-Harmony T1w (n=165, 8 scanners, 19 IQMs)...", flush=True)
-    oh_df = pd.read_csv(STAGE2A_T1_TSV, sep="\t")
-    oh_cols = _usable_cols(oh_df, CORE_T1W_IQMS)
-    oh_sub = oh_df.dropna(subset=oh_cols).reset_index(drop=True)
-
-    t0 = time.time()
-    oh_wblr = harmonize_pcntoolkit(oh_sub, oh_cols, site_col="site_id", return_zscores=True)
-    oh_wblr_sec = round(time.time() - t0, 2)
-
-    t0 = time.time()
-    oh_hbr_res = harmonize_pcntoolkit_hbr(
-        oh_sub,
-        oh_cols,
-        site_col="site_id",
-        draws=args.draws,
-        tune=args.tune,
-        chains=args.chains,
-        n_jobs=args.n_jobs,
-        return_diagnostics=True,
-    )
-    assert isinstance(oh_hbr_res, tuple)
-    oh_hbr, oh_hbr_diags = oh_hbr_res
-    oh_hbr_sec = round(time.time() - t0, 2)
-    oh_hbr_covbat = harmonize_covbat(oh_hbr, oh_cols, site_col="site_id")
-
-    oh_variants = {
-        "raw": oh_sub,
-        "combat": harmonize_combat(oh_sub, oh_cols, site_col="site_id"),
-        "covbat": harmonize_covbat(oh_sub, oh_cols, site_col="site_id"),
-        "wblr_z": oh_wblr,
-        "wblr_covbat": harmonize_wblr_covbat(oh_sub, oh_cols, site_col="site_id"),
-        "shash_hbr_z": oh_hbr,
-        "shash_hbr_covbat": oh_hbr_covbat,
-    }
-    oh_eval = {k: _eval_stage(v, oh_cols, site_col="site_id") for k, v in oh_variants.items()}
-    summary["part_a_on_harmony_t1w"] = {
-        "n_scans": int(len(oh_sub)),
-        "n_sites": int(oh_sub["site_id"].nunique()),
-        "n_features": int(len(oh_cols)),
-        "features": oh_cols,
-        "wall_sec_wblr": oh_wblr_sec,
-        "wall_sec_shash_hbr": oh_hbr_sec,
-        "hbr_diagnostics": _summarize_diags(oh_hbr_diags),
-        "methods": oh_eval,
-    }
-    print(
-        f"  ON-Harmony T1w ({len(oh_cols)} IQMs): W-BLR={oh_wblr_sec}s vs HBR={oh_hbr_sec}s | "
-        f"Skew wblr={oh_eval['wblr_z']['mean_abs_skewness']:.3f} hbr={oh_eval['shash_hbr_z']['mean_abs_skewness']:.3f} | "
-        f"RF_AUC covbat={oh_eval['covbat']['site_rf_auc']:.3f} wblr+cb={oh_eval['wblr_covbat']['site_rf_auc']:.3f} "
-        f"hbr={oh_eval['shash_hbr_z']['site_rf_auc']:.3f} hbr+cb={oh_eval['shash_hbr_covbat']['site_rf_auc']:.3f}",
-        flush=True,
-    )
-
-    # -------------------------------------------------------------------------
-    # Part B: Simulated 6-Site T1w Confounded Stress Test (Pooled + Strict 5-Fold OOS CV)
-    # -------------------------------------------------------------------------
-    print("[Part B] Simulated 6-Site T1w Confounded Stress Test (Pooled + Strict 5-Fold OOS CV)...", flush=True)
-    sim_df = pd.read_csv(STAGE2_SIM_T1_TSV, sep="\t")
-    sim_cols = _usable_cols(sim_df, CORE_T1W_IQMS)
-    cdf = _build_confounded_sim_df(sim_df, sim_cols)
-    sites_c = cdf["site_id"].astype(str).to_numpy()
-    y_c = cdf["defect_burden"].to_numpy(dtype=np.float64)
-    uniq_c = sorted(pd.unique(sites_c).tolist())
+def _run_oos_cv_7methods(
+    df: pd.DataFrame,
+    cols: list[str],
+    *,
+    draws: int,
+    tune: int,
+    chains: int,
+    n_jobs: int,
+    include_hbr: bool = True,
+) -> tuple[dict[str, dict[str, float]], dict[str, Any]]:
+    """Run strict leakage-free stratified K-fold OOS CV across all 7 harmonization methods."""
+    sites_c = df["site_id"].astype(str).to_numpy()
+    y_c = df["defect_burden"].to_numpy(dtype=np.float64)
+    uniq_c, counts_c = np.unique(sites_c, return_counts=True)
     y_site_idx = np.searchsorted(uniq_c, sites_c)
+    n_splits = min(5, max(2, int(counts_c.min()) // 2))
+    skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=42)
 
-    # Pooled comparison
-    t0 = time.time()
-    c_hbr_res = harmonize_pcntoolkit_hbr(
-        cdf,
-        sim_cols,
-        site_col="site_id",
-        draws=args.draws,
-        tune=args.tune,
-        chains=args.chains,
-        n_jobs=args.n_jobs,
-        return_diagnostics=True,
-    )
-    assert isinstance(c_hbr_res, tuple)
-    c_hbr, c_hbr_diags = c_hbr_res
-    c_hbr_pooled_sec = round(time.time() - t0, 2)
-    c_hbr_covbat = harmonize_covbat(c_hbr, sim_cols, site_col="site_id")
+    method_keys = ["raw", "combat", "covbat", "wblr_z", "wblr_covbat"]
+    if include_hbr:
+        method_keys.extend(["shash_hbr_z", "shash_hbr_covbat"])
 
-    pooled_variants = {
-        "raw": cdf,
-        "combat": harmonize_combat(cdf, sim_cols, site_col="site_id"),
-        "covbat": harmonize_covbat(cdf, sim_cols, site_col="site_id"),
-        "wblr_z": harmonize_pcntoolkit(cdf, sim_cols, site_col="site_id", return_zscores=True),
-        "wblr_covbat": harmonize_wblr_covbat(cdf, sim_cols, site_col="site_id"),
-        "shash_hbr_z": c_hbr,
-        "shash_hbr_covbat": c_hbr_covbat,
-    }
-    pooled_eval = {k: _eval_stage(v, sim_cols, site_col="site_id", burden_col="defect_burden") for k, v in pooled_variants.items()}
+    oos_preds = {k: np.zeros(len(df), dtype=np.float64) for k in method_keys}
+    oos_lr_probs = {k: np.zeros((len(df), len(uniq_c)), dtype=np.float64) for k in method_keys}
+    oos_rf_probs = {k: np.zeros((len(df), len(uniq_c)), dtype=np.float64) for k in method_keys}
+    hbr_fold_diags: dict[str, Any] = {}
 
-    # Strict leakage-free 5-fold OOS CV across ALL 7 methods
-    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
-    method_keys = ["raw", "combat", "covbat", "wblr_z", "wblr_covbat", "shash_hbr_z", "shash_hbr_covbat"]
-    oos_preds = {k: np.zeros(len(cdf), dtype=np.float64) for k in method_keys}
-    oos_lr_probs = {k: np.zeros((len(cdf), len(uniq_c)), dtype=np.float64) for k in method_keys}
-    oos_rf_probs = {k: np.zeros((len(cdf), len(uniq_c)), dtype=np.float64) for k in method_keys}
-    hbr_oos_diags_all: dict[str, Any] = {}
-    t_oos = time.time()
-
-    for fold_i, (tr, te) in enumerate(skf.split(cdf, y_site_idx), 1):
-        tr_df = cdf.iloc[tr].reset_index(drop=True)
-        te_df = cdf.iloc[te].reset_index(drop=True)
+    for fold_i, (tr, te) in enumerate(skf.split(df, y_site_idx), 1):
+        tr_df = df.iloc[tr].reset_index(drop=True)
+        te_df = df.iloc[te].reset_index(drop=True)
         y_tr_b = tr_df["defect_burden"].to_numpy(dtype=np.float64)
 
-        tr_cb, te_cb = fit_transform_combat_split(tr_df, te_df, sim_cols, site_col="site_id")
-        tr_cv, te_cv = fit_transform_covbat_split(tr_df, te_df, sim_cols, site_col="site_id")
-        tr_wb, te_wb = fit_predict_normative_zscores(tr_df, te_df, sim_cols, site_col="site_id")
-        tr_wbc, te_wbc = fit_transform_wblr_covbat_split(tr_df, te_df, sim_cols, site_col="site_id")
-        hbr_fold = fit_predict_hbr_zscores(
-            tr_df,
-            te_df,
-            sim_cols,
-            site_col="site_id",
-            draws=args.draws,
-            tune=args.tune,
-            chains=args.chains,
-            n_jobs=args.n_jobs,
-            return_diagnostics=True,
-        )
-        assert len(hbr_fold) == 3
-        tr_hb, te_hb, fd = hbr_fold
-        tr_hbc, te_hbc = fit_transform_covbat_split(tr_hb, te_hb, sim_cols, site_col="site_id")
-        hbr_oos_diags_all[f"fold_{fold_i}"] = _summarize_diags(fd)
-        print(f"  Confounded OOS fold {fold_i}/5 finished ({time.time() - t_oos:.0f}s elapsed)", flush=True)
-
-        fold_pairs = {
+        tr_cb, te_cb = fit_transform_combat_split(tr_df, te_df, cols, site_col="site_id")
+        tr_cv, te_cv = fit_transform_covbat_split(tr_df, te_df, cols, site_col="site_id")
+        tr_wb, te_wb = fit_predict_normative_zscores(tr_df, te_df, cols, site_col="site_id")
+        tr_wbc, te_wbc = fit_transform_wblr_covbat_split(tr_df, te_df, cols, site_col="site_id")
+        fold_pairs: dict[str, tuple[pd.DataFrame, pd.DataFrame]] = {
             "raw": (tr_df, te_df),
             "combat": (tr_cb, te_cb),
             "covbat": (tr_cv, te_cv),
             "wblr_z": (tr_wb, te_wb),
             "wblr_covbat": (tr_wbc, te_wbc),
-            "shash_hbr_z": (tr_hb, te_hb),
-            "shash_hbr_covbat": (tr_hbc, te_hbc),
         }
+        if include_hbr:
+            hbr_fold = fit_predict_hbr_zscores(
+                tr_df,
+                te_df,
+                cols,
+                site_col="site_id",
+                draws=draws,
+                tune=tune,
+                chains=chains,
+                n_jobs=n_jobs,
+                return_diagnostics=True,
+            )
+            assert len(hbr_fold) == 3
+            tr_hb, te_hb, fd = hbr_fold
+            tr_hbc, te_hbc = fit_transform_covbat_split(tr_hb, te_hb, cols, site_col="site_id")
+            hbr_fold_diags[f"fold_{fold_i}"] = _summarize_diags(fd)
+            fold_pairs["shash_hbr_z"] = (tr_hb, te_hb)
+            fold_pairs["shash_hbr_covbat"] = (tr_hbc, te_hbc)
+
         for k, (ftr, fte) in fold_pairs.items():
-            X_tr_f = np.nan_to_num(ftr[sim_cols].to_numpy(dtype=np.float64), nan=0.0)
-            X_te_f = np.nan_to_num(fte[sim_cols].to_numpy(dtype=np.float64), nan=0.0)
+            X_tr_f = np.nan_to_num(ftr[cols].to_numpy(dtype=np.float64), nan=0.0)
+            X_te_f = np.nan_to_num(fte[cols].to_numpy(dtype=np.float64), nan=0.0)
 
             reg = Pipeline([("sc", StandardScaler()), ("ridge", Ridge(alpha=5.0))])
             reg.fit(X_tr_f, y_tr_b)
@@ -461,31 +385,219 @@ def main() -> None:
         }
         for k in method_keys
     }
-    summary["part_b_confounded_t1w"] = {
-        "n_scans": int(len(cdf)),
-        "n_sites": int(len(uniq_c)),
-        "n_features": int(len(sim_cols)),
-        "wall_sec_hbr_pooled": c_hbr_pooled_sec,
-        "wall_sec_oos_5fold": round(time.time() - t_oos, 1),
-        "hbr_pooled_diagnostics": _summarize_diags(c_hbr_diags),
-        "hbr_oos_fold_diagnostics": hbr_oos_diags_all,
-        "pooled": pooled_eval,
-        "strict_oos_5fold_cv": oos_eval,
+    return oos_eval, hbr_fold_diags
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Stage 2E Extension: SHASH HBR MCMC vs W-BLR/ComBat/CovBat (4 Modalities).")
+    ap.add_argument("--n-jobs", type=int, default=6)
+    ap.add_argument("--draws", type=int, default=450)
+    ap.add_argument("--tune", type=int, default=450)
+    ap.add_argument("--chains", type=int, default=2)
+    ap.add_argument("--reuse-t1w", action="store_true", help="Reuse cached T1w Parts A/B/C from existing reference JSON.")
+    args = ap.parse_args()
+
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    t_start = time.time()
+
+    prior_ref: dict[str, Any] = {}
+    if args.reuse_t1w and REF_JSON.exists():
+        prior_ref = json.loads(REF_JSON.read_text(encoding="utf-8"))
+
+    summary: dict[str, Any] = {
+        "stage": "2E-shash-hbr-comparison",
+        "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "mcmc_config": {
+            "draws": args.draws,
+            "tune": args.tune,
+            "chains": args.chains,
+            "nuts_sampler": "nutpie",
+            "likelihood": "SHASHbLikelihood",
+        },
     }
-    print(
-        f"  Confounded OOS R2: raw={oos_eval['raw']['defect_burden_r2']:.3f} "
-        f"combat={oos_eval['combat']['defect_burden_r2']:.3f} "
-        f"covbat={oos_eval['covbat']['defect_burden_r2']:.3f} "
-        f"wblr={oos_eval['wblr_z']['defect_burden_r2']:.3f} "
-        f"hbr={oos_eval['shash_hbr_z']['defect_burden_r2']:.3f} "
-        f"hbr+cb={oos_eval['shash_hbr_covbat']['defect_burden_r2']:.3f}",
-        flush=True,
-    )
+
+    # -------------------------------------------------------------------------
+    # Part A: Real ON-Harmony 4-Modality Symmetry (T1w, T2w, bold, dwi)
+    # -------------------------------------------------------------------------
+    onh_multimodal: dict[str, Any] = {}
+    if args.reuse_t1w and "part_a_on_harmony_t1w" in prior_ref:
+        print("[Part A] Reusing cached ON-Harmony T1w results from reference JSON.", flush=True)
+        summary["part_a_on_harmony_t1w"] = prior_ref["part_a_on_harmony_t1w"]
+        onh_multimodal["T1w"] = prior_ref["part_a_on_harmony_t1w"]
+    else:
+        print("[Part A] Real ON-Harmony T1w (n=165, 8 scanners, 19 IQMs)...", flush=True)
+        oh_df = pd.read_csv(STAGE2A_T1_TSV, sep="\t")
+        oh_cols = _usable_cols(oh_df, CORE_T1W_IQMS)
+        oh_sub = oh_df.dropna(subset=oh_cols).reset_index(drop=True)
+        t0 = time.time()
+        oh_wblr = harmonize_pcntoolkit(oh_sub, oh_cols, site_col="site_id", return_zscores=True)
+        oh_wblr_sec = round(time.time() - t0, 2)
+        t0 = time.time()
+        oh_hbr_res = harmonize_pcntoolkit_hbr(
+            oh_sub, oh_cols, site_col="site_id", draws=args.draws, tune=args.tune,
+            chains=args.chains, n_jobs=args.n_jobs, return_diagnostics=True,
+        )
+        assert isinstance(oh_hbr_res, tuple)
+        oh_hbr, oh_hbr_diags = oh_hbr_res
+        oh_hbr_sec = round(time.time() - t0, 2)
+        oh_variants = {
+            "raw": oh_sub,
+            "combat": harmonize_combat(oh_sub, oh_cols, site_col="site_id"),
+            "covbat": harmonize_covbat(oh_sub, oh_cols, site_col="site_id"),
+            "wblr_z": oh_wblr,
+            "wblr_covbat": harmonize_wblr_covbat(oh_sub, oh_cols, site_col="site_id"),
+            "shash_hbr_z": oh_hbr,
+            "shash_hbr_covbat": harmonize_covbat(oh_hbr, oh_cols, site_col="site_id"),
+        }
+        oh_eval = {k: _eval_stage(v, oh_cols, site_col="site_id") for k, v in oh_variants.items()}
+        t1_block = {
+            "n_scans": int(len(oh_sub)),
+            "n_sites": int(oh_sub["site_id"].nunique()),
+            "n_features": int(len(oh_cols)),
+            "features": oh_cols,
+            "wall_sec_wblr": oh_wblr_sec,
+            "wall_sec_shash_hbr": oh_hbr_sec,
+            "hbr_diagnostics": _summarize_diags(oh_hbr_diags),
+            "methods": oh_eval,
+        }
+        summary["part_a_on_harmony_t1w"] = t1_block
+        onh_multimodal["T1w"] = t1_block
+
+    for mod in ("T2w", "bold", "dwi"):
+        tsv_m = STAGE2A_DIR / f"on_harmony_{mod}_iqms.tsv"
+        if not tsv_m.exists():
+            continue
+        print(f"[Part A2] Real ON-Harmony {mod} (SHASH HBR vs W-BLR/ComBat/CovBat)...", flush=True)
+        mdf = pd.read_csv(tsv_m, sep="\t")
+        mcols = _usable_cols(mdf, CORE_IQMS_BY_MOD[mod])
+        msub = mdf.dropna(subset=mcols).reset_index(drop=True)
+        t0 = time.time()
+        mwblr = harmonize_pcntoolkit(msub, mcols, site_col="site_id", return_zscores=True)
+        mwblr_sec = round(time.time() - t0, 2)
+        t0 = time.time()
+        mhbr_res = harmonize_pcntoolkit_hbr(
+            msub, mcols, site_col="site_id", draws=args.draws, tune=args.tune,
+            chains=args.chains, n_jobs=args.n_jobs, return_diagnostics=True,
+        )
+        assert isinstance(mhbr_res, tuple)
+        mhbr, mhbr_diags = mhbr_res
+        mhbr_sec = round(time.time() - t0, 2)
+        mvars = {
+            "raw": msub,
+            "combat": harmonize_combat(msub, mcols, site_col="site_id"),
+            "covbat": harmonize_covbat(msub, mcols, site_col="site_id"),
+            "wblr_z": mwblr,
+            "wblr_covbat": harmonize_wblr_covbat(msub, mcols, site_col="site_id"),
+            "shash_hbr_z": mhbr,
+            "shash_hbr_covbat": harmonize_covbat(mhbr, mcols, site_col="site_id"),
+        }
+        meval = {k: _eval_stage(v, mcols, site_col="site_id") for k, v in mvars.items()}
+        onh_multimodal[mod] = {
+            "n_scans": int(len(msub)),
+            "n_sites": int(msub["site_id"].nunique()),
+            "n_features": int(len(mcols)),
+            "features": mcols,
+            "wall_sec_wblr": mwblr_sec,
+            "wall_sec_shash_hbr": mhbr_sec,
+            "hbr_diagnostics": _summarize_diags(mhbr_diags),
+            "methods": meval,
+        }
+        print(
+            f"  ON-Harmony {mod:4s} ({len(mcols)} IQMs): W-BLR={mwblr_sec}s vs HBR={mhbr_sec}s | "
+            f"Skew raw={meval['raw']['mean_abs_skewness']:.2f} wblr={meval['wblr_z']['mean_abs_skewness']:.2f} "
+            f"hbr={meval['shash_hbr_z']['mean_abs_skewness']:.2f} | "
+            f"RF_AUC covbat={meval['covbat']['site_rf_auc']:.3f} wblr+cb={meval['wblr_covbat']['site_rf_auc']:.3f} "
+            f"hbr={meval['shash_hbr_z']['site_rf_auc']:.3f} hbr+cb={meval['shash_hbr_covbat']['site_rf_auc']:.3f}",
+            flush=True,
+        )
+    summary["part_a_on_harmony_4modalities"] = onh_multimodal
+
+    # -------------------------------------------------------------------------
+    # Part B: Simulated 6-Site T1w Confounded Stress Test (Pooled + Strict 5-Fold OOS CV)
+    # -------------------------------------------------------------------------
+    if args.reuse_t1w and "part_b_confounded_t1w" in prior_ref:
+        print("[Part B] Reusing cached Confounded T1w results from reference JSON.", flush=True)
+        summary["part_b_confounded_t1w"] = prior_ref["part_b_confounded_t1w"]
+    else:
+        print("[Part B] Simulated 6-Site T1w Confounded Stress Test (Pooled + Strict 5-Fold OOS CV)...", flush=True)
+        sim_df = pd.read_csv(STAGE2_SIM_T1_TSV, sep="\t")
+        sim_cols = _usable_cols(sim_df, CORE_T1W_IQMS)
+        cdf = _build_confounded_sim_df(sim_df, sim_cols)
+
+        t0 = time.time()
+        c_hbr_res = harmonize_pcntoolkit_hbr(
+            cdf, sim_cols, site_col="site_id", draws=args.draws, tune=args.tune,
+            chains=args.chains, n_jobs=args.n_jobs, return_diagnostics=True,
+        )
+        assert isinstance(c_hbr_res, tuple)
+        c_hbr, c_hbr_diags = c_hbr_res
+        c_hbr_pooled_sec = round(time.time() - t0, 2)
+        pooled_variants = {
+            "raw": cdf,
+            "combat": harmonize_combat(cdf, sim_cols, site_col="site_id"),
+            "covbat": harmonize_covbat(cdf, sim_cols, site_col="site_id"),
+            "wblr_z": harmonize_pcntoolkit(cdf, sim_cols, site_col="site_id", return_zscores=True),
+            "wblr_covbat": harmonize_wblr_covbat(cdf, sim_cols, site_col="site_id"),
+            "shash_hbr_z": c_hbr,
+            "shash_hbr_covbat": harmonize_covbat(c_hbr, sim_cols, site_col="site_id"),
+        }
+        pooled_eval = {k: _eval_stage(v, sim_cols, site_col="site_id", burden_col="defect_burden") for k, v in pooled_variants.items()}
+        t_oos = time.time()
+        oos_eval, hbr_oos_diags_all = _run_oos_cv_7methods(
+            cdf, sim_cols, draws=args.draws, tune=args.tune, chains=args.chains, n_jobs=args.n_jobs, include_hbr=True
+        )
+        summary["part_b_confounded_t1w"] = {
+            "n_scans": int(len(cdf)),
+            "n_sites": int(cdf["site_id"].nunique()),
+            "n_features": int(len(sim_cols)),
+            "wall_sec_hbr_pooled": c_hbr_pooled_sec,
+            "wall_sec_oos_5fold": round(time.time() - t_oos, 1),
+            "hbr_pooled_diagnostics": _summarize_diags(c_hbr_diags),
+            "hbr_oos_fold_diagnostics": hbr_oos_diags_all,
+            "pooled": pooled_eval,
+            "strict_oos_5fold_cv": oos_eval,
+        }
+
+    # -------------------------------------------------------------------------
+    # Part B2: Multimodal Balanced Simulated Strict OOS CV (Sim T1w, bold, dwi)
+    # -------------------------------------------------------------------------
+    sim_multimodal_oos: dict[str, Any] = {}
+    for mod in ("T1w", "bold", "dwi"):
+        stsv = STAGE2_DIR / f"sim_{mod}" / "manifest.tsv"
+        if not stsv.exists():
+            continue
+        print(f"[Part B2] Simulated 6-Site {mod} Strict OOS CV (7 methods incl. SHASH HBR)...", flush=True)
+        sdf = pd.read_csv(stsv, sep="\t")
+        scols = _usable_cols(sdf, CORE_IQMS_BY_MOD[mod])
+        ssub = sdf.dropna(subset=[*scols, "defect_burden"]).reset_index(drop=True)
+        t_m = time.time()
+        oos_m, fdiag_m = _run_oos_cv_7methods(
+            ssub, scols, draws=args.draws, tune=args.tune, chains=args.chains, n_jobs=args.n_jobs, include_hbr=True
+        )
+        sim_multimodal_oos[mod] = {
+            "n_scans": int(len(ssub)),
+            "n_sites": int(ssub["site_id"].nunique()),
+            "n_features": int(len(scols)),
+            "wall_sec": round(time.time() - t_m, 1),
+            "hbr_fold_diagnostics": fdiag_m,
+            "strict_oos_cv": oos_m,
+        }
+        print(
+            f"  Sim {mod:4s} OOS R2: raw={oos_m['raw']['defect_burden_r2']:.3f} "
+            f"combat={oos_m['combat']['defect_burden_r2']:.3f} covbat={oos_m['covbat']['defect_burden_r2']:.3f} "
+            f"wblr={oos_m['wblr_z']['defect_burden_r2']:.3f} hbr={oos_m['shash_hbr_z']['defect_burden_r2']:.3f} "
+            f"hbr+cb={oos_m['shash_hbr_covbat']['defect_burden_r2']:.3f}",
+            flush=True,
+        )
+    summary["part_b2_sim_multimodal_oos_cv"] = sim_multimodal_oos
 
     # -------------------------------------------------------------------------
     # Part C: Real WMH 2017 3-Training -> 5-Test (2 Unseen: GE 1.5T & PET/MR) Mode B Transfer
     # -------------------------------------------------------------------------
-    if WMH_5SC_TSV.exists():
+    if args.reuse_t1w and "part_c_wmh_3to5_transfer" in prior_ref:
+        print("[Part C] Reusing cached WMH 3->5 Transfer results from reference JSON.", flush=True)
+        summary["part_c_wmh_3to5_transfer"] = prior_ref["part_c_wmh_3to5_transfer"]
+    elif WMH_5SC_TSV.exists():
         print("[Part C] Real WMH 2017 3->5 Unseen-Scanner Mode B Transfer (W-BLR vs SHASH HBR)...", flush=True)
         wdf = pd.read_csv(WMH_5SC_TSV, sep="\t")
         wt1 = wdf[(wdf["modality"] == "T1w") & (wdf["status"] == "ok")].copy().reset_index(drop=True)

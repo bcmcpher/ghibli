@@ -42,7 +42,7 @@ def extract_iqms(
             vol, zooms=zooms, affine=affine, modality=modality, device=device
         )
     if modality == "bold":
-        return extract_functional_iqms(data, zooms=zooms)
+        return extract_functional_iqms(data, zooms=zooms, slice_axis=slice_axis)
     if modality == "dwi":
         return extract_diffusion_iqms(
             data,

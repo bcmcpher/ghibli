@@ -333,20 +333,19 @@ def _resolve_icv_mask(
     return morph_icv, head_mask, bg_mask
 
 
-def _segment_icv_tissues(
+def _segment_icv_tissues_full(
     v_corr: np.ndarray,
     icv_mask: np.ndarray,
     modality: str = "T1w",
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """3-class GMM + spatial MRF smoothing inside `icv_mask`.
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float, float, float]:
+    """3-class GMM + spatial MRF smoothing inside `icv_mask` with WM mask & MRIQC rPVE.
 
-    Uses tied covariance on `T1w` (matching validated MR-ART alignment) and full covariance
-    on `T2w`/`FLAIR` where CSF and parenchymal classes have strongly unequal intensity spreads.
-    Returns 1D voxel arrays `(csf_vals, gm_vals, wm_vals)` extracted from `v_corr[icv_mask]`.
+    Returns `(csf_vals, gm_vals, wm_vals, wm_mask_3d, rpve_csf, rpve_gm, rpve_wm)`.
     """
     icv_vals = np.asarray(v_corr[icv_mask], dtype=np.float64)
+    empty_wm = np.zeros(icv_mask.shape, dtype=bool)
     if icv_vals.size < 64 or float(np.std(icv_vals)) <= _EPS:
-        return (icv_vals, icv_vals, icv_vals)
+        return (icv_vals, icv_vals, icv_vals, empty_wm, 0.0, 0.0, 0.0)
 
     p05, p995 = np.percentile(icv_vals, [0.5, 99.5])
     fit_pool = icv_vals[(icv_vals >= p05) & (icv_vals <= p995)]
@@ -358,6 +357,14 @@ def _segment_icv_tissues(
         fit_samp = fit_pool[rng.choice(fit_pool.size, size=30_000, replace=False)]
     else:
         fit_samp = fit_pool
+
+    def _compute_rpve(prob_vec: np.ndarray) -> float:
+        mid = (prob_vec > 0.02) & (prob_vec < 0.98)
+        if not np.any(mid):
+            return 0.0
+        pv_err = float(np.sum(np.minimum(prob_vec[mid], 1.0 - prob_vec[mid])))
+        denom = max(float(np.sum(prob_vec >= 0.5)), 1.0)
+        return float(pv_err / denom)
 
     try:
         cov_type = "full" if modality in ("T2w", "FLAIR") else "tied"
@@ -376,7 +383,11 @@ def _segment_icv_tissues(
         coords = np.argwhere(icv_mask)
         c0 = coords.min(axis=0)
         c1 = coords.max(axis=0) + 1
-        sl = (slice(int(c0[0]), int(c1[0])), slice(int(c0[1]), int(c1[1])), slice(int(c0[2]), int(c1[2])))
+        sl = (
+            slice(int(c0[0]), int(c1[0])),
+            slice(int(c0[1]), int(c1[1])),
+            slice(int(c0[2]), int(c1[2])),
+        )
         icv_crop = icv_mask[sl]
         mrf_sigma = 1.0 if min(icv_crop.shape) >= 24 else 0.5
 
@@ -390,11 +401,32 @@ def _segment_icv_tissues(
         c_mid = icv_vals[labels == 1]
         c_high = icv_vals[labels == 2]
         if c_low.size >= 8 and c_mid.size >= 8 and c_high.size >= 8:
+            p_icv = p_maps[:, icv_crop].astype(np.float64)
+            p_sum = np.maximum(np.sum(p_icv, axis=0, keepdims=True), _EPS)
+            p_norm = p_icv / p_sum
+
             if modality == "T2w":
-                return (c_high, c_mid, c_low)  # CSF brightest, WM darkest
-            if modality == "FLAIR":
-                return (c_low, c_high, c_mid)  # CSF nulled dark, GM > WM
-            return (c_low, c_mid, c_high)  # T1w: CSF < GM < WM
+                csf_idx, gm_idx, wm_idx = 2, 1, 0
+            elif modality == "FLAIR":
+                csf_idx, gm_idx, wm_idx = 0, 2, 1
+            else:
+                csf_idx, gm_idx, wm_idx = 0, 1, 2
+
+            wm_mask_3d = np.zeros(icv_mask.shape, dtype=bool)
+            wm_crop = np.zeros(icv_crop.shape, dtype=bool)
+            wm_crop[icv_crop] = labels == wm_idx
+            wm_mask_3d[sl] = wm_crop
+
+            vals_by_idx = (c_low, c_mid, c_high)
+            return (
+                vals_by_idx[csf_idx],
+                vals_by_idx[gm_idx],
+                vals_by_idx[wm_idx],
+                wm_mask_3d,
+                _compute_rpve(p_norm[csf_idx]),
+                _compute_rpve(p_norm[gm_idx]),
+                _compute_rpve(p_norm[wm_idx]),
+            )
     except Exception:
         pass
 
@@ -404,12 +436,33 @@ def _segment_icv_tissues(
     c_mid = icv_vals[(icv_vals >= q33) & (icv_vals < q67)]
     c_high = icv_vals[icv_vals >= q67]
     if c_low.size < 4 or c_mid.size < 4 or c_high.size < 4:
-        return (icv_vals, icv_vals, icv_vals)
+        return (icv_vals, icv_vals, icv_vals, empty_wm, 0.0, 0.0, 0.0)
+    wm_mask_3d = np.zeros(icv_mask.shape, dtype=bool)
     if modality == "T2w":
-        return (c_high, c_mid, c_low)
+        wm_mask_3d[icv_mask] = icv_vals < q33
+        return (c_high, c_mid, c_low, wm_mask_3d, 0.0, 0.0, 0.0)
     if modality == "FLAIR":
-        return (c_low, c_high, c_mid)
-    return (c_low, c_mid, c_high)
+        wm_mask_3d[icv_mask] = (icv_vals >= q33) & (icv_vals < q67)
+        return (c_low, c_high, c_mid, wm_mask_3d, 0.0, 0.0, 0.0)
+    wm_mask_3d[icv_mask] = icv_vals >= q67
+    return (c_low, c_mid, c_high, wm_mask_3d, 0.0, 0.0, 0.0)
+
+
+def _segment_icv_tissues(
+    v_corr: np.ndarray,
+    icv_mask: np.ndarray,
+    modality: str = "T1w",
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """3-class GMM + spatial MRF smoothing inside `icv_mask`.
+
+    Uses tied covariance on `T1w` (matching validated MR-ART alignment) and full covariance
+    on `T2w`/`FLAIR` where CSF and parenchymal classes have strongly unequal intensity spreads.
+    Returns 1D voxel arrays `(csf_vals, gm_vals, wm_vals)` extracted from `v_corr[icv_mask]`.
+    """
+    csf_vals, gm_vals, wm_vals, _, _, _, _ = _segment_icv_tissues_full(
+        v_corr, icv_mask, modality=modality
+    )
+    return (csf_vals, gm_vals, wm_vals)
 
 
 def _robust_tissue_stats(vals: np.ndarray) -> tuple[float, float, float, float, int]:
@@ -462,7 +515,9 @@ def extract_structural_iqms(
     v_corr = (v.astype(np.float64) / np.maximum(bias_arr, 1e-3)).astype(np.float32)
 
     # 2. 3-class spatial-MRF tissue segmentation on N4-corrected ICV
-    csf_raw, gm_raw, wm_raw = _segment_icv_tissues(v_corr, eval_brain, modality=modality)
+    csf_raw, gm_raw, wm_raw, wm_mask_3d, rpve_csf, rpve_gm, rpve_wm = _segment_icv_tissues_full(
+        v_corr, eval_brain, modality=modality
+    )
 
     # 3. MRIQC-style intensity harmonization: scale p95(v_corr[icv]) -> 1000.0
     #    Scale raw air background by scale_h / inu_med to match brain scale without
@@ -521,9 +576,73 @@ def extract_structural_iqms(
 
     qi1, qi2 = compute_qi1_qi2(bg_h)
     fwhm_x, fwhm_y, fwhm_z, fwhm_avg = compute_fwhm(v_corr, eval_brain, zooms)
+    gsr_x = compute_gsr(v, brain, axis=0)
+    gsr_y = compute_gsr(v, brain, axis=1)
 
-    # 6. Blind supplemental metrics computed purely from the modified image:
-    #    1. Edge clipping fraction (head/brain touching FOV faces)
+    # 6. CAT12, MRQy/CV sharpness, and physics-specific blind supplemental metrics:
+    #    a. CAT12 resolution, background-free local WM Noise Contrast Ratio (NCR),
+    #       and Inhomogeneity Contrast Ratio (ICR)
+    cat_res = float(np.sqrt((zooms[0] ** 2 + zooms[1] ** 2 + zooms[2] ** 2) / 3.0))
+    v_norm = (v_corr.astype(np.float64) * scale_h) / 1000.0
+    lap_v = ndimage.laplace(v_norm)
+    wm_eroded = ndimage.binary_erosion(wm_mask_3d, iterations=1)
+    wm_local_mask = wm_eroded if int(wm_eroded.sum()) >= 32 else wm_mask_3d
+    if int(wm_local_mask.sum()) >= 16:
+        # 3D 6-neighbor Laplacian divides by sqrt(42) for i.i.d. noise normalization:
+        # L = sum_6(nbr) - 6*x => Var(L) = (36 + 6) * sigma^2 = 42 * sigma^2
+        wm_lap_mad = float(
+            stats.median_abs_deviation(lap_v[wm_local_mask], scale="normal")
+        )
+        sigma_local_h = (wm_lap_mad / float(np.sqrt(42.0))) * 1000.0
+        cat_ncr = float(min(sigma_local_h / max(tissue_diff, _EPS), 50.0))
+        wm_bias_rel = (bias_arr[wm_mask_3d] / max(inu_med, _EPS)) * wm_med
+        cat_icr = float(min(float(np.std(wm_bias_rel)) / max(tissue_diff, _EPS), 50.0))
+    else:
+        cat_ncr = 0.0
+        cat_icr = 0.0
+
+    #    b. Reference-free sharpness: scale-normalized Laplacian variance (MRQy CPP focus)
+    #       and 3D Sobel Tenengrad gradient energy inside eval_brain
+    lap_brain = lap_v[eval_brain]
+    laplacian_var = float(np.var(lap_brain)) if lap_brain.size > 0 else 0.0
+    gx = ndimage.sobel(v_norm, axis=0) / 32.0
+    gy = ndimage.sobel(v_norm, axis=1) / 32.0
+    gz = ndimage.sobel(v_norm, axis=2) / 32.0
+    grad_sq = gx * gx + gy * gy + gz * gz
+    tenengrad = float(np.mean(grad_sq[eval_brain])) if int(eval_brain.sum()) > 0 else 0.0
+
+    #    c. Intensity clipping / saturation fraction inside brain
+    fg_raw = v[eval_brain]
+    v_max = float(np.max(v)) if v.size > 0 else 0.0
+    if fg_raw.size > 0 and v_max > _EPS:
+        clip_tol = 1e-5 * max(v_max, 1.0)
+        intensity_clip_fraction = float(np.mean(fg_raw >= (v_max - clip_tol)))
+    else:
+        intensity_clip_fraction = 0.0
+
+    #    d. Blind Gibbs ringing oscillation index (edge-adjacent halo vs. deep interior)
+    grad_mag = np.sqrt(grad_sq)
+    gm_brain = grad_mag[eval_brain]
+    if gm_brain.size >= 64:
+        edge_thresh = float(np.percentile(gm_brain, 95.0))
+        edge_mask = (grad_mag >= max(edge_thresh, _EPS)) & ndimage.binary_dilation(
+            eval_brain, iterations=1
+        )
+        near_1 = ndimage.binary_dilation(edge_mask, iterations=1)
+        near_3 = ndimage.binary_dilation(edge_mask, iterations=3)
+        near_4 = ndimage.binary_dilation(edge_mask, iterations=4)
+        halo_mask = near_3 & (~near_1) & eval_brain
+        interior_mask = eval_brain & (~near_4)
+        if int(halo_mask.sum()) >= 32 and int(interior_mask.sum()) >= 32:
+            halo_osc = float(np.mean(np.abs(lap_v[halo_mask])))
+            int_osc = float(np.mean(np.abs(lap_v[interior_mask])))
+            gibbs_ringing_index = float(min(halo_osc / max(int_osc, 1e-4), 50.0))
+        else:
+            gibbs_ringing_index = 1.0
+    else:
+        gibbs_ringing_index = 1.0
+
+    #    e. Edge clipping fraction (head/brain touching FOV faces)
     clip_ref = brain if int(brain.sum()) > 0 else head_mask
     border = np.zeros_like(clip_ref, dtype=bool)
     border[0, :, :] = border[-1, :, :] = True
@@ -531,13 +650,13 @@ def extract_structural_iqms(
     border[:, :, 0] = border[:, :, -1] = True
     edge_touch = float(np.sum(clip_ref & border) / max(1, int(np.sum(clip_ref))))
 
-    #    2. Exact-zero voxel fraction in anterior-inferior quadrant (post-noise defacing detector)
+    #    f. Exact-zero voxel fraction in anterior-inferior quadrant (post-noise defacing detector)
     y_start = int(v.shape[1] * 0.55)
     z_end = int(v.shape[2] * 0.60)
     ant_inf_slab = v[:, y_start:, :z_end]
     ant_inf_zero = float(np.mean(ant_inf_slab <= 1e-6)) if ant_inf_slab.size > 0 else 0.0
 
-    #    3. High-frequency energy ratio & k-space spike ratio
+    #    g. High-frequency energy ratio & k-space spike ratio
     k_mag = np.abs(np.fft.fftshift(np.fft.fftn(v.astype(np.float32))))
     kx, ky, kz = np.meshgrid(
         np.linspace(-1.0, 1.0, v.shape[0], dtype=np.float32),
@@ -576,6 +695,18 @@ def extract_structural_iqms(
         "fwhm_y": round(fwhm_y, 5),
         "fwhm_z": round(fwhm_z, 5),
         "fwhm_avg": round(fwhm_avg, 5),
+        "gsr_x": round(gsr_x, 5),
+        "gsr_y": round(gsr_y, 5),
+        "rpve_wm": round(rpve_wm, 5),
+        "rpve_gm": round(rpve_gm, 5),
+        "rpve_csf": round(rpve_csf, 5),
+        "cat_ncr": round(cat_ncr, 5),
+        "cat_icr": round(cat_icr, 5),
+        "cat_res": round(cat_res, 5),
+        "laplacian_var": round(laplacian_var, 6),
+        "tenengrad": round(tenengrad, 6),
+        "intensity_clip_fraction": round(intensity_clip_fraction, 6),
+        "gibbs_ringing_index": round(gibbs_ringing_index, 5),
         "summary_fg_mean": round(fg_mean, 5),
         "summary_fg_stdv": round(fg_std, 5),
         "summary_fg_p95": round(fg_p95, 5),

@@ -185,11 +185,86 @@ def estimate_fd_proxy(
     return fd
 
 
+def compute_gcor(ts: np.ndarray) -> float:
+    """Exact MRIQC / AFNI @compute_gcor Global Correlation (Saad et al., 2013).
+
+    Computes ``||mean_v(unit(x_v - mean(x_v)))||_2^2`` over brain voxels ``ts`` of shape ``(V, T)``.
+    """
+    if ts.ndim != 2 or ts.shape[0] < 4 or ts.shape[1] < 3:
+        return 0.0
+    xc = ts - np.mean(ts, axis=1, keepdims=True)
+    norms = np.linalg.norm(xc, axis=1)
+    keep = norms > _EPS
+    if int(np.sum(keep)) < 4:
+        return 0.0
+    xu = xc[keep] / norms[keep, None]
+    g_mean = np.mean(xu, axis=0)
+    return float(np.clip(np.dot(g_mean, g_mean), 0.0, 1.0))
+
+
+def compute_fbirn_metrics(ts: np.ndarray) -> tuple[float, float, float]:
+    """Compute fBIRN QA metrics `(sfnr, pct_fluctuation, pct_drift)` with 2nd-order detrending."""
+    if ts.ndim != 2 or ts.shape[0] < 4 or ts.shape[1] < 4:
+        return (0.0, 0.0, 0.0)
+    n_t = ts.shape[1]
+    t = np.linspace(-1.0, 1.0, n_t, dtype=np.float64)
+    design = np.column_stack([np.ones(n_t, dtype=np.float64), t, t * t])
+    q_basis, _ = np.linalg.qr(design)  # (T, 3) orthonormal polynomial basis
+
+    trend = (ts @ q_basis) @ q_basis.T
+    resid = ts - trend
+    vox_mean = np.mean(ts, axis=1)
+    vox_sd = np.std(resid, axis=1) + _EPS
+    sfnr = float(np.median(vox_mean / vox_sd))
+
+    gs = np.mean(ts, axis=0)
+    gs_mean = float(np.mean(gs))
+    if abs(gs_mean) <= _EPS:
+        return (sfnr, 0.0, 0.0)
+    gs_trend = (gs @ q_basis) @ q_basis.T
+    gs_resid = gs - gs_trend
+    pct_fluctuation = float(100.0 * np.std(gs_resid) / abs(gs_mean))
+    pct_drift = float(100.0 * (np.max(gs_trend) - np.min(gs_trend)) / abs(gs_mean))
+    return (sfnr, pct_fluctuation, pct_drift)
+
+
+def compute_venetian_blind_bold(
+    steady_arr: np.ndarray,
+    brain_mask: np.ndarray,
+    slice_axis: int = 2,
+) -> float:
+    """Anatomy-invariant interleaved odd/even slice alternation index for 4D BOLD."""
+    n_t = steady_arr.shape[3]
+    if n_t < 2 or steady_arr.shape[slice_axis] < 4:
+        return 0.0
+    moved = np.moveaxis(steady_arr, slice_axis, 0)  # (Z, A, B, T)
+    mask_m = np.moveaxis(brain_mask, slice_axis, 0)  # (Z, A, B)
+    valid_z = [z for z in range(moved.shape[0]) if int(mask_m[z].sum()) >= 16]
+    if len(valid_z) < 4:
+        return 0.0
+
+    slice_ts = np.zeros((len(valid_z), n_t), dtype=np.float64)
+    for idx, z in enumerate(valid_z):
+        slice_ts[idx] = np.mean(moved[z][mask_m[z]], axis=0)
+
+    med_profile = np.median(slice_ts, axis=1, keepdims=True)
+    valid_rows = med_profile[:, 0] > _EPS
+    if int(np.sum(valid_rows)) < 4:
+        return 0.0
+    rel = slice_ts[valid_rows] / med_profile[valid_rows]
+    # Normalize each TR to unit median so global drift/scaling cancels out
+    rel = rel / np.maximum(np.median(rel, axis=0, keepdims=True), _EPS)
+    even_mean = np.mean(rel[0::2], axis=0)
+    odd_mean = np.mean(rel[1::2], axis=0)
+    return float(np.mean(np.abs(even_mean - odd_mean)))
+
+
 def extract_functional_iqms(
     data_4d: np.ndarray,
     zooms: tuple[float, float, float],
+    slice_axis: int = 2,
 ) -> dict[str, float]:
-    """Extract MRIQC + fMRIPrep aligned IQMs strictly from a 4D BOLD volume."""
+    """Extract MRIQC + fMRIPrep + AFNI + fBIRN + XCP-D aligned IQMs strictly from 4D BOLD."""
     arr = np.nan_to_num(np.asarray(data_4d, dtype=np.float32), nan=0.0, posinf=0.0, neginf=0.0)
     if arr.ndim == 3:
         arr = arr[..., None]
@@ -254,6 +329,32 @@ def extract_functional_iqms(
     mad = np.median(np.abs(ts - med_ts[:, None]), axis=1) + _EPS
     z_mad = np.abs(ts - med_ts[:, None]) / (1.4826 * mad[:, None])
     aor = float(np.mean(z_mad > 3.5))
+    outlier_vol_frac = float(np.mean(np.mean(z_mad > 3.5, axis=0) > 0.05))
+
+    # AFNI/MRIQC GCOR, XCP-D FD-DVARS coupling, fBIRN SFNR/fluctuation/drift, Venetian blind, FOV edge
+    gcor = compute_gcor(ts)
+    if (
+        n_steady > 3
+        and float(np.std(fd_series[1:])) > _EPS
+        and float(np.std(dvars_std_s[1:])) > _EPS
+    ):
+        r_fd_dv = float(np.corrcoef(fd_series[1:], dvars_std_s[1:])[0, 1])
+        fd_dvars_corr = r_fd_dv if np.isfinite(r_fd_dv) else 0.0
+    else:
+        fd_dvars_corr = 0.0
+
+    sfnr, pct_fluctuation, pct_drift = compute_fbirn_metrics(ts)
+    venetian_blind_index = compute_venetian_blind_bold(
+        steady_arr, brain, slice_axis=slice_axis
+    )
+
+    border = np.zeros_like(brain, dtype=bool)
+    border[0, :, :] = border[-1, :, :] = True
+    border[:, 0, :] = border[:, -1, :] = True
+    border[:, :, 0] = border[:, :, -1] = True
+    med_fg = float(np.median(mean_vol[brain])) if int(brain.sum()) > 0 else 0.0
+    tissue_border = (mean_vol >= 0.5 * med_fg) & border if med_fg > _EPS else (brain & border)
+    edge_clip_fraction = float(np.sum(tissue_border) / max(1, int(np.sum(brain))))
 
     global_sig = np.mean(ts, axis=0)
     gs_mean = float(np.mean(global_sig)) + _EPS
@@ -280,6 +381,10 @@ def extract_functional_iqms(
         "gsr_y": round(gsr_y, 5),
         "tsnr": round(tsnr, 5),
         "tsnr_iqr": round(tsnr_iqr, 5),
+        "sfnr": round(sfnr, 5),
+        "pct_fluctuation": round(pct_fluctuation, 5),
+        "pct_drift": round(pct_drift, 5),
+        "gcor": round(gcor, 6),
         "dvars_nstd": round(dvars_nstd, 5),
         "dvars_std": round(dvars_std, 5),
         "dvars_vstd": round(dvars_vstd, 5),
@@ -287,8 +392,12 @@ def extract_functional_iqms(
         "fd_max": round(fd_max, 5),
         "fd_num": float(fd_num),
         "fd_perc": round(fd_perc, 4),
+        "fd_dvars_corr": round(fd_dvars_corr, 5),
         "aqi": round(aqi, 6),
         "aor": round(aor, 6),
+        "outlier_vol_frac": round(outlier_vol_frac, 5),
+        "venetian_blind_index": round(venetian_blind_index, 6),
+        "edge_clip_fraction": round(edge_clip_fraction, 5),
         "dummy_trs": float(dummy_trs),
         "global_signal_cv": round(global_signal_cv, 6),
         "temporal_drift_slope": round(slope, 6),

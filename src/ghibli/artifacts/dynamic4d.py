@@ -121,13 +121,17 @@ class Motion4D(BaseArtifactTransform):
                 ctx.data[..., t], matrix=inv_rot, offset=offset, order=1, mode="nearest"
             )
 
-            # Spin-history interleaved-slice transient only on genuine high-FD jerks (BOLD)
+            # Spin-history interleaved-slice transient along slice_axis on genuine high-FD jerks (BOLD)
             if t > 0 and fd[t] > 0.45 and ctx.modality == "bold":
                 spin_amp = float(np.clip(0.035 * (fd[t] - 0.45), 0.0, 0.18))
                 sign = float(u_spin_sign[t])
                 vol = vol.copy()
-                vol[:, :, ::2] *= 1.0 + sign * spin_amp
-                vol[:, :, 1::2] *= 1.0 - 0.5 * sign * spin_amp
+                even_sel: list[Any] = [slice(None), slice(None), slice(None)]
+                odd_sel: list[Any] = [slice(None), slice(None), slice(None)]
+                even_sel[ctx.slice_axis] = slice(None, None, 2)
+                odd_sel[ctx.slice_axis] = slice(1, None, 2)
+                vol[tuple(even_sel)] *= 1.0 + sign * spin_amp
+                vol[tuple(odd_sel)] *= 1.0 - 0.5 * sign * spin_amp
 
             out[..., t] = vol
 

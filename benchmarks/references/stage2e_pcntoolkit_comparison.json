@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-02 00:39:31",
+  "generated_at": "2026-12-06 01:02:57",
   "part_a_on_harmony": {
     "T1w": {
       "n_scans": 165,
@@ -651,9 +651,39 @@
     },
     "strict_oos_5fold_cv": {
       "raw_defect_burden_r2": 0.6821,
-      "pcntoolkit_wblr_z_oos_defect_burden_r2": 0.4857
+      "combat_oos_defect_burden_r2": 0.351,
+      "covbat_oos_defect_burden_r2": 0.3319,
+      "pcntoolkit_wblr_z_oos_defect_burden_r2": 0.4857,
+      "hybrid_wblr_covbat_oos_defect_burden_r2": 0.4477,
+      "by_method": {
+        "raw": {
+          "defect_burden_r2": 0.6821,
+          "site_linear_auc": 0.9554,
+          "site_rf_auc": 0.9329
+        },
+        "combat": {
+          "defect_burden_r2": 0.351,
+          "site_linear_auc": 0.58,
+          "site_rf_auc": 0.9487
+        },
+        "covbat": {
+          "defect_burden_r2": 0.3319,
+          "site_linear_auc": 0.5816,
+          "site_rf_auc": 0.9287
+        },
+        "pcntoolkit_wblr_z": {
+          "defect_burden_r2": 0.4857,
+          "site_linear_auc": 0.6923,
+          "site_rf_auc": 0.8889
+        },
+        "hybrid_wblr_covbat": {
+          "defect_burden_r2": 0.4477,
+          "site_linear_auc": 0.6466,
+          "site_rf_auc": 0.8791
+        }
+      }
     }
   },
   "figure_path": "/media/data/qc-studio/ghibli/benchmark_output/04d_pcntoolkit_comparison/figures/fig1_pcntoolkit_vs_combat_covbat.png",
-  "elapsed_sec": 74.4
+  "elapsed_sec": 92.5
 }

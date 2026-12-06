@@ -266,3 +266,37 @@ def test_dwi_within_brain_b0_tsnr_is_vendor_bg_and_gain_invariant(bids_phantom_d
     iqm_single = extract_diffusion_iqms(single_b0, ctx.zooms, bvals=single_bvals)
     assert np.isfinite(iqm_single["b0_tsnr"]) and iqm_single["b0_tsnr"] > 0.0
     assert np.isfinite(iqm_single["snr_shell_high_wb"]) and iqm_single["snr_shell_high_wb"] > 0.0
+
+
+def test_motion4d_spin_history_and_eddy_respect_encoding_axes(bids_phantom_dir: Path) -> None:
+    """Verify Motion4D BOLD spin-history uses `ctx.slice_axis` and EddyCurrentsDWI indexes `g[ro/pe/sl]`."""
+    # 1. BOLD spin-history interleaving along non-default slice_axis=1 (coronal)
+    ctx_b = _make_4d_context(bids_phantom_dir, "bold", seed=505)
+    ctx_b.data[:] = 100.0  # uniform intensity isolates pure even/odd slice spin-history striping
+    ctx_b.slice_axis = 1
+    ctx_b.pe_axis = 2
+    ctx_b.readout_axis = 0
+    create_artifact("motion_4d", severity=0.95, params={"spike_prob": 0.5}).apply(ctx_b)
+    # Find a spike frame with FD > 0.45
+    fds = np.asarray(ctx_b.metadata["gt_fd_timeseries"], dtype=np.float64)
+    t_hi = int(np.argmax(fds))
+    assert fds[t_hi] > 0.45
+    vol = ctx_b.data[6:-6, 6:-6, 6:-6, t_hi]
+    diff_ax1 = float(np.abs(vol[:, ::2, :].mean() - vol[:, 1::2, :].mean()))
+    diff_ax2 = float(np.abs(vol[:, :, ::2].mean() - vol[:, :, 1::2].mean()))
+    assert diff_ax1 > diff_ax2 * 5.0 + 0.5
+
+    # 2. DWI EddyCurrentsDWI with LR PE axis (pe=0, ro=1, sl=2) responds to g[0] (g[pe])
+    ctx_d = _make_4d_context(bids_phantom_dir, "dwi", seed=506)
+    n_vols = ctx_d.data.shape[3]
+    ctx_d.pe_axis = 0
+    ctx_d.readout_axis = 1
+    ctx_d.slice_axis = 2
+    ctx_d.bvals = np.full(n_vols, 1000.0, dtype=np.float32)
+    # Pure x-axis (axis 0 = PE) gradient: must produce PE scaling/shift along axis 0
+    bvecs_pe = np.zeros((3, n_vols), dtype=np.float32)
+    bvecs_pe[0, :] = 1.0
+    ctx_d.bvecs = bvecs_pe
+    orig_d = ctx_d.data.copy()
+    create_artifact("eddy_currents_dwi", severity=0.9, params={"max_shear": 0.0}).apply(ctx_d)
+    assert float(np.mean(np.abs(ctx_d.data - orig_d))) > 1e-2

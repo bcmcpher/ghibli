@@ -189,3 +189,49 @@ def test_cli_verify_harmonization_include_normative(tmp_path: Path) -> None:
     assert (out_dir / "iqms_wblr_z.tsv").exists()
     assert (out_dir / "iqms_wblr_covbat_hybrid.tsv").exists()
     assert (out_dir / "site_pca_comparison.png").exists()
+
+
+def test_fit_transform_wblr_covbat_split_and_cli_oos(tmp_path: Path) -> None:
+    """Verify split-safe W-BLR+CovBat and `ghibli verify-harmonization --include-normative --out-of-sample`."""
+    import json
+
+    from typer.testing import CliRunner
+
+    from ghibli.cli import app
+    from ghibli.harmonization import fit_transform_wblr_covbat_split
+
+    df = _make_skewed_multisite_df(seed=404, n_per_site=24)
+    df["modality"] = "T1w"
+    cols = [c for c in df.columns if c.startswith("iqm_")]
+
+    tr = df.iloc[::2].reset_index(drop=True)
+    te = df.iloc[1::2].reset_index(drop=True)
+    tr_h, te_h = fit_transform_wblr_covbat_split(tr, te, cols, site_col="site_id")
+    assert tr_h.shape == tr.shape and te_h.shape == te.shape
+    assert np.all(np.isfinite(tr_h[cols].to_numpy()))
+    assert np.all(np.isfinite(te_h[cols].to_numpy()))
+    assert _mean_site_f(te_h, cols) < _mean_site_f(te, cols) * 0.15
+
+    manifest_tsv = tmp_path / "manifest.tsv"
+    df.to_csv(manifest_tsv, sep="\t", index=False)
+    out_dir = tmp_path / "audit_oos"
+    res = CliRunner().invoke(
+        app,
+        [
+            "verify-harmonization",
+            "--manifest",
+            str(manifest_tsv),
+            "--out-dir",
+            str(out_dir),
+            "--modality",
+            "T1w",
+            "--include-normative",
+            "--out-of-sample",
+        ],
+    )
+    assert res.exit_code == 0, res.output
+    rep = json.loads((out_dir / "harmonization_report.json").read_text(encoding="utf-8"))
+    assert "out_of_sample_cv" in rep
+    for key in ("raw", "combat", "covbat", "wblr_z", "wblr_covbat_hybrid"):
+        assert key in rep["out_of_sample_cv"]
+        assert np.isfinite(rep["out_of_sample_cv"][key]["site_rf_auc"])

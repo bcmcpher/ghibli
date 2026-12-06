@@ -331,3 +331,41 @@ def test_t2w_and_flair_structural_iqm_polarity_and_identities(bids_phantom_dir: 
     assert iqm_fl["snr_total"] == pytest.approx(
         (iqm_fl["snr_csf"] + iqm_fl["snr_gm"] + iqm_fl["snr_wm"]) / 3.0, abs=1e-4
     )
+
+
+def test_motion3d_ghosting_aligns_with_pe_axis() -> None:
+    """Verify Motion3D k-space segment transitions smear ghosting strictly along `pe_axis`."""
+    g = np.mgrid[:64, :64, :64]
+    r = np.sqrt((g[0] - 32) ** 2 + (g[1] - 32) ** 2 + (g[2] - 32) ** 2)
+    vol = (r < 14).astype(np.float32) * 100.0
+    aff = np.eye(4, dtype=np.float64)
+    priors = compute_anatomical_priors(vol)
+
+    for pe in (0, 1, 2):
+        ctx = ScanContext(
+            data=vol.copy(),
+            affine=aff,
+            zooms=(1.0, 1.0, 1.0),
+            modality="T1w",
+            pe_axis=pe,
+            readout_axis=(pe + 1) % 3,
+            slice_axis=(pe + 2) % 3,
+            priors=priors,
+            rng=np.random.default_rng(7),
+            seed=7,
+            device="cpu",
+        )
+        rec = create_artifact("motion_3d", severity=0.75).apply(ctx)
+        assert rec.params["pe_axis"] == pe
+
+        corridor_energies = []
+        for ax in (0, 1, 2):
+            m = np.abs(g[ax] - 32) >= 18
+            for other in (0, 1, 2):
+                if other != ax:
+                    m &= np.abs(g[other] - 32) <= 10
+            corridor_energies.append(float(np.mean(ctx.data[m] ** 2)))
+
+        assert int(np.argmax(corridor_energies)) == pe
+        other_max = max(e for i, e in enumerate(corridor_energies) if i != pe)
+        assert corridor_energies[pe] > max(other_max * 20.0, 1.0)

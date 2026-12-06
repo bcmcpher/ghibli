@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -22,8 +23,18 @@ from sklearn.model_selection import KFold, StratifiedKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from ghibli.harmonization.combat import harmonize_combat, harmonize_covbat
-from ghibli.harmonization.normative import harmonize_pcntoolkit, harmonize_wblr_covbat
+from ghibli.harmonization.combat import (
+    fit_transform_combat_split,
+    fit_transform_covbat_split,
+    harmonize_combat,
+    harmonize_covbat,
+)
+from ghibli.harmonization.normative import (
+    fit_predict_normative_zscores,
+    fit_transform_wblr_covbat_split,
+    harmonize_pcntoolkit,
+    harmonize_wblr_covbat,
+)
 
 
 @dataclass
@@ -269,6 +280,117 @@ def _evaluate_stage(
     return result
 
 
+def _evaluate_stage_oos(
+    df: pd.DataFrame,
+    feature_cols: list[str],
+    site_col: str,
+    qc_col: str | None,
+    covar_cols: list[str] | None = None,
+    transform_split_fn: Callable[[pd.DataFrame, pd.DataFrame], tuple[pd.DataFrame, pd.DataFrame]]
+    | None = None,
+    seed: int = 42,
+) -> dict[str, Any]:
+    """Strict leakage-free out-of-sample CV fitting harmonizer & models inside each training fold."""
+    sites = df[site_col].astype(str).to_numpy()
+    y_site = pd.Categorical(sites).codes
+    site_classes, site_counts = np.unique(y_site, return_counts=True)
+    if len(site_classes) < 2 or int(site_counts.min()) < 3:
+        return _evaluate_stage(df, feature_cols, site_col, qc_col, covar_cols=covar_cols, seed=seed)
+
+    n_splits = min(5, int(site_counts.min()))
+    skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
+
+    n_samples = len(df)
+    n_feat = len(feature_cols)
+    X_oof = np.zeros((n_samples, n_feat), dtype=np.float64)
+    lr_probs = np.zeros((n_samples, len(site_classes)), dtype=np.float64)
+    rf_probs = np.zeros((n_samples, len(site_classes)), dtype=np.float64)
+
+    has_burden = "defect_burden" in df.columns
+    burden = (
+        pd.to_numeric(df["defect_burden"], errors="coerce").fillna(0.0).to_numpy(dtype=np.float64)
+        if has_burden
+        else np.zeros(n_samples, dtype=np.float64)
+    )
+    eval_burden = has_burden and len(burden) >= 6 and float(np.std(burden)) > 1e-8
+    burden_preds = np.zeros(n_samples, dtype=np.float64)
+
+    has_qc = bool(qc_col and qc_col in df.columns)
+    y_qc = pd.Categorical(df[qc_col].astype(str)).codes if has_qc and qc_col is not None else np.zeros(n_samples, dtype=int)
+    qc_classes, qc_counts = np.unique(y_qc, return_counts=True) if has_qc else (np.array([]), np.array([]))
+    eval_qc = has_qc and len(qc_classes) >= 2 and int(qc_counts.min()) >= 2
+    qc_preds = np.zeros(n_samples, dtype=int)
+    qc_scored = np.zeros(n_samples, dtype=bool)
+
+    for tr, te in skf.split(np.zeros((n_samples, 1)), y_site):
+        tr_df = df.iloc[tr].reset_index(drop=True)
+        te_df = df.iloc[te].reset_index(drop=True)
+        if transform_split_fn is not None:
+            tr_h, te_h = transform_split_fn(tr_df, te_df)
+        else:
+            tr_h, te_h = tr_df, te_df
+
+        X_tr = tr_h[feature_cols].to_numpy(dtype=np.float64)
+        X_te = te_h[feature_cols].to_numpy(dtype=np.float64)
+        X_oof[te] = X_te
+
+        lr = Pipeline([("scaler", StandardScaler()), ("lr", LogisticRegression(max_iter=1000, C=1.0))])
+        lr.fit(X_tr, y_site[tr])
+        lr_probs[te] = lr.predict_proba(X_te)
+
+        rf = Pipeline(
+            [
+                ("scaler", StandardScaler()),
+                ("rf", RandomForestClassifier(n_estimators=120, max_depth=6, random_state=seed)),
+            ]
+        )
+        rf.fit(X_tr, y_site[tr])
+        rf_probs[te] = rf.predict_proba(X_te)
+
+        if eval_burden:
+            reg = Pipeline([("scaler", StandardScaler()), ("ridge", Ridge(alpha=5.0))])
+            reg.fit(X_tr, burden[tr])
+            burden_preds[te] = reg.predict(X_te)
+
+        if eval_qc and len(np.unique(y_qc[tr])) >= 2:
+            clf = Pipeline([("scaler", StandardScaler()), ("lr", LogisticRegression(max_iter=1000, C=1.0))])
+            clf.fit(X_tr, y_qc[tr])
+            qc_preds[te] = clf.predict(X_te)
+            qc_scored[te] = True
+
+    covars = df[covar_cols].to_numpy(dtype=np.float64) if covar_cols else None
+    X_oof_std = StandardScaler().fit_transform(X_oof)
+    loc_scale = _site_location_scale_stats(X_oof_std, sites)
+    cov_fro, corr_fro = _covariance_and_correlation_divergence(X_oof, sites, covars=covars)
+
+    if len(site_classes) == 2:
+        site_lr_auc = round(float(roc_auc_score(y_site, lr_probs[:, 1])), 4)
+        site_rf_auc = round(float(roc_auc_score(y_site, rf_probs[:, 1])), 4)
+    else:
+        site_lr_auc = round(float(roc_auc_score(y_site, lr_probs, multi_class="ovr", average="macro")), 4)
+        site_rf_auc = round(float(roc_auc_score(y_site, rf_probs, multi_class="ovr", average="macro")), 4)
+
+    result: dict[str, Any] = {
+        **loc_scale,
+        "covariance_frobenius_dist": cov_fro,
+        "correlation_frobenius_dist": corr_fro,
+        "site_linear_auc": site_lr_auc,
+        "site_rf_auc": site_rf_auc,
+    }
+    if has_burden:
+        result["defect_burden_r2"] = (
+            round(float(r2_score(burden, burden_preds)), 4) if eval_burden else 0.0
+        )
+    if has_qc:
+        if eval_qc and np.all(qc_scored):
+            result["qc_macro_f1"] = round(float(f1_score(y_qc, qc_preds, average="macro")), 4)
+            result["qc_cohen_kappa"] = round(float(cohen_kappa_score(y_qc, qc_preds)), 4)
+        else:
+            result["qc_macro_f1"] = 0.0
+            result["qc_cohen_kappa"] = 0.0
+    return result
+
+
 def _plot_pca_comparison(
     stages: list[tuple[str, pd.DataFrame]],
     feature_cols: list[str],
@@ -314,6 +436,7 @@ def run_harmonization_audit(
     protect_covars: list[str] | None = None,
     backend: str = "auto",
     include_normative: bool = False,
+    out_of_sample: bool = False,
     seed: int = 42,
 ) -> HarmonizationAuditResult:
     """Run ComBat & CovBat (and optional PCNtoolkit W-BLR / Hybrid) audit on blind IQMs."""
@@ -443,6 +566,59 @@ def run_harmonization_audit(
         hybrid_df.to_csv(out_root / "iqms_wblr_covbat_hybrid.tsv", sep="\t", index=False)
         pca_stages.append(("W-BLR (Z)", wblr_df))
         pca_stages.append(("W-BLR + CovBat", hybrid_df))
+
+    if out_of_sample:
+        oos_report: dict[str, Any] = {
+            "raw": _evaluate_stage_oos(
+                df, feature_cols, site_col, qc_col, covar_cols=covar_cols, transform_split_fn=None, seed=seed
+            ),
+            "combat": _evaluate_stage_oos(
+                df,
+                feature_cols,
+                site_col,
+                qc_col,
+                covar_cols=covar_cols,
+                transform_split_fn=lambda tr, te: fit_transform_combat_split(
+                    tr, te, feature_cols=feature_cols, site_col=site_col, covar_cols=covar_cols, backend=backend
+                ),
+                seed=seed,
+            ),
+            "covbat": _evaluate_stage_oos(
+                df,
+                feature_cols,
+                site_col,
+                qc_col,
+                covar_cols=covar_cols,
+                transform_split_fn=lambda tr, te: fit_transform_covbat_split(
+                    tr, te, feature_cols=feature_cols, site_col=site_col, covar_cols=covar_cols, backend=backend
+                ),
+                seed=seed,
+            ),
+        }
+        if include_normative:
+            oos_report["wblr_z"] = _evaluate_stage_oos(
+                df,
+                feature_cols,
+                site_col,
+                qc_col,
+                covar_cols=covar_cols,
+                transform_split_fn=lambda tr, te: fit_predict_normative_zscores(
+                    tr, te, feature_cols=feature_cols, site_col=site_col, covar_cols=covar_cols
+                ),
+                seed=seed,
+            )
+            oos_report["wblr_covbat_hybrid"] = _evaluate_stage_oos(
+                df,
+                feature_cols,
+                site_col,
+                qc_col,
+                covar_cols=covar_cols,
+                transform_split_fn=lambda tr, te: fit_transform_wblr_covbat_split(
+                    tr, te, feature_cols=feature_cols, site_col=site_col, covar_cols=covar_cols
+                ),
+                seed=seed,
+            )
+        report["out_of_sample_cv"] = oos_report
 
     report_path = out_root / "harmonization_report.json"
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")

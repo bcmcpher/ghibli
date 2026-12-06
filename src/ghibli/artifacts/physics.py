@@ -246,13 +246,13 @@ class EddyCurrentsDWI(BaseArtifactTransform):
                 continue
             g = bvecs[:, v]
             mat = np.eye(3, dtype=np.float64)
-            # Eddy currents distort primarily along PE axis as linear function of (x, y, z)
-            mat[pe, ro] += max_shear * b_weight * float(g[0])
-            mat[pe, pe] += max_scale * b_weight * float(g[1])
-            mat[pe, sl] += max_shear * b_weight * float(g[2])
+            # Eddy currents distort primarily along PE axis as linear function of (ro, pe, sl)
+            mat[pe, ro] += max_shear * b_weight * float(g[ro])
+            mat[pe, pe] += max_scale * b_weight * float(g[pe])
+            mat[pe, sl] += max_shear * b_weight * float(g[sl])
 
             shift = np.zeros(3, dtype=np.float64)
-            shift[pe] = max_shift * b_weight * float(g[1])
+            shift[pe] = max_shift * b_weight * float(g[pe])
             offset = center - mat @ center + shift
             out[..., v] = ndimage.affine_transform(
                 ctx.data[..., v], matrix=mat, offset=offset, order=1, mode="nearest"

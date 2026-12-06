@@ -403,6 +403,11 @@ def verify_harmonization(
         "--include-normative",
         help="Also audit PCNtoolkit Sinh-Arcsinh Warped BLR (Z) and W-BLR + CovBat Hybrid.",
     ),
+    out_of_sample: bool = typer.Option(
+        False,
+        "--out-of-sample",
+        help="Also run strict in-fold out-of-sample CV fitting each harmonizer strictly on training folds.",
+    ),
 ) -> None:
     """Run ComBat vs. CovBat (and optional PCNtoolkit W-BLR / Hybrid) multi-site audit on blind IQMs."""
     df = _load_tsv(manifest)
@@ -414,6 +419,7 @@ def verify_harmonization(
         modality=modality,
         backend=backend,
         include_normative=include_normative,
+        out_of_sample=out_of_sample,
     )
 
     title_str = (
@@ -451,6 +457,36 @@ def verify_harmonization(
                 row_vals.append(str(res.report.get("wblr_covbat_hybrid", {}).get(key, "-")))
             table.add_row(*row_vals)
     console.print(table)
+    if out_of_sample and "out_of_sample_cv" in res.report:
+        oos = res.report["out_of_sample_cv"]
+        oos_table = Table(title=f"Strict In-Fold Out-of-Sample CV ({res.report['modality']}, n={res.report['n_scans']})")
+        oos_table.add_column("Metric")
+        oos_table.add_column("Raw", justify="right")
+        oos_table.add_column("ComBat", justify="right")
+        oos_table.add_column("CovBat", justify="right")
+        if include_normative:
+            oos_table.add_column("W-BLR (Z)", justify="right")
+            oos_table.add_column("W-BLR+CovBat", justify="right")
+        for key in [
+            "mean_site_eta2",
+            "covariance_frobenius_dist",
+            "site_linear_auc",
+            "site_rf_auc",
+            "defect_burden_r2",
+            "qc_macro_f1",
+        ]:
+            if key in oos["raw"]:
+                rvals = [
+                    key,
+                    str(oos["raw"].get(key, "-")),
+                    str(oos["combat"].get(key, "-")),
+                    str(oos["covbat"].get(key, "-")),
+                ]
+                if include_normative:
+                    rvals.append(str(oos.get("wblr_z", {}).get(key, "-")))
+                    rvals.append(str(oos.get("wblr_covbat_hybrid", {}).get(key, "-")))
+                oos_table.add_row(*rvals)
+        console.print(oos_table)
     console.print(f"Report saved to: {res.report_path}")
 
 

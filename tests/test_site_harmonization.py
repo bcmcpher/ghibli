@@ -405,3 +405,63 @@ def test_site_background_air_masking_reproduces_vendor_snr_inversion(tmp_path: P
     assert iqm_sie["snr_shell_high_wb"] > iqm_ge["snr_shell_high_wb"] * 1.4
     # Meanwhile background-air snr_shell_high inverts wildly under GE air masking vs. Siemens SoS
     assert iqm_ge["snr_shell_high"] > iqm_sie["snr_shell_high"] * 5.0
+
+
+def test_fit_transform_combat_and_covbat_split_leakage_free(tmp_path: Path) -> None:
+    """Verify strict in-fold ComBat/CovBat fit/transform has zero test-to-train leakage."""
+    import numpy as np
+    import pandas as pd
+    import pytest
+
+    from ghibli.harmonization import (
+        fit_transform_combat_split,
+        fit_transform_covbat_split,
+        run_harmonization_audit,
+    )
+
+    rng = np.random.default_rng(77)
+    rows = []
+    sites = ["SiteA", "SiteB", "SiteC"]
+    offsets = {"SiteA": 0.0, "SiteB": 4.0, "SiteC": -3.5}
+    scales = {"SiteA": 1.0, "SiteB": 1.6, "SiteC": 0.7}
+    for idx in range(90):
+        s = sites[idx % 3]
+        burden = float(rng.uniform(0.0, 1.0))
+        base = rng.normal(scale=0.35, size=5) + burden * np.array([2.0, -1.5, 1.2, 0.8, -1.0])
+        vals = base * scales[s] + offsets[s] * np.array([1.0, -0.7, 0.9, 0.5, -0.8])
+        rows.append(
+            {
+                "scan_id": f"s{idx:03d}",
+                "site_id": s,
+                "modality": "T1w",
+                "defect_burden": burden,
+                "qc_label": "fail" if burden > 0.5 else "pass",
+                **{f"iqm_f{j}": float(vals[j]) for j in range(5)},
+            }
+        )
+    df = pd.DataFrame(rows)
+    cols = [f"iqm_f{j}" for j in range(5)]
+    tr_df = df.iloc[:66].reset_index(drop=True)
+    te_df = df.iloc[66:].reset_index(drop=True)
+    te_perturbed = te_df.copy()
+    te_perturbed[cols] = te_perturbed[cols] * 50.0 + 999.0
+
+    for split_fn in (fit_transform_combat_split, fit_transform_covbat_split):
+        tr1, te1 = split_fn(tr_df, te_df, cols, site_col="site_id", covar_cols=["defect_burden"])
+        tr2, _ = split_fn(tr_df, te_perturbed, cols, site_col="site_id", covar_cols=["defect_burden"])
+        # Training outputs must be bit-identical regardless of held-out test perturbations
+        assert np.allclose(tr1[cols].to_numpy(), tr2[cols].to_numpy(), atol=1e-12)
+        assert np.all(np.isfinite(te1[cols].to_numpy()))
+
+        # Unseen test site must raise a clear ValueError
+        bad_te = te_df.copy()
+        bad_te.loc[0, "site_id"] = "UnseenSiteX"
+        with pytest.raises(ValueError, match="unseen site"):
+            split_fn(tr_df, bad_te, cols, site_col="site_id")
+
+    res = run_harmonization_audit(df, out_dir=tmp_path / "oos_audit", modality="T1w", out_of_sample=True)
+    assert "out_of_sample_cv" in res.report
+    oos = res.report["out_of_sample_cv"]
+    assert oos["combat"]["mean_site_eta2"] < oos["raw"]["mean_site_eta2"] * 0.15
+    assert oos["covbat"]["mean_site_eta2"] < oos["raw"]["mean_site_eta2"] * 0.15
+    assert oos["covbat"]["defect_burden_r2"] > oos["raw"]["defect_burden_r2"] + 0.10

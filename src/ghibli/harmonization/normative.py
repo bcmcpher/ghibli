@@ -20,13 +20,15 @@ import contextlib
 import copy
 import io
 import tempfile
+import time
 import warnings
+from concurrent.futures import ProcessPoolExecutor
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
-from ghibli.harmonization.combat import harmonize_covbat
+from ghibli.harmonization.combat import fit_transform_covbat_split, harmonize_covbat
 
 _DUMMY_COVAR_COL = "__ghibli_const_covar__"
 _DUMMY_SUBJ_COL = "__ghibli_row_id__"
@@ -339,6 +341,41 @@ def fit_predict_normative_zscores(
     return out_tr, out_te
 
 
+def fit_transform_wblr_covbat_split(
+    train_df: pd.DataFrame,
+    test_df: pd.DataFrame,
+    feature_cols: list[str],
+    site_col: str = "site_id",
+    covar_cols: list[str] | None = None,
+    *,
+    warp_name: str | None = "WarpSinhArcsinh",
+    heteroskedastic: bool = True,
+    pca_var_threshold: float = 0.80,
+    n_iter: int = 120,
+    quiet: bool = True,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Fit two-stage W-BLR (Z) + CovBat strictly on `train_df` and transform `test_df`."""
+    tr_z, te_z = fit_predict_normative_zscores(
+        train_df=train_df,
+        test_df=test_df,
+        feature_cols=feature_cols,
+        site_col=site_col,
+        covar_cols=covar_cols,
+        warp_name=warp_name,
+        heteroskedastic=heteroskedastic,
+        n_iter=n_iter,
+        quiet=quiet,
+    )
+    return fit_transform_covbat_split(
+        train_df=tr_z,
+        test_df=te_z,
+        feature_cols=feature_cols,
+        site_col=site_col,
+        covar_cols=covar_cols,
+        pca_var_threshold=pca_var_threshold,
+    )
+
+
 def transfer_normative_zscores(
     source_df: pd.DataFrame,
     target_df: pd.DataFrame,
@@ -561,3 +598,488 @@ def transfer_normative_zscores(
     out_src[feature_cols] = Z_src
     out_tgt[feature_cols] = Z_tgt
     return out_src, out_tgt
+
+
+def _import_pcntoolkit_hbr() -> tuple[Any, Any, Any, Any, Any, Any]:
+    try:
+        import arviz as az  # type: ignore[import-untyped]
+        from pcntoolkit import HBR, NormativeModel, NormData, SHASHbLikelihood, make_prior
+    except ImportError as exc:
+        raise ImportError(
+            "SHASH HBR normative harmonization requires `pcntoolkit>=1.0.0`, `pymc`, `arviz`, "
+            "and `nutpie`. Install with: `uv sync --extra cpu --extra harmonization --extra normative`"
+        ) from exc
+    return HBR, NormData, NormativeModel, SHASHbLikelihood, make_prior, az
+
+
+def _extract_hbr_diagnostics(idata: Any, az: Any) -> dict[str, Any]:
+    rhat_max = float("nan")
+    ess_min = float("nan")
+    n_div = 0
+    try:
+        rh = az.rhat(idata)
+        rh_ds = rh.dataset if hasattr(rh, "dataset") else rh
+        vals = [float(v.max()) for v in rh_ds.data_vars.values() if np.isfinite(float(v.max()))]
+        if vals:
+            rhat_max = max(vals)
+    except Exception:
+        pass
+    try:
+        es = az.ess(idata)
+        es_ds = es.dataset if hasattr(es, "dataset") else es
+        vals_e = [float(v.min()) for v in es_ds.data_vars.values() if np.isfinite(float(v.min()))]
+        if vals_e:
+            ess_min = min(vals_e)
+    except Exception:
+        pass
+    try:
+        if hasattr(idata, "children") and "sample_stats" in idata.children:
+            ss = idata["sample_stats"]
+            if "diverging" in ss:
+                n_div = int(ss["diverging"].sum())
+        elif hasattr(idata, "sample_stats") and "diverging" in idata.sample_stats:
+            n_div = int(idata.sample_stats["diverging"].sum())
+    except Exception:
+        pass
+    return {
+        "rhat_max": round(rhat_max, 4) if np.isfinite(rhat_max) else None,
+        "ess_min": round(ess_min, 1) if np.isfinite(ess_min) else None,
+        "n_divergences": int(n_div),
+    }
+
+
+def _build_shash_hbr_template(
+    has_covars: bool,
+    *,
+    draws: int,
+    tune: int,
+    chains: int,
+    cores: int,
+    nuts_sampler: str,
+    use_shash: bool = True,
+) -> Any:
+    HBR, _, _, SHASHbLikelihood, make_prior, _ = _import_pcntoolkit_hbr()
+    from pcntoolkit import NormalLikelihood
+
+    if has_covars:
+        mu = make_prior(
+            linear=True,
+            slope=make_prior(dist_name="Normal", dist_params=(0.0, 1.0)),
+            intercept=make_prior(
+                random=True,
+                mu=make_prior(dist_name="Normal", dist_params=(0.0, 1.0)),
+                sigma=make_prior(dist_name="HalfNormal", dist_params=(1.0,)),
+            ),
+        )
+        sigma = make_prior(
+            linear=True,
+            slope=make_prior(dist_name="Normal", dist_params=(0.0, 0.5)),
+            intercept=make_prior(
+                random=True,
+                mu=make_prior(dist_name="Normal", dist_params=(0.0, 1.0)),
+                sigma=make_prior(dist_name="HalfNormal", dist_params=(1.0,)),
+            ),
+            mapping="softplus",
+            mapping_params=(0.0, 1.0),
+        )
+    else:
+        mu = make_prior(
+            linear=False,
+            random=True,
+            mu=make_prior(dist_name="Normal", dist_params=(0.0, 1.0)),
+            sigma=make_prior(dist_name="HalfNormal", dist_params=(1.0,)),
+        )
+        sigma = make_prior(
+            linear=False,
+            random=True,
+            mu=make_prior(dist_name="Normal", dist_params=(0.0, 1.0)),
+            sigma=make_prior(dist_name="HalfNormal", dist_params=(1.0,)),
+            mapping="softplus",
+            mapping_params=(0.0, 1.0),
+        )
+
+    if use_shash:
+        eps = make_prior(dist_name="Normal", dist_params=(0.0, 1.0))
+        delta = make_prior(
+            dist_name="Normal",
+            dist_params=(1.0, 0.5),
+            mapping="softplus",
+            mapping_params=(0.0, 1.0),
+        )
+        likelihood: Any = SHASHbLikelihood(mu=mu, sigma=sigma, epsilon=eps, delta=delta)
+    else:
+        likelihood = NormalLikelihood(mu=mu, sigma=sigma)
+
+    return HBR(
+        likelihood=likelihood,
+        draws=draws,
+        tune=tune,
+        chains=chains,
+        cores=cores,
+        nuts_sampler=nuts_sampler,
+        progressbar=False,
+    )
+
+
+def _hbr_worker_fit_predict(job: dict[str, Any]) -> dict[str, Any]:
+    """Top-level picklable worker fitting one SHASH HBR model (supports pooled, OOS, and transfer)."""
+    _, NormData, NormativeModel, _, _, az = _import_pcntoolkit_hbr()
+
+    col: str = job["col"]
+    site_col: str = job["site_col"]
+    eff_covars: list[str] = job["eff_covars"]
+    has_covars: bool = eff_covars != [_DUMMY_COVAR_COL]
+    inscaler = "standardize" if has_covars else "none"
+    work_fit: pd.DataFrame = job["work_fit"]
+    work_pred_tr: pd.DataFrame = job["work_pred_tr"]
+    work_pred_te: pd.DataFrame | None = job.get("work_pred_te")
+    work_cal: pd.DataFrame | None = job.get("work_cal")
+    draws: int = int(job["draws"])
+    tune: int = int(job["tune"])
+    chains: int = int(job["chains"])
+    cores: int = int(job["cores"])
+    nuts_sampler: str = str(job["nuts_sampler"])
+    quiet: bool = bool(job["quiet"])
+
+    t0 = time.time()
+    vals_fit = work_fit[col].to_numpy(dtype=np.float64)
+    if not np.all(np.isfinite(vals_fit)) or float(np.std(vals_fit)) <= 1e-10:
+        z_tr = np.zeros(len(work_pred_tr), dtype=np.float64)
+        z_te = np.zeros(len(work_pred_te), dtype=np.float64) if work_pred_te is not None else None
+        return {"col": col, "z_tr": z_tr, "z_te": z_te, "diag": {"status": "constant", "elapsed_s": 0.0}}
+
+    cols_req = [_DUMMY_SUBJ_COL, site_col, *eff_covars, col]
+
+    def _run() -> dict[str, Any]:
+        with tempfile.TemporaryDirectory() as td:
+            nd_fit = NormData.from_dataframe(
+                name=f"fit_{col}",
+                dataframe=work_fit[cols_req],
+                covariates=eff_covars,
+                batch_effects=[site_col],
+                response_vars=[col],
+                subject_ids=_DUMMY_SUBJ_COL,
+            )
+            nd_tr = NormData.from_dataframe(
+                name=f"tr_{col}",
+                dataframe=work_pred_tr[cols_req],
+                covariates=eff_covars,
+                batch_effects=[site_col],
+                response_vars=[col],
+                subject_ids=_DUMMY_SUBJ_COL,
+            )
+            nd_te = (
+                NormData.from_dataframe(
+                    name=f"te_{col}",
+                    dataframe=work_pred_te[cols_req],
+                    covariates=eff_covars,
+                    batch_effects=[site_col],
+                    response_vars=[col],
+                    subject_ids=_DUMMY_SUBJ_COL,
+                )
+                if work_pred_te is not None
+                else None
+            )
+            nd_cal = (
+                NormData.from_dataframe(
+                    name=f"cal_{col}",
+                    dataframe=work_cal[cols_req],
+                    covariates=eff_covars,
+                    batch_effects=[site_col],
+                    response_vars=[col],
+                    subject_ids=_DUMMY_SUBJ_COL,
+                )
+                if work_cal is not None
+                else None
+            )
+
+            for use_shash in (True, False):
+                try:
+                    tmpl = _build_shash_hbr_template(
+                        has_covars,
+                        draws=draws,
+                        tune=tune,
+                        chains=chains,
+                        cores=cores,
+                        nuts_sampler=nuts_sampler,
+                        use_shash=use_shash,
+                    )
+                    nm = NormativeModel(
+                        template_regression_model=tmpl,
+                        savemodel=False,
+                        evaluate_model=False,
+                        saveresults=False,
+                        saveplots=False,
+                        inscaler=inscaler,
+                        outscaler="standardize",
+                        save_dir=td,
+                    )
+                    nm.fit(nd_fit)
+                    diag = _extract_hbr_diagnostics(nm[col].idata, az)
+                    diag["likelihood"] = "SHASHb" if use_shash else "Normal"
+                    p_tr = np.asarray(nm.predict(nd_tr)["Z"].to_numpy(), dtype=np.float64).reshape(-1)
+                    p_te: np.ndarray | None = None
+                    if nd_cal is not None and nd_te is not None:
+                        tx = nm.transfer(nd_cal, save_dir=td)
+                        tx.saveplots = False
+                        tx.evaluate_model = False
+                        tx.saveresults = False
+                        p_te = np.asarray(tx.predict(nd_te)["Z"].to_numpy(), dtype=np.float64).reshape(-1)
+                    elif nd_te is not None:
+                        p_te = np.asarray(nm.predict(nd_te)["Z"].to_numpy(), dtype=np.float64).reshape(-1)
+
+                    if np.all(np.isfinite(p_tr)) and (p_te is None or np.all(np.isfinite(p_te))):
+                        diag["status"] = "ok"
+                        diag["elapsed_s"] = round(time.time() - t0, 2)
+                        return {"col": col, "z_tr": p_tr, "z_te": p_te, "diag": diag}
+                except Exception:
+                    continue
+
+        mu = float(np.mean(vals_fit))
+        sd = max(float(np.std(vals_fit)), 1e-10)
+        z_tr_fb = (work_pred_tr[col].to_numpy(dtype=np.float64) - mu) / sd
+        z_te_fb = (
+            (work_pred_te[col].to_numpy(dtype=np.float64) - mu) / sd
+            if work_pred_te is not None
+            else None
+        )
+        return {
+            "col": col,
+            "z_tr": z_tr_fb,
+            "z_te": z_te_fb,
+            "diag": {"status": "fallback_zscore", "elapsed_s": round(time.time() - t0, 2)},
+        }
+
+    if quiet:
+        with warnings.catch_warnings(), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            warnings.simplefilter("ignore")
+            return _run()
+    return _run()
+
+
+def _dispatch_hbr_jobs(jobs: list[dict[str, Any]], n_jobs: int) -> list[dict[str, Any]]:
+    if n_jobs <= 1 or len(jobs) <= 1:
+        return [_hbr_worker_fit_predict(j) for j in jobs]
+    with ProcessPoolExecutor(max_workers=min(n_jobs, len(jobs))) as ex:
+        return list(ex.map(_hbr_worker_fit_predict, jobs))
+
+
+def harmonize_pcntoolkit_hbr(
+    df: pd.DataFrame,
+    feature_cols: list[str],
+    site_col: str = "site_id",
+    covar_cols: list[str] | None = None,
+    *,
+    draws: int = 500,
+    tune: int = 500,
+    chains: int = 2,
+    nuts_sampler: str = "nutpie",
+    n_jobs: int = 4,
+    quiet: bool = True,
+    return_diagnostics: bool = False,
+) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, Any]]:
+    """Harmonize IQMs via PCNtoolkit Hierarchical Bayesian Regression with `SHASHbLikelihood`."""
+    _import_pcntoolkit_hbr()
+
+    sites = df[site_col].astype(str).to_numpy()
+    if len(pd.unique(sites)) < 2 or len(feature_cols) == 0:
+        return (df.copy(), {}) if return_diagnostics else df.copy()
+
+    work, eff_covars = _prepare_work_df(df, feature_cols, site_col, covar_cols)
+    cores_per_worker = 1 if n_jobs > 1 else min(2, chains)
+    jobs = [
+        {
+            "col": col,
+            "site_col": site_col,
+            "eff_covars": eff_covars,
+            "work_fit": work,
+            "work_pred_tr": work,
+            "draws": draws,
+            "tune": tune,
+            "chains": chains,
+            "cores": cores_per_worker,
+            "nuts_sampler": nuts_sampler,
+            "quiet": quiet,
+        }
+        for col in feature_cols
+    ]
+    results = _dispatch_hbr_jobs(jobs, n_jobs=n_jobs)
+
+    X_out = df[feature_cols].to_numpy(dtype=np.float64).copy()
+    diags: dict[str, Any] = {}
+    for idx, res in enumerate(results):
+        X_out[:, idx] = res["z_tr"]
+        diags[res["col"]] = res["diag"]
+
+    out = df.copy()
+    out[feature_cols] = X_out
+    return (out, diags) if return_diagnostics else out
+
+
+def harmonize_hbr_covbat(
+    df: pd.DataFrame,
+    feature_cols: list[str],
+    site_col: str = "site_id",
+    covar_cols: list[str] | None = None,
+    *,
+    pca_var_threshold: float = 0.80,
+    draws: int = 500,
+    tune: int = 500,
+    chains: int = 2,
+    nuts_sampler: str = "nutpie",
+    n_jobs: int = 4,
+    quiet: bool = True,
+    return_diagnostics: bool = False,
+) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, Any]]:
+    """Two-stage hybrid: PCNtoolkit SHASH HBR $Z$-scores + CovBat covariance alignment."""
+    z_out = harmonize_pcntoolkit_hbr(
+        df=df,
+        feature_cols=feature_cols,
+        site_col=site_col,
+        covar_cols=covar_cols,
+        draws=draws,
+        tune=tune,
+        chains=chains,
+        nuts_sampler=nuts_sampler,
+        n_jobs=n_jobs,
+        quiet=quiet,
+        return_diagnostics=True,
+    )
+    assert isinstance(z_out, tuple)
+    z_df, diags = z_out
+    harm_df = harmonize_covbat(
+        df=z_df,
+        feature_cols=feature_cols,
+        site_col=site_col,
+        covar_cols=covar_cols,
+        pca_var_threshold=pca_var_threshold,
+    )
+    return (harm_df, diags) if return_diagnostics else harm_df
+
+
+def fit_predict_hbr_zscores(
+    train_df: pd.DataFrame,
+    test_df: pd.DataFrame,
+    feature_cols: list[str],
+    site_col: str = "site_id",
+    covar_cols: list[str] | None = None,
+    *,
+    draws: int = 500,
+    tune: int = 500,
+    chains: int = 2,
+    nuts_sampler: str = "nutpie",
+    n_jobs: int = 4,
+    quiet: bool = True,
+    return_diagnostics: bool = False,
+) -> tuple[pd.DataFrame, pd.DataFrame] | tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
+    """Fit SHASH HBR strictly on `train_df` and predict out-of-sample $Z$-scores on `test_df`."""
+    _import_pcntoolkit_hbr()
+
+    work_tr, eff_covars = _prepare_work_df(train_df, feature_cols, site_col, covar_cols)
+    work_te, _ = _prepare_work_df(test_df, feature_cols, site_col, covar_cols)
+    cores_per_worker = 1 if n_jobs > 1 else min(2, chains)
+    jobs = [
+        {
+            "col": col,
+            "site_col": site_col,
+            "eff_covars": eff_covars,
+            "work_fit": work_tr,
+            "work_pred_tr": work_tr,
+            "work_pred_te": work_te,
+            "draws": draws,
+            "tune": tune,
+            "chains": chains,
+            "cores": cores_per_worker,
+            "nuts_sampler": nuts_sampler,
+            "quiet": quiet,
+        }
+        for col in feature_cols
+    ]
+    results = _dispatch_hbr_jobs(jobs, n_jobs=n_jobs)
+
+    Z_tr = train_df[feature_cols].to_numpy(dtype=np.float64).copy()
+    Z_te = test_df[feature_cols].to_numpy(dtype=np.float64).copy()
+    diags: dict[str, Any] = {}
+    for idx, res in enumerate(results):
+        Z_tr[:, idx] = res["z_tr"]
+        if res["z_te"] is not None:
+            Z_te[:, idx] = res["z_te"]
+        diags[res["col"]] = res["diag"]
+
+    out_tr = train_df.copy()
+    out_te = test_df.copy()
+    out_tr[feature_cols] = Z_tr
+    out_te[feature_cols] = Z_te
+    return (out_tr, out_te, diags) if return_diagnostics else (out_tr, out_te)
+
+
+def transfer_hbr_zscores(
+    source_df: pd.DataFrame,
+    target_df: pd.DataFrame,
+    feature_cols: list[str],
+    site_col: str = "site_id",
+    covar_cols: list[str] | None = None,
+    *,
+    source_fit_mask: np.ndarray | None = None,
+    target_cal_mask: np.ndarray | None = None,
+    draws: int = 500,
+    tune: int = 500,
+    chains: int = 2,
+    nuts_sampler: str = "nutpie",
+    n_jobs: int = 4,
+    quiet: bool = True,
+    return_diagnostics: bool = False,
+) -> tuple[pd.DataFrame, pd.DataFrame] | tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
+    """Mode B unseen-site adaptation via hierarchical Bayesian `HBR.transfer()`."""
+    _import_pcntoolkit_hbr()
+
+    src_mask = (
+        np.ones(len(source_df), dtype=bool)
+        if source_fit_mask is None
+        else np.asarray(source_fit_mask, dtype=bool)
+    )
+    tgt_mask = (
+        np.ones(len(target_df), dtype=bool)
+        if target_cal_mask is None
+        else np.asarray(target_cal_mask, dtype=bool)
+    )
+    work_src_all, eff_covars = _prepare_work_df(source_df, feature_cols, site_col, covar_cols)
+    work_src_fit = work_src_all.loc[src_mask].reset_index(drop=True)
+    work_tgt_all, _ = _prepare_work_df(target_df, feature_cols, site_col, covar_cols)
+    work_tgt_cal = work_tgt_all.loc[tgt_mask].reset_index(drop=True)
+
+    cores_per_worker = 1 if n_jobs > 1 else min(2, chains)
+    jobs = [
+        {
+            "col": col,
+            "site_col": site_col,
+            "eff_covars": eff_covars,
+            "work_fit": work_src_fit,
+            "work_pred_tr": work_src_all,
+            "work_cal": work_tgt_cal,
+            "work_pred_te": work_tgt_all,
+            "draws": draws,
+            "tune": tune,
+            "chains": chains,
+            "cores": cores_per_worker,
+            "nuts_sampler": nuts_sampler,
+            "quiet": quiet,
+        }
+        for col in feature_cols
+    ]
+    results = _dispatch_hbr_jobs(jobs, n_jobs=n_jobs)
+
+    Z_src = source_df[feature_cols].to_numpy(dtype=np.float64).copy()
+    Z_tgt = target_df[feature_cols].to_numpy(dtype=np.float64).copy()
+    diags: dict[str, Any] = {}
+    for idx, res in enumerate(results):
+        Z_src[:, idx] = res["z_tr"]
+        if res["z_te"] is not None:
+            Z_tgt[:, idx] = res["z_te"]
+        diags[res["col"]] = res["diag"]
+
+    out_src = source_df.copy()
+    out_tgt = target_df.copy()
+    out_src[feature_cols] = Z_src
+    out_tgt[feature_cols] = Z_tgt
+    return (out_src, out_tgt, diags) if return_diagnostics else (out_src, out_tgt)

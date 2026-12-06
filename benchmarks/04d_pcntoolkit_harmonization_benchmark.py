@@ -47,9 +47,15 @@ from ghibli.harmonization.audit import (
     _covariance_and_correlation_divergence,
     _site_location_scale_stats,
 )
-from ghibli.harmonization.combat import harmonize_combat, harmonize_covbat
+from ghibli.harmonization.combat import (
+    fit_transform_combat_split,
+    fit_transform_covbat_split,
+    harmonize_combat,
+    harmonize_covbat,
+)
 from ghibli.harmonization.normative import (
     fit_predict_normative_zscores,
+    fit_transform_wblr_covbat_split,
     harmonize_pcntoolkit,
     harmonize_wblr_covbat,
 )
@@ -230,27 +236,67 @@ def _run_confounded_oos_stress_test(sim_t1_df: pd.DataFrame, cols: list[str]) ->
         "unadjusted": _run_six_methods(cdf, cols, site_col="site_id", burden_col="defect_burden"),
     }
 
-    # Strict out-of-sample (fold-safe) 5-fold CV for W-BLR Z vs Raw Ridge defect_burden R^2
+    # Strict out-of-sample (fold-safe) 5-fold CV across ALL 5 methods (zero test leakage)
     skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
-    y_site_idx = np.searchsorted(sorted(pd.unique(sites)), sites)
-    preds_raw = np.zeros(len(cdf), dtype=np.float64)
-    preds_wblr_oos = np.zeros(len(cdf), dtype=np.float64)
+    uniq_sites = sorted(pd.unique(sites).tolist())
+    y_site_idx = np.searchsorted(uniq_sites, sites)
+
+    oos_methods: dict[str, Any] = {
+        "raw": lambda tr, te: (tr, te),
+        "combat": lambda tr, te: fit_transform_combat_split(tr, te, cols, site_col="site_id"),
+        "covbat": lambda tr, te: fit_transform_covbat_split(tr, te, cols, site_col="site_id"),
+        "pcntoolkit_wblr_z": lambda tr, te: fit_predict_normative_zscores(tr, te, cols, site_col="site_id"),
+        "hybrid_wblr_covbat": lambda tr, te: fit_transform_wblr_covbat_split(tr, te, cols, site_col="site_id"),
+    }
+    oos_preds: dict[str, np.ndarray] = {m: np.zeros(len(cdf), dtype=np.float64) for m in oos_methods}
+    oos_lr_probs: dict[str, np.ndarray] = {
+        m: np.zeros((len(cdf), len(uniq_sites)), dtype=np.float64) for m in oos_methods
+    }
+    oos_rf_probs: dict[str, np.ndarray] = {
+        m: np.zeros((len(cdf), len(uniq_sites)), dtype=np.float64) for m in oos_methods
+    }
+
     for tr, te in skf.split(cdf, y_site_idx):
         tr_df = cdf.iloc[tr].reset_index(drop=True)
         te_df = cdf.iloc[te].reset_index(drop=True)
+        y_tr_b = tr_df["defect_burden"].to_numpy(dtype=np.float64)
 
-        reg_raw = Pipeline([("sc", StandardScaler()), ("ridge", Ridge(alpha=5.0))])
-        reg_raw.fit(tr_df[cols].to_numpy(dtype=np.float64), tr_df["defect_burden"].to_numpy(dtype=np.float64))
-        preds_raw[te] = reg_raw.predict(te_df[cols].to_numpy(dtype=np.float64))
+        for mname, fn in oos_methods.items():
+            tr_h, te_h = fn(tr_df, te_df)
+            X_tr_h = tr_h[cols].to_numpy(dtype=np.float64)
+            X_te_h = te_h[cols].to_numpy(dtype=np.float64)
 
-        tr_z, te_z = fit_predict_normative_zscores(tr_df, te_df, cols, site_col="site_id")
-        reg_z = Pipeline([("sc", StandardScaler()), ("ridge", Ridge(alpha=5.0))])
-        reg_z.fit(tr_z[cols].to_numpy(dtype=np.float64), tr_z["defect_burden"].to_numpy(dtype=np.float64))
-        preds_wblr_oos[te] = reg_z.predict(te_z[cols].to_numpy(dtype=np.float64))
+            reg = Pipeline([("sc", StandardScaler()), ("ridge", Ridge(alpha=5.0))])
+            reg.fit(X_tr_h, y_tr_b)
+            oos_preds[mname][te] = reg.predict(X_te_h)
+
+            lr = Pipeline([("sc", StandardScaler()), ("lr", LogisticRegression(max_iter=1000, random_state=42))])
+            lr.fit(X_tr_h, y_site_idx[tr])
+            oos_lr_probs[mname][te] = lr.predict_proba(X_te_h)
+
+            rf = Pipeline([("sc", StandardScaler()), ("rf", RandomForestClassifier(n_estimators=150, max_depth=8, random_state=42))])
+            rf.fit(X_tr_h, y_site_idx[tr])
+            oos_rf_probs[mname][te] = rf.predict_proba(X_te_h)
+
+    oos_by_method: dict[str, dict[str, float]] = {}
+    for mname in oos_methods:
+        oos_by_method[mname] = {
+            "defect_burden_r2": round(float(r2_score(y, oos_preds[mname])), 4),
+            "site_linear_auc": round(
+                float(roc_auc_score(y_site_idx, oos_lr_probs[mname], multi_class="ovr", average="macro")), 4
+            ),
+            "site_rf_auc": round(
+                float(roc_auc_score(y_site_idx, oos_rf_probs[mname], multi_class="ovr", average="macro")), 4
+            ),
+        }
 
     summary["strict_oos_5fold_cv"] = {
-        "raw_defect_burden_r2": round(float(r2_score(y, preds_raw)), 4),
-        "pcntoolkit_wblr_z_oos_defect_burden_r2": round(float(r2_score(y, preds_wblr_oos)), 4),
+        "raw_defect_burden_r2": oos_by_method["raw"]["defect_burden_r2"],
+        "combat_oos_defect_burden_r2": oos_by_method["combat"]["defect_burden_r2"],
+        "covbat_oos_defect_burden_r2": oos_by_method["covbat"]["defect_burden_r2"],
+        "pcntoolkit_wblr_z_oos_defect_burden_r2": oos_by_method["pcntoolkit_wblr_z"]["defect_burden_r2"],
+        "hybrid_wblr_covbat_oos_defect_burden_r2": oos_by_method["hybrid_wblr_covbat"]["defect_burden_r2"],
+        "by_method": oos_by_method,
     }
     return summary
 

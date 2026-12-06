@@ -6,10 +6,55 @@ import random
 from typing import Any
 
 import numpy as np
+import SimpleITK as sitk
 import torch
 import torchio as tio
 
 from ghibli.artifacts.base import BaseArtifactTransform, PipelineStage, ScanContext
+
+
+class _PEAlignedMotion(tio.Motion):
+    """TorchIO Motion subclass that splices 3D k-space segments along `pe_axis`.
+
+    Upstream `torchio.Motion.add_artifact` hardcodes k-space segment splicing along the
+    last spatial dimension (`shape[2]`, S-I in canonical RAS+), regardless of a scan's
+    actual phase-encoding axis (`pe_axis`, typically A-P = 1 in MPRAGE/FLAIR). This
+    subclass preserves TorchIO's exact SimpleITK 3D rigid pose resampling and center
+    k-space anchoring while orienting motion ghosting/ringing strictly along `pe_axis`.
+    """
+
+    def __init__(self, *args: Any, pe_axis: int = 1, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.pe_axis = int(pe_axis)
+
+    def add_artifact(
+        self,
+        image: sitk.Image,
+        transforms: Any,
+        times: np.ndarray,
+        interpolation: str,
+    ) -> torch.Tensor:
+        images = self.resample_images(image, transforms, interpolation)
+        spectra: list[torch.Tensor] = []
+        for img in images:
+            array = sitk.GetArrayFromImage(img).transpose()  # sitk (Z,Y,X) -> np (X,Y,Z)
+            spectrum = self.fourier_transform(torch.from_numpy(array))
+            spectra.append(spectrum)
+        self.sort_spectra(spectra, times)
+        result_spectrum = torch.empty_like(spectra[0])
+        ax = self.pe_axis
+        last_index = int(result_spectrum.shape[ax])
+        indices_array = (last_index * times).astype(int)
+        indices = [int(value) for value in indices_array.tolist()]
+        indices.append(last_index)
+        ini = 0
+        for spectrum, fin in zip(spectra, indices, strict=True):
+            sel: list[Any] = [slice(None), slice(None), slice(None)]
+            sel[ax] = slice(ini, fin)
+            result_spectrum[tuple(sel)] = spectrum[tuple(sel)]
+            ini = fin
+        result_image: torch.Tensor = self.inv_fourier_transform(result_spectrum).real.float()
+        return result_image
 
 
 def _run_torchio_transform(
@@ -144,11 +189,13 @@ class Motion3D(BaseArtifactTransform):
                 )
             max_trans = float(np.max(np.abs(trans_arr))) if trans_arr.size else 0.0
 
-        tfm = tio.Motion(
+        pe_axis = int(self.params.get("pe_axis", ctx.pe_axis))
+        tfm = _PEAlignedMotion(
             degrees=degrees_arr,
             translation=trans_arr,
             times=times,
             image_interpolation=interp,
+            pe_axis=pe_axis,
         )
         ctx.data = np.maximum(
             _run_torchio_transform(tfm, ctx.data, ctx.affine, seed=ctx.spawn_seed()),
@@ -158,7 +205,8 @@ class Motion3D(BaseArtifactTransform):
         ctx.metadata["gt_motion3d_translation_mm"] = np.round(trans_arr, 3).tolist()
         ctx.metadata["gt_motion3d_times"] = [round(float(t), 4) for t in times]
         return {
-            "engine": "torchio.Motion",
+            "engine": "torchio.Motion(pe_aligned)",
+            "pe_axis": pe_axis,
             "degrees": round(max_deg, 3),
             "translation_mm": round(max_trans, 3),
             "amplitude_scale": round(amp_scale, 4),

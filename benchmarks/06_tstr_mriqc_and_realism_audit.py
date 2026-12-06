@@ -370,9 +370,9 @@ def run_analysis1_and_3_tstr_and_realism(
     real_test = mrart_df[~mrart_df["subject"].isin(syn_subs)].copy().reset_index(drop=True)
     real_test["site_id"] = "MRART_Prisma"
 
-    # Build 75-scan Same-Scanner ghibli synthetic training set (25 clean subjects x {0.0, 0.45, 0.60})
-    syn_same = cal[cal["severity"].isin([0.0, 0.45, 0.60])].copy().reset_index(drop=True)
-    syn_same["score"] = syn_same["severity"].map({0.0: 1, 0.45: 2, 0.60: 3}).astype(int)
+    # Build 75-scan Same-Scanner ghibli synthetic training set (25 clean subjects x {0.0, 0.45, 0.75})
+    syn_same = cal[cal["severity"].isin([0.0, 0.45, 0.75])].copy().reset_index(drop=True)
+    syn_same["score"] = syn_same["severity"].map({0.0: 1, 0.45: 2, 0.75: 3}).astype(int)
     syn_same["site_id"] = "MRART_Prisma"
     syn_same = syn_same.dropna(subset=features).reset_index(drop=True)
 
@@ -405,7 +405,7 @@ def run_analysis1_and_3_tstr_and_realism(
         tasks = [
             (sc, sev, derive_seed(202608, f"{sc.subject}:{sc.session}"))
             for sc in t1_scans
-            for sev in (0.0, 0.44, 0.64)
+            for sev in (0.0, 0.46, 0.75)
         ]
         rows = Parallel(n_jobs=workers)(
             delayed(_gen_one_t1_synth)(sc, sev, sd) for sc, sev, sd in tasks
@@ -611,8 +611,8 @@ def plot_visual_contact_sheet(mrart_dir: Path, out_path: Path) -> None:
     sim_vols = []
     for lbl, sev in [
         ("ghibli Synthetic\ns = 0.00 (Clean)", 0.0),
-        ("ghibli Synthetic\ns = 0.44 (Score 2 Cal.)", 0.44),
-        ("ghibli Synthetic\ns = 0.64 (Score 3 Cal.)", 0.64),
+        ("ghibli Synthetic\ns = 0.46 (Score 2 Cal.)", 0.46),
+        ("ghibli Synthetic\ns = 0.75 (Score 3 Cal.)", 0.75),
     ]:
         arts = [PlannedArtifact("motion_3d", sev)] if sev > 0.0 else []
         rec = ScanRecipe(

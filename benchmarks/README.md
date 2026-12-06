@@ -133,20 +133,21 @@ Pass `--limit-subjects 30` for a quick ~90-scan preview before running all 148 s
 | Configuration | Schedule & Engine | Score 2 Crossing `s*` (IQR) | Score 3 Crossing `s*` (IQR) | Below-Score-2 Headroom | Out-of-Subject Classifier Transfer `E[Score]` (`s = 0 → 0.15 → 0.30 → 0.45 → 0.60 → 1.0`) |
 | :--- | :--- | :---: | :---: | :---: | :--- |
 | **Uncalibrated baseline** *(12-subj pilot)* | `1.8 + 14.2·s^1.15` deg, `1.2 + 10.8·s^1.15` mm, `n = 4`, `linear` | `0.049` (`[0.039, 0.080]`) | `0.149` (`[0.119, 0.361]`) | 0 / 7 primary | `1.29 → 3.00 → 3.00 → 3.00 → 3.00 → 3.00` (instant saturation at `s = 0.15`) |
-| **Calibrated v1** *(25-subj validation)* | **`4.4·s^2.25` deg, `3.5·s^2.25` mm, `n = 6` (coupled), `bspline`** | **`0.441`** (`[0.404, 0.488]`) | **`0.637`** (`[0.630, 0.744]`) | **7 / 7 primary** | **`1.29 → 1.56 → 1.84 → 2.63 → 2.97 → 3.00`** (real cohort ref: Score 1 `1.29`, Score 2 `2.22`, Score 3 `2.84`) |
+| **Calibrated v1** *(legacy axis-2 TorchIO)* | `4.4·s^2.25` deg, `3.5·s^2.25` mm, `n = 6` (coupled), `bspline` | `0.441` (`[0.404, 0.488]`) | `0.637` (`[0.630, 0.744]`) | 7 / 7 primary | `1.29 → 1.56 → 1.84 → 2.63 → 2.97 → 3.00` |
+| **Calibrated v1.1 (PE-aligned)** *(current default, 25-subj)* | **`4.4·s^2.25` deg, `3.5·s^2.25` mm, `n = 6` (coupled), `bspline`, `pe_axis`** | **`0.464`** (`[0.435, 0.526]`) | **`0.753`** (`[0.691, 0.796]`) | **7 / 7 primary** | **`1.29 → 1.57 → 1.87 → 2.60 → 2.96 → 3.00`** (real cohort ref: Score 1 `1.29`, Score 2 `2.22`, Score 3 `2.84`) |
 
-### Per-Metric Dose-Response Alignment & Monotonicity (`calibrated_v1`, `n = 25` subjects)
+### Per-Metric Dose-Response Alignment & Monotonicity (`PE-aligned`, `n = 25` subjects)
 
 | Metric | Primary Anchor | MR-ART Score 2 Med | MR-ART Score 3 Med | Sim `s = 0.15` | Sim `s = 0.45` | Sim `s = 0.75` | Sim `s = 1.00` | `s*` (Score 2) | `s*` (Score 3) | Within-Subj ρ |
 | :--- | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `efc` | Yes | +2.00% | +4.93% | +0.10% | +1.65% | +3.83% | +5.10% | 0.50 | 0.96 | **1.000** |
-| `snrd_total` | Yes | -43.20% | -69.68% | +1.06% | -26.51% | -50.62% | -59.61% | 0.63 | *(in IQR)* | **0.976** |
-| `cjv` | Yes | +12.57% | +27.98% | +0.20% | +17.20% | +39.43% | +45.58% | 0.40 | 0.57 | **1.000** |
-| `cnr` | Yes | -4.35% | -13.78% | -0.00% | -3.53% | -14.04% | -20.24% | 0.48 | 0.74 | **0.976** |
-| `snr_wm` | Yes | -5.39% | -14.51% | -0.17% | -5.71% | -13.78% | -14.38% | 0.44 | *(in IQR)* | **0.952** |
-| `inu_range` | Yes | +10.21% | +37.47% | -0.24% | +17.29% | +49.43% | +65.53% | 0.38 | 0.63 | **0.976** |
-| `wm2max` | Yes | -1.33% | -7.79% | +1.54% | -2.16% | -11.29% | -13.12% | 0.41 | 0.64 | **0.929** |
-| `fwhm_avg` | No | -0.73% | -6.32% | +0.25% | +8.51% | +9.22% | +6.29% | n/a | n/a | -0.619 |
+| `efc` | Yes | +2.00% | +4.93% | +0.12% | +1.88% | +4.40% | +6.53% | 0.46 | 0.82 | **1.000** |
+| `snrd_total` | Yes | -43.20% | -69.68% | +1.22% | -33.61% | -55.82% | -63.71% | 0.55 | *(in IQR)* | **0.976** |
+| `cjv` | Yes | +12.57% | +27.98% | +0.24% | +15.37% | +35.49% | +43.46% | 0.42 | 0.62 | **1.000** |
+| `cnr` | Yes | -4.35% | -13.78% | -0.15% | -1.50% | -12.78% | -18.94% | 0.53 | 0.79 | **0.929** |
+| `snr_wm` | Yes | -5.39% | -14.51% | -0.41% | -5.26% | -11.72% | -14.09% | 0.45 | *(in IQR)* | **0.976** |
+| `inu_range` | Yes | +10.21% | +37.47% | -0.12% | +14.17% | +40.74% | +58.49% | 0.41 | 0.72 | **0.905** |
+| `wm2max` | Yes | -1.33% | -7.79% | +1.50% | -0.31% | -5.16% | -7.27% | 0.52 | *(in IQR)* | **0.786** |
+| `fwhm_avg` | No | -0.73% | -6.32% | +0.25% | +9.24% | +11.78% | +8.62% | n/a | n/a | -0.690 |
 
 - **Physics note (`bspline` vs. `linear`, and `fwhm_avg`):** Switching `Motion3D` from trilinear (`linear`) to cubic B-spline (`bspline`) interpolation cut artificial spatial resampling blur roughly in half and eliminated trilinear denoising sign-flips at mild displacements (`s <= 0.30`). Because `torchio.Motion` still applies spatial interpolation per k-space segment and takes the real component of the inverse FFT, `fwhm_avg` increases moderately (`+6%` to `+9%`) under simulation whereas real MR-ART 3D MPRAGE ringing slightly lowers AFNI `3dFWHMx` (`-6.3%` in Score 3). All 7 primary clinical motion IQMs (`efc`, `snrd_total`, `cjv`, `cnr`, `snr_wm`, `inu_range`, `wm2max`) match real MR-ART directionality and magnitude with within-subject monotonicity `ρ = 0.929–1.000`.
 
@@ -309,12 +310,17 @@ Tracked in [`references/stage2e_pcntoolkit_comparison.json`](references/stage2e_
      - `dwi`: `0.996 → 0.834 → 0.872 →` **`0.792`** (`Corr Frob`: CovBat degraded `4.60 → 5.06`; Hybrid fixed it to **`4.30`**!)
 2. **Ground-Truth 6-Site Artifact Preservation & Site $\times$ Burden Confounding Stress Test:**
    - **Balanced `Sim T1w` (`n = 216`):** `W-BLR (Z)` achieved the highest `defect_burden R² = 0.823` (vs. Raw `0.768`, CovBat `0.806`), while `Hybrid` lowered `Site RF AUC` from `0.888 → 0.772` (`R² = 0.816`). On small-$N$ `Sim bold` (`n = 12/site`, tiny raw site `F = 0.90`), flexible warping slightly over-warps artifact tails (`R² = 0.719`), confirming W-BLR is best suited when $N_{\text{site}} \gtrsim 20\text{–}30$ and site variance is non-trivial.
-   - **Confounded `Sim T1w` (`site-burden η² = 0.323`):** Unadjusted ComBat (`0.439`) and CovBat (`0.417`) severely strip out artifact signal (`-0.24` to `-0.26` R² drop from raw `0.673`), whereas `W-BLR (Z)` retains **`0.591`** (`+0.175` over CovBat) and `Hybrid` retains **`0.499`** with the lowest `Site RF AUC` (`0.828`).
+   - **Confounded `Sim T1w` (`site-burden η² = 0.323`) & Strict In-Fold OOS 5-Fold CV:** Unadjusted pooled ComBat (`0.439`) and CovBat (`0.417`) severely strip out artifact signal (`-0.24` to `-0.26` R² drop from raw `0.673`), whereas `W-BLR (Z)` retains **`0.591`** (`+0.175` over CovBat) and `Hybrid` retains **`0.499`** with the lowest `Site RF AUC` (`0.828`). Enforcing strict leakage-free **in-fold OOS CV** (`fit_transform_combat_split` / `fit_transform_covbat_split` / `fit_transform_wblr_covbat_split`, also exposed via `ghibli verify-harmonization --out-of-sample`) removes pooled-ComBat's artificial `<0.50` linear site AUC and widens the advantage: **`W-BLR Z` OOS `R² = 0.486`** (`RF AUC = 0.889`) and **`W-BLR + CovBat` OOS `R² = 0.448`** (`RF AUC = 0.879`) vs. `ComBat OOS R² = 0.351` (`RF AUC = 0.949`) and `CovBat OOS R² = 0.332` (`RF AUC = 0.929`).
+3. **Full 19-IQM `SHASH HBR` (MCMC via `nutpie`) Extension ([`04g_pcntoolkit_hbr_comparison.py`](04g_pcntoolkit_hbr_comparison.py) → [`references/stage2e_hbr_comparison.json`](references/stage2e_hbr_comparison.json)):**
+   - **Real `ON-Harmony` `T1w` (`n = 165`, 8 scanners, 19/19 `SHASHb` converged, median `R̂ = 1.025`, `61.1s` vs. `3.7s` W-BLR):** `SHASH HBR` achieves the strongest marginal Gaussianization (`|Skew| 0.829 → 0.063`, `0.034` with CovBat; **`0.0%` Shapiro-Wilk non-Gaussian features** vs. `78.9%` Raw / `31.6%` CovBat / `10.5%` W-BLR) while matching `W-BLR + CovBat` on nonlinear `Site RF AUC` (`0.646` vs. `0.645`, vs. `0.734` CovBat).
+   - **Confounded 6-Site `T1w` (Strict 5-Fold OOS CV, 19 IQMs):** Hierarchical partial pooling preserves dramatically more confounded defect signal (**`SHASH HBR Z` OOS `R² = 0.576`** — `+0.244` over `CovBat` and `+0.090` over `W-BLR`; pooled `0.630`), while **`SHASH HBR + CovBat`** achieves the lowest OOS nonlinear `Site RF AUC` (`0.817` vs. `0.879` `W-BLR + CovBat`, `0.929` `CovBat`).
+   - **Real `WMH 2017` `3 → 5` Unseen-Scanner Transfer (`n_cal = 5`, incl. `GE 1.5T` & `Philips PET/MR`):** `Mode B W-BLR` outperforms `Mode B SHASH HBR` under tiny-calibration cross-field-strength shifts (`Site η² = 0.095` / `RF AUC = 0.704` in `4.3s` vs. `0.152` / `0.848` in `109.3s`) because HBR's hierarchical shrinkage pulls small-sample `1.5T`/`PET-MR` offsets back toward the `3T` hyperprior—yielding a clear practical selection rule (`SHASH HBR` for confounded cohorts with $N_{\text{site}} \ge 20$; `W-BLR` for fast scaling and small-$n_{\text{cal}}$ cross-field-strength transfer).
 
 ### Quickstart (Stage 2E)
 
 ```bash
 uv run --no-sync python benchmarks/04d_pcntoolkit_harmonization_benchmark.py
+uv run --no-sync python benchmarks/04g_pcntoolkit_hbr_comparison.py --n-jobs 4
 ```
 
 ---
@@ -392,14 +398,14 @@ uv run --no-sync python benchmarks/05_full_circle_mirror_twins.py --workers 6
 
 Tracked in [`references/stage2i_tstr_mriqc_realism.json`](references/stage2i_tstr_mriqc_realism.json) via [`06_tstr_mriqc_and_realism_audit.py`](06_tstr_mriqc_and_realism_audit.py):
 
-1. **Train-on-Synthetic, Test-on-Real (`TSTR`) & Low-Label Augmentation on Real `MR-ART`:**
-   - **100% Cross-Cohort `TSTR` (`ON-Harmony OXF1PRI` clean `T1w` + `ghibli` → ALL `436` real `MR-ART` scans, zero `MR-ART` scans in training):** Paired with `Iter-Pseudo CovBat + LR`, reaches **`Macro-F1 = 0.743`**, **`QWK = 0.828`**, **`AUC (1 vs 2/3) = 0.943`**, and **`AUC (3 vs 1/2) = 0.961`**—achieving **`97.9%`** of the full-real `TRTR` 5-fold CV ceiling (`F1 = 0.759`, `QWK = 0.846`, `AUC = 0.929`).
-   - **Same-Scanner Clean-Only `TSTR` (zero real motion scans → `362` disjoint real `MR-ART` scans):** `LR` achieves **`AUC 1v23 = 0.930`**, **`AUC 3v12 = 0.941`**, **`QWK = 0.806`**, **`F1 = 0.641`**; `RF` reaches **`AUC 1v23 = 0.930` / `3v12 = 0.952`**.
-   - **Low-Label Synthetic Augmentation (`n_real ∈ {0, 5, 10, 20, 40}` real MR-ART subjects, 83 held-out test subjects, 5 seeds):** Adding `75` `ghibli` synthetic scans improves held-out real `Macro-F1` and `QWK` at **every** sample size for both `LR` (`n=5`: `QWK 0.764 → 0.825`; `n=40`: `F1 0.691 → 0.737`, `QWK 0.795 → 0.843`) and `HGB` (`n=5`: `F1 0.180 → 0.669`, `QWK 0.000 → 0.809`; `n=20`: `QWK 0.735 → 0.802`).
+1. **Train-on-Synthetic, Test-on-Real (`TSTR`) & Low-Label Augmentation on Real `MR-ART` (PE-aligned `Motion3D`, anchors `s ∈ {0.0, 0.45/0.46, 0.75}`):**
+   - **Same-Scanner Clean-Only `TSTR` (zero real motion scans → `361` disjoint real `MR-ART` scans):** `RF` achieves **`Macro-F1 = 0.747`**, **`QWK = 0.855`**, **`AUC (1 vs 2/3) = 0.938`**, and **`AUC (3 vs 1/2) = 0.959`**—reaching **`97.7%`** of the full-real `TRTR` `QWK` ceiling (`0.875`) and exceeding the `TRTR` `AUC 1v23` (`0.935`); `LR` achieves **`AUC 1v23 = 0.935` / `AUC 3v12 = 0.968` / `QWK = 0.802`**.
+   - **100% Cross-Cohort `TSTR` (`ON-Harmony OXF1PRI` clean `T1w` + `ghibli` → ALL `436` real `MR-ART` scans, zero `MR-ART` scans in training):** Zero-shot `Raw LR` reaches **`AUC (1 vs 2/3) = 0.948`** and **`AUC (3 vs 1/2) = 0.965`** (exceeding full-real `TRTR` `LR` `AUC 1v23 = 0.929`), confirming cross-cohort rank-order transfer even before scanner threshold calibration.
+   - **Low-Label Synthetic Augmentation (`n_real ∈ {0, 5, 10, 20, 40}` real MR-ART subjects, 83 held-out test subjects, 5 seeds):** Adding `75` `ghibli` synthetic scans improves held-out real `QWK` and `AUC` at **every** sample size for both `LR` (`n=5`: `QWK 0.764 → 0.826`, `AUC 0.920 → 0.942`; `n=40`: `F1 0.691 → 0.737`, `QWK 0.795 → 0.841`) and `HGB` (`n=5`: `F1 0.180 → 0.717`, `QWK 0.000 → 0.828`; `n=20`: `QWK 0.735 → 0.805`).
 2. **Third-Party Official Containerized `MRIQC 24.0.2` External Audit (`10 T1w` + `7 bold` synthetic ramps, zero self-grading):**
-   - Official `MRIQC` responds with **exact `ρ = ±1.000` monotonicity** to every primary `ghibli` ramp: `T1w motion_3d` (`cjv +1.000`, `snrd_total -1.000`), `T1w bias_field` (`inu_range +1.000`), `T1w rician_noise` (`snr_wm -1.000`, `summary_bg_stdv +1.000`), `BOLD motion_4d` (`fd_mean +1.000`, `dvars_nstd +1.000`, `tsnr -1.000`, `aqi +1.000`), and `BOLD nyquist_n2_ghost` (`gsr_y +1.000`, `efc +1.000`), with pooled `MRIQC ↔ ghibli` correlations of `0.830–0.976` (`T1w`) and `0.893–1.000` (`BOLD`).
-3. **Distributional Overlap & Matched Visual Realism (`MR-ART` vs. `ghibli`):**
-   - Across 7 primary motion IQMs in standardized real-MR-ART $z$-units, mean Wasserstein-1 distance is **`0.241 σ`** for `ghibli Score 2 ↔ Real Score 2` and **`0.560 σ`** for `ghibli Score 3 ↔ Real Score 3` (vs. `1.427 σ` for `Real Score 1 ↔ Real Score 3`).
+   - Official `MRIQC` responds with **exact `ρ = ±1.000` monotonicity** to every primary `ghibli` ramp: PE-aligned `T1w motion_3d` (`cjv +1.000`, `snrd_total -1.000`, `snr_wm -1.000`), `T1w bias_field` (`inu_range +1.000`), `T1w rician_noise` (`snr_wm -1.000`, `summary_bg_stdv +1.000`), `BOLD motion_4d` (`fd_mean +1.000`, `dvars_nstd +1.000`, `tsnr -1.000`, `aqi +1.000`), and `BOLD nyquist_n2_ghost` (`gsr_y +1.000`, `efc +1.000`), with pooled `MRIQC ↔ ghibli` correlations of `0.855–0.988` (`T1w` primary IQMs) and `0.893–1.000` (`BOLD`).
+3. **Distributional Overlap & Matched Visual Realism (`MR-ART` vs. PE-aligned `ghibli`):**
+   - Across 7 primary motion IQMs in standardized real-MR-ART $z$-units, mean Wasserstein-1 distance is **`0.241 σ`** for `ghibli Score 2 ↔ Real Score 2` and **`0.422 σ`** for `ghibli Score 3 ↔ Real Score 3` (down `25%` from `0.560 σ` pre-PE-alignment, vs. `1.427 σ` for `Real Score 1 ↔ Real Score 3`), with matched anterior–posterior (`pe_axis=1`) air-ghosting orientation in `fig2_real_vs_ghibli_visual_strip.png`.
 
 ### Quickstart (Stage 2I)
 
@@ -465,6 +471,8 @@ Tracked in [`references/stage3a_real_lesion_audit.json`](references/stage3a_real
    - Non-monotone WMH contrast holds across all field strengths (`GE 1.5T`: `T1w 0.811× / FLAIR 1.923×`; `Philips PET/MR`: `0.942× / 1.929×`).
    - Pooled 5-scanner `CovBat_WMH` slashes `T1w Site η²` **`267×`** (`0.641 → 0.0024`, `RF AUC 0.999 → 0.749`) while preserving `cjv ↔ WMH vol` (`0.447 → 0.540`), and `WBLR_WMH` achieves the lowest `FLAIR Site RF AUC` (`0.707`) while orthogonalizing `Z`-scores against WMH load (`ρ = +0.025 / +0.044`).
    - Strict 3-training-scanner → 5-test-scanner (`n = 85` held-out, `n_cal = 5`) Mode B `W-BLR` transfer cuts `T1w Site η²` `6.8×` (`0.658 → 0.096`) and `FLAIR Site η²` `4.6×` (`0.576 → 0.124`), slashing zero-shot `MR-ART HGB` FPR on unseen **`GE 1.5T` (`100% → 10%`)** and **`Philips PET/MR` (`70% → 10%`)** while confirming residual `WMH vol ↔ wblr_prob_LR` selection bias (`ρ = +0.27 to +0.55` across 4/5 scanners).
+   - **Real 5-Scanner Lesion-Masked QC (`exclude_mask`, `n = 170` patients / `340` scans; `169` world-affine + `1` SimpleITK rigid fallback, median `pre/T1` alignment `r = 0.880`, volume retention `1.000`):** Excluding WMH voxels directly reduces real-cohort selection bias without a covariate model (`WMH vol ↔ T1w cjv ρ: 0.447 → 0.403`, `Utrecht 0.513 → 0.427`; `WMH vol ↔ wblr_prob_LR ρ: 0.326 → 0.256` [`-21%`], `Singapore 0.293 → 0.198`, `Utrecht 0.273 → 0.206`; pooled `LR` FPR `30.6% → 28.2%`), cleanly separating **direct focal-lesion segmentation bias** (removed by `exclude_mask`) from **diffuse co-occurring aging/atrophy/motion frailty** in elderly vascular cohorts (fully orthogonalized via `WBLR_WMH`, `ρ = 0.025`).
+   - **Official Containerized `MRIQC 24.0.2` External Audit on ALL `20/20` Unseen-Scanner `T1w` Scans (`10` `GE 1.5T` + `10` `Philips PET/MR`, `0` crashes):** Achieves strong cross-tool parity (`wm2max ρ = +0.943`, `efc +0.919`, `snrd_total +0.817`, `snr_wm +0.771`) and independently confirms the exact Mode B `W-BLR` unseen-scanner transfer rescue on official MRIQC features (`GE 1.5T` Raw FPR **`70% LR / 100% HGB` → `10% LR / 30% HGB`**; `Philips PET/MR` Raw FPR **`40% LR` → `10% LR`**).
 
 ### Quickstart (Stage 3A)
 
@@ -472,5 +480,5 @@ Tracked in [`references/stage3a_real_lesion_audit.json`](references/stage3a_real
 uv run --no-sync python benchmarks/stage3a_fetch_lesion_datasets.py --workers 8 --include-wmh-test
 uv run --no-sync python benchmarks/08a_stage3a_real_lesion_audit.py --workers 8 --run-mriqc --mriqc-nprocs 6
 uv run --no-sync python benchmarks/08b_stage3a_lesion_simulation_and_full_circle.py --workers 6 --run-mriqc --mriqc-nprocs 6
-uv run --no-sync python benchmarks/08c_stage3a_wmh_5scanner_transfer.py --workers 8
+uv run --no-sync python benchmarks/08c_stage3a_wmh_5scanner_transfer.py --workers 8 --run-mriqc --mriqc-nprocs 6
 ```

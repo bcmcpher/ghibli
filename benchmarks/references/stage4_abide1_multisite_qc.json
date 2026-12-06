@@ -1,0 +1,315 @@
+{
+  "cohort": "ABIDE1_MultiSite_HumanQC_T1w",
+  "n_scans": 1101,
+  "n_sites": 17,
+  "n_human_fail": 360,
+  "n_human_nonpass": 701,
+  "mriqc_alignment_spearman": {
+    "iqm_cjv": 0.8223,
+    "iqm_cnr": 0.7929,
+    "iqm_efc": 0.0842,
+    "iqm_fber": 0.6361,
+    "iqm_fwhm_avg": 0.7329,
+    "iqm_fwhm_x": 0.2609,
+    "iqm_fwhm_y": 0.648,
+    "iqm_fwhm_z": 0.6625,
+    "iqm_inu_med": 0.6743,
+    "iqm_inu_range": 0.8644,
+    "iqm_qi1": 0.3421,
+    "iqm_qi2": 0.4849,
+    "iqm_snr_csf": 0.44,
+    "iqm_snr_gm": 0.678,
+    "iqm_snr_wm": 0.5321,
+    "iqm_snr_total": 0.6362,
+    "iqm_snrd_total": 0.3961,
+    "iqm_wm2max": 0.9024
+  },
+  "mriqc_alignment_median_rho": 0.6421,
+  "univariate_human_fail_auc": {
+    "iqm_cjv": 0.7763,
+    "iqm_wm2max": 0.7576,
+    "iqm_rpve_wm": 0.7402,
+    "iqm_inu_med": 0.731,
+    "iqm_cnr": 0.7093,
+    "iqm_rpve_gm": 0.662,
+    "iqm_snr_wm": 0.6528,
+    "iqm_gibbs_ringing_index": 0.6427,
+    "iqm_fwhm_x": 0.642,
+    "iqm_rpve_csf": 0.6393,
+    "iqm_fwhm_avg": 0.6211,
+    "iqm_inu_range": 0.6177,
+    "iqm_cat_res": 0.6169,
+    "iqm_cat_icr": 0.613,
+    "iqm_cat_ncr": 0.5947,
+    "iqm_fber": 0.5874,
+    "iqm_fwhm_y": 0.5845,
+    "iqm_qi2": 0.5789,
+    "iqm_summary_fg_mean": 0.5772,
+    "iqm_snrd_total": 0.5769,
+    "iqm_efc": 0.5753,
+    "iqm_fwhm_z": 0.5717,
+    "iqm_snr_total": 0.5711,
+    "iqm_laplacian_var": 0.5605,
+    "iqm_gsr_x": 0.5586,
+    "iqm_snr_gm": 0.5513,
+    "iqm_tenengrad": 0.5346,
+    "iqm_qi1": 0.5341,
+    "iqm_gsr_y": 0.527,
+    "iqm_intensity_clip_fraction": 0.5194,
+    "iqm_snr_csf": 0.5173
+  },
+  "harmonization_17site_pooled": {
+    "raw": {
+      "rf_site_auc": 0.9995,
+      "mean_site_eta2": 0.71403,
+      "kw_sig_pct": 100.0,
+      "mean_abs_skew": 1.0311,
+      "shapiro_nonnormal_pct": 94.7
+    },
+    "combat": {
+      "rf_site_auc": 0.9231,
+      "mean_site_eta2": 0.03002,
+      "kw_sig_pct": 47.4,
+      "mean_abs_skew": 0.6352,
+      "shapiro_nonnormal_pct": 78.9
+    },
+    "covbat": {
+      "rf_site_auc": 0.8948,
+      "mean_site_eta2": 0.03028,
+      "kw_sig_pct": 47.4,
+      "mean_abs_skew": 0.6143,
+      "shapiro_nonnormal_pct": 84.2
+    },
+    "wblr": {
+      "rf_site_auc": 0.9024,
+      "mean_site_eta2": 0.04148,
+      "kw_sig_pct": 52.6,
+      "mean_abs_skew": 0.8114,
+      "shapiro_nonnormal_pct": 89.5
+    },
+    "wblr_covbat": {
+      "rf_site_auc": 0.8352,
+      "mean_site_eta2": 0.0008,
+      "kw_sig_pct": 5.3,
+      "mean_abs_skew": 0.4403,
+      "shapiro_nonnormal_pct": 73.7
+    }
+  },
+  "harmonization_17site_strict_oos_cv": {
+    "raw": {
+      "oos_rf_site_auc": 0.9995
+    },
+    "combat": {
+      "oos_rf_site_auc": 0.9402
+    },
+    "covbat": {
+      "oos_rf_site_auc": 0.92
+    },
+    "wblr_covbat": {
+      "oos_rf_site_auc": 0.8774
+    }
+  },
+  "loso_human_fail_classification": {
+    "official_mriqc_raw": {
+      "n": 1101,
+      "n_pos": 360,
+      "rf": {
+        "pooled_roc_auc": 0.7335,
+        "pooled_pr_auc": 0.6035,
+        "mean_per_site_roc_auc": 0.7256,
+        "n_evaluable_sites": 17
+      },
+      "hgb": {
+        "pooled_roc_auc": 0.7354,
+        "pooled_pr_auc": 0.6407,
+        "mean_per_site_roc_auc": 0.7037,
+        "n_evaluable_sites": 17
+      },
+      "lr": {
+        "pooled_roc_auc": 0.7619,
+        "pooled_pr_auc": 0.6019,
+        "mean_per_site_roc_auc": 0.726,
+        "n_evaluable_sites": 17
+      }
+    },
+    "official_mriqc_site_z": {
+      "n": 1101,
+      "n_pos": 360,
+      "rf": {
+        "pooled_roc_auc": 0.6338,
+        "pooled_pr_auc": 0.4823,
+        "mean_per_site_roc_auc": 0.6781,
+        "n_evaluable_sites": 17
+      },
+      "hgb": {
+        "pooled_roc_auc": 0.612,
+        "pooled_pr_auc": 0.4624,
+        "mean_per_site_roc_auc": 0.6835,
+        "n_evaluable_sites": 17
+      },
+      "lr": {
+        "pooled_roc_auc": 0.6148,
+        "pooled_pr_auc": 0.507,
+        "mean_per_site_roc_auc": 0.7275,
+        "n_evaluable_sites": 17
+      }
+    },
+    "ghibli_core19_raw": {
+      "n": 1101,
+      "n_pos": 360,
+      "rf": {
+        "pooled_roc_auc": 0.814,
+        "pooled_pr_auc": 0.6773,
+        "mean_per_site_roc_auc": 0.7065,
+        "n_evaluable_sites": 17
+      },
+      "hgb": {
+        "pooled_roc_auc": 0.7615,
+        "pooled_pr_auc": 0.6038,
+        "mean_per_site_roc_auc": 0.692,
+        "n_evaluable_sites": 17
+      },
+      "lr": {
+        "pooled_roc_auc": 0.674,
+        "pooled_pr_auc": 0.4704,
+        "mean_per_site_roc_auc": 0.6966,
+        "n_evaluable_sites": 17
+      }
+    },
+    "ghibli_core19_site_z": {
+      "n": 1101,
+      "n_pos": 360,
+      "rf": {
+        "pooled_roc_auc": 0.6494,
+        "pooled_pr_auc": 0.4911,
+        "mean_per_site_roc_auc": 0.7416,
+        "n_evaluable_sites": 17
+      },
+      "hgb": {
+        "pooled_roc_auc": 0.6482,
+        "pooled_pr_auc": 0.4929,
+        "mean_per_site_roc_auc": 0.7202,
+        "n_evaluable_sites": 17
+      },
+      "lr": {
+        "pooled_roc_auc": 0.6198,
+        "pooled_pr_auc": 0.4831,
+        "mean_per_site_roc_auc": 0.7163,
+        "n_evaluable_sites": 17
+      }
+    },
+    "ghibli_expanded31_raw": {
+      "n": 1101,
+      "n_pos": 360,
+      "rf": {
+        "pooled_roc_auc": 0.8087,
+        "pooled_pr_auc": 0.6923,
+        "mean_per_site_roc_auc": 0.7045,
+        "n_evaluable_sites": 17
+      },
+      "hgb": {
+        "pooled_roc_auc": 0.7876,
+        "pooled_pr_auc": 0.6799,
+        "mean_per_site_roc_auc": 0.651,
+        "n_evaluable_sites": 17
+      },
+      "lr": {
+        "pooled_roc_auc": 0.7678,
+        "pooled_pr_auc": 0.6177,
+        "mean_per_site_roc_auc": 0.7174,
+        "n_evaluable_sites": 17
+      }
+    },
+    "ghibli_expanded31_site_z": {
+      "n": 1101,
+      "n_pos": 360,
+      "rf": {
+        "pooled_roc_auc": 0.6626,
+        "pooled_pr_auc": 0.5286,
+        "mean_per_site_roc_auc": 0.753,
+        "n_evaluable_sites": 17
+      },
+      "hgb": {
+        "pooled_roc_auc": 0.6424,
+        "pooled_pr_auc": 0.5144,
+        "mean_per_site_roc_auc": 0.7266,
+        "n_evaluable_sites": 17
+      },
+      "lr": {
+        "pooled_roc_auc": 0.6699,
+        "pooled_pr_auc": 0.539,
+        "mean_per_site_roc_auc": 0.6854,
+        "n_evaluable_sites": 17
+      }
+    }
+  },
+  "zero_shot_tstr_onh_to_abide1": {
+    "n_synth_train": 60,
+    "n_abide_test": 1101,
+    "n_features": 19,
+    "regimes": {
+      "raw": {
+        "rf": {
+          "human_fail_roc_auc": 0.6243,
+          "human_fail_pr_auc": 0.4538,
+          "human_nonpass_roc_auc": 0.597,
+          "mean_per_site_fail_roc_auc": 0.6888
+        },
+        "hgb": {
+          "human_fail_roc_auc": 0.5057,
+          "human_fail_pr_auc": 0.3311,
+          "human_nonpass_roc_auc": 0.5053,
+          "mean_per_site_fail_roc_auc": 0.4963
+        },
+        "lr": {
+          "human_fail_roc_auc": 0.5048,
+          "human_fail_pr_auc": 0.3653,
+          "human_nonpass_roc_auc": 0.4864,
+          "mean_per_site_fail_roc_auc": 0.6327
+        }
+      },
+      "per_site_robust_z": {
+        "rf": {
+          "human_fail_roc_auc": 0.6089,
+          "human_fail_pr_auc": 0.4179,
+          "human_nonpass_roc_auc": 0.5923,
+          "mean_per_site_fail_roc_auc": 0.641
+        },
+        "hgb": {
+          "human_fail_roc_auc": 0.5262,
+          "human_fail_pr_auc": 0.339,
+          "human_nonpass_roc_auc": 0.5112,
+          "mean_per_site_fail_roc_auc": 0.5322
+        },
+        "lr": {
+          "human_fail_roc_auc": 0.604,
+          "human_fail_pr_auc": 0.4392,
+          "human_nonpass_roc_auc": 0.5926,
+          "mean_per_site_fail_roc_auc": 0.6834
+        }
+      },
+      "covbat_unsupervised": {
+        "rf": {
+          "human_fail_roc_auc": 0.5833,
+          "human_fail_pr_auc": 0.4357,
+          "human_nonpass_roc_auc": 0.5726,
+          "mean_per_site_fail_roc_auc": 0.6472
+        },
+        "hgb": {
+          "human_fail_roc_auc": 0.4847,
+          "human_fail_pr_auc": 0.3204,
+          "human_nonpass_roc_auc": 0.4943,
+          "mean_per_site_fail_roc_auc": 0.5059
+        },
+        "lr": {
+          "human_fail_roc_auc": 0.5973,
+          "human_fail_pr_auc": 0.4359,
+          "human_nonpass_roc_auc": 0.5811,
+          "mean_per_site_fail_roc_auc": 0.6709
+        }
+      }
+    }
+  },
+  "figure": "benchmark_output/09c_stage4_abide1_multisite_qc_and_tstr/fig1_abide1_multisite_qc_and_tstr.png",
+  "elapsed_sec": 1324.6
+}

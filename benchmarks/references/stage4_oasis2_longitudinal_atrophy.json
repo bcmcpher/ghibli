@@ -1,0 +1,242 @@
+{
+  "cohort": "OASIS2_Longitudinal_T1w",
+  "n_sessions": 373,
+  "n_subjects": 150,
+  "official_alignment": {
+    "ghibli_bpf_vs_official_nwbv": {
+      "n": 373,
+      "pearson_r": 0.8758,
+      "spearman_rho": 0.8943
+    },
+    "ghibli_icv_vs_official_etiv": {
+      "n": 373,
+      "pearson_r": 0.5694,
+      "spearman_rho": 0.5934
+    },
+    "ghibli_bpf_vs_age": {
+      "n": 373,
+      "pearson_r": -0.4679,
+      "spearman_rho": -0.4641
+    },
+    "official_nwbv_vs_age": {
+      "n": 373,
+      "pearson_r": -0.5185,
+      "spearman_rho": -0.4833
+    },
+    "ghibli_ventricle_vs_age": {
+      "n": 373,
+      "pearson_r": 0.4259,
+      "spearman_rho": 0.4371
+    },
+    "ghibli_bpf_vs_mmse": {
+      "n": 371,
+      "pearson_r": 0.3093,
+      "spearman_rho": 0.2389
+    },
+    "ghibli_mtl_gm_vs_mmse": {
+      "n": 371,
+      "pearson_r": 0.2417,
+      "spearman_rho": 0.2266
+    }
+  },
+  "baseline_cn_vs_ad": {
+    "n_cn": 72,
+    "n_ad": 64,
+    "ghibli_bpf": {
+      "cohens_d_cn_minus_ad": 0.5546,
+      "roc_auc": 0.6578
+    },
+    "official_nwbv": {
+      "cohens_d_cn_minus_ad": 0.6121,
+      "roc_auc": 0.6669
+    },
+    "ghibli_ventricle_frac": {
+      "cohens_d_ad_minus_cn": 0.4505,
+      "roc_auc": 0.6226
+    },
+    "ghibli_mtl_gm_frac": {
+      "cohens_d_cn_minus_ad": 0.3116,
+      "roc_auc": 0.5938
+    }
+  },
+  "longitudinal_atrophy_slopes": {
+    "n_longitudinal_subjects": 150,
+    "groups": {
+      "Nondemented": 72,
+      "Demented": 64,
+      "Converted": 14
+    },
+    "metrics": {
+      "vol_bpf": {
+        "cn_mean_per_yr": -0.00277,
+        "converted_mean_per_yr": -0.00382,
+        "ad_mean_per_yr": -0.00699,
+        "cohens_d_ad_vs_cn": -0.7348,
+        "roc_auc_ad_vs_cn": 0.6962,
+        "roc_auc_converted_vs_cn": 0.619
+      },
+      "vol_gm_frac": {
+        "cn_mean_per_yr": -0.00303,
+        "converted_mean_per_yr": -0.00437,
+        "ad_mean_per_yr": -0.00523,
+        "cohens_d_ad_vs_cn": -0.1473,
+        "roc_auc_ad_vs_cn": 0.6474,
+        "roc_auc_converted_vs_cn": 0.6062
+      },
+      "vol_ventricle_frac": {
+        "cn_mean_per_yr": 0.00116,
+        "converted_mean_per_yr": 0.00051,
+        "ad_mean_per_yr": 0.00244,
+        "cohens_d_ad_vs_cn": 0.5082,
+        "roc_auc_ad_vs_cn": 0.6753,
+        "roc_auc_converted_vs_cn": 0.5496
+      },
+      "vol_mtl_gm_frac": {
+        "cn_mean_per_yr": -9e-05,
+        "converted_mean_per_yr": -0.00028,
+        "ad_mean_per_yr": -0.00051,
+        "cohens_d_ad_vs_cn": -0.3144,
+        "roc_auc_ad_vs_cn": 0.6487,
+        "roc_auc_converted_vs_cn": 0.5714
+      },
+      "nwbv": {
+        "cn_mean_per_yr": -0.00363,
+        "converted_mean_per_yr": -0.00577,
+        "ad_mean_per_yr": -0.00638,
+        "cohens_d_ad_vs_cn": -0.4719,
+        "roc_auc_ad_vs_cn": 0.6059,
+        "roc_auc_converted_vs_cn": 0.6667
+      }
+    }
+  },
+  "disease_quality_confound": {
+    "iqm_cjv": {
+      "demented_mean": 0.80401,
+      "nondemented_mean": 0.75433,
+      "cohens_d_ad_minus_cn": 0.7539
+    },
+    "iqm_cnr": {
+      "demented_mean": 1.62604,
+      "nondemented_mean": 1.7236,
+      "cohens_d_ad_minus_cn": -0.6841
+    },
+    "iqm_efc": {
+      "demented_mean": 0.61665,
+      "nondemented_mean": 0.60852,
+      "cohens_d_ad_minus_cn": 0.2451
+    },
+    "iqm_fwhm_avg": {
+      "demented_mean": 4.50085,
+      "nondemented_mean": 4.5376,
+      "cohens_d_ad_minus_cn": -0.1198
+    },
+    "iqm_cat_ncr": {
+      "demented_mean": 0.22796,
+      "nondemented_mean": 0.20752,
+      "cohens_d_ad_minus_cn": 0.5701
+    },
+    "iqm_cat_icr": {
+      "demented_mean": 0.16921,
+      "nondemented_mean": 0.16988,
+      "cohens_d_ad_minus_cn": -0.0187
+    },
+    "iqm_rpve_gm": {
+      "demented_mean": 0.73725,
+      "nondemented_mean": 0.71923,
+      "cohens_d_ad_minus_cn": 0.0285
+    },
+    "iqm_laplacian_var": {
+      "demented_mean": 0.27043,
+      "nondemented_mean": 0.25369,
+      "cohens_d_ad_minus_cn": 0.2959
+    },
+    "iqm_tenengrad": {
+      "demented_mean": 0.01878,
+      "nondemented_mean": 0.01814,
+      "cohens_d_ad_minus_cn": 0.4448
+    },
+    "iqm_gibbs_ringing_index": {
+      "demented_mean": 1.03994,
+      "nondemented_mean": 1.0484,
+      "cohens_d_ad_minus_cn": -0.2884
+    }
+  },
+  "qc_gating_effect": {
+    "n_sessions_raw": 373,
+    "n_sessions_gated": 335,
+    "n_subjects_gated": 133,
+    "raw_cn_slope_sd": 0.0042,
+    "gated_cn_slope_sd": 0.00413,
+    "raw_ad_vs_cn_auc": 0.6962,
+    "gated_ad_vs_cn_auc": 0.6658,
+    "raw_ad_vs_cn_d": -0.7348,
+    "gated_ad_vs_cn_d": -0.6807
+  },
+  "within_session_test_retest": {
+    "n_pairs": 60,
+    "metrics": {
+      "vol_bpf": {
+        "pearson_r": 0.9884,
+        "icc_2_1": 0.9882
+      },
+      "vol_icv_ml": {
+        "pearson_r": 0.9739,
+        "icc_2_1": 0.9739
+      },
+      "vol_gm_frac": {
+        "pearson_r": 0.9812,
+        "icc_2_1": 0.9812
+      },
+      "vol_ventricle_frac": {
+        "pearson_r": 0.973,
+        "icc_2_1": 0.9726
+      },
+      "iqm_cjv": {
+        "pearson_r": 0.966,
+        "icc_2_1": 0.9653
+      },
+      "iqm_cnr": {
+        "pearson_r": 0.9607,
+        "icc_2_1": 0.959
+      },
+      "iqm_efc": {
+        "pearson_r": 0.9877,
+        "icc_2_1": 0.9856
+      },
+      "iqm_fwhm_avg": {
+        "pearson_r": 0.9748,
+        "icc_2_1": 0.9733
+      },
+      "iqm_inu_range": {
+        "pearson_r": 0.9191,
+        "icc_2_1": 0.9199
+      },
+      "iqm_cat_ncr": {
+        "pearson_r": 0.9737,
+        "icc_2_1": 0.9715
+      },
+      "iqm_cat_icr": {
+        "pearson_r": 0.926,
+        "icc_2_1": 0.9185
+      },
+      "iqm_rpve_gm": {
+        "pearson_r": 0.973,
+        "icc_2_1": 0.9726
+      },
+      "iqm_laplacian_var": {
+        "pearson_r": 0.9892,
+        "icc_2_1": 0.9889
+      },
+      "iqm_tenengrad": {
+        "pearson_r": 0.9815,
+        "icc_2_1": 0.9818
+      },
+      "iqm_gibbs_ringing_index": {
+        "pearson_r": 0.9428,
+        "icc_2_1": 0.9327
+      }
+    }
+  },
+  "figure": "benchmark_output/09b_stage4_oasis2_longitudinal_atrophy/fig1_oasis2_longitudinal_and_qc.png",
+  "elapsed_sec": 2121.1
+}

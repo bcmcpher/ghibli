@@ -273,5 +273,154 @@
     }
   },
   "figure": "benchmark_output/09a_stage4_ixi_lifespan_covariates/fig1_ixi_lifespan_and_harmonization.png",
-  "elapsed_sec": 140.3
+  "elapsed_sec": 140.3,
+  "mrart_to_ixi_unseen_scanner_qc": {
+    "n_mrart_train": 436,
+    "n_ixi_eval": 563,
+    "n_cal_per_site": 10,
+    "raw": {
+      "lr": {
+        "overall_fpr_pct": 67.5,
+        "young_lt40_fpr_pct": 58.5,
+        "old_ge65_fpr_pct": 91.67,
+        "age_prob_rho": 0.2369,
+        "per_site": {
+          "Guys_Philips_1.5T": {
+            "n": 314,
+            "fpr_pct": 42.99,
+            "age_prob_rho": 0.6056
+          },
+          "HH_Philips_3T": {
+            "n": 181,
+            "fpr_pct": 97.79,
+            "age_prob_rho": 0.3874
+          },
+          "IOP_GE_1.5T": {
+            "n": 68,
+            "fpr_pct": 100.0,
+            "age_prob_rho": 0.2515
+          }
+        }
+      },
+      "hgb": {
+        "overall_fpr_pct": 72.47,
+        "young_lt40_fpr_pct": 66.0,
+        "old_ge65_fpr_pct": 86.11,
+        "age_prob_rho": 0.1504,
+        "per_site": {
+          "Guys_Philips_1.5T": {
+            "n": 314,
+            "fpr_pct": 53.5,
+            "age_prob_rho": 0.4236
+          },
+          "HH_Philips_3T": {
+            "n": 181,
+            "fpr_pct": 95.03,
+            "age_prob_rho": 0.2996
+          },
+          "IOP_GE_1.5T": {
+            "n": 68,
+            "fpr_pct": 100.0,
+            "age_prob_rho": 0.0911
+          }
+        }
+      }
+    },
+    "mode_b_wblr": {
+      "lr": {
+        "overall_fpr_pct": 1.95,
+        "young_lt40_fpr_pct": 0.0,
+        "old_ge65_fpr_pct": 4.63,
+        "age_prob_rho": 0.5002,
+        "per_site": {
+          "Guys_Philips_1.5T": {
+            "n": 314,
+            "fpr_pct": 2.55,
+            "age_prob_rho": 0.6642
+          },
+          "HH_Philips_3T": {
+            "n": 181,
+            "fpr_pct": 1.66,
+            "age_prob_rho": 0.3195
+          },
+          "IOP_GE_1.5T": {
+            "n": 68,
+            "fpr_pct": 0.0,
+            "age_prob_rho": 0.0682
+          }
+        }
+      },
+      "hgb": {
+        "overall_fpr_pct": 11.55,
+        "young_lt40_fpr_pct": 3.0,
+        "old_ge65_fpr_pct": 19.44,
+        "age_prob_rho": 0.3891,
+        "per_site": {
+          "Guys_Philips_1.5T": {
+            "n": 314,
+            "fpr_pct": 12.74,
+            "age_prob_rho": 0.4132
+          },
+          "HH_Philips_3T": {
+            "n": 181,
+            "fpr_pct": 12.15,
+            "age_prob_rho": 0.4076
+          },
+          "IOP_GE_1.5T": {
+            "n": 68,
+            "fpr_pct": 4.41,
+            "age_prob_rho": 0.0311
+          }
+        }
+      }
+    },
+    "mode_b_wblr_age_conditioned": {
+      "lr": {
+        "overall_fpr_pct": 0.53,
+        "young_lt40_fpr_pct": 0.0,
+        "old_ge65_fpr_pct": 0.0,
+        "age_prob_rho": 0.0326,
+        "per_site": {
+          "Guys_Philips_1.5T": {
+            "n": 314,
+            "fpr_pct": 0.64,
+            "age_prob_rho": 0.016
+          },
+          "HH_Philips_3T": {
+            "n": 181,
+            "fpr_pct": 0.55,
+            "age_prob_rho": 0.0018
+          },
+          "IOP_GE_1.5T": {
+            "n": 68,
+            "fpr_pct": 0.0,
+            "age_prob_rho": -0.128
+          }
+        }
+      },
+      "hgb": {
+        "overall_fpr_pct": 7.99,
+        "young_lt40_fpr_pct": 6.0,
+        "old_ge65_fpr_pct": 9.26,
+        "age_prob_rho": 0.0132,
+        "per_site": {
+          "Guys_Philips_1.5T": {
+            "n": 314,
+            "fpr_pct": 7.64,
+            "age_prob_rho": -0.028
+          },
+          "HH_Philips_3T": {
+            "n": 181,
+            "fpr_pct": 9.94,
+            "age_prob_rho": 0.0447
+          },
+          "IOP_GE_1.5T": {
+            "n": 68,
+            "fpr_pct": 4.41,
+            "age_prob_rho": -0.0504
+          }
+        }
+      }
+    }
+  }
 }

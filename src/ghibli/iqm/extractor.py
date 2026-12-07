@@ -11,7 +11,11 @@ from joblib import Parallel, delayed
 
 from ghibli.config import Modality
 from ghibli.io.bids import BIDSScan, discover_bids_scans, load_bids_scan
-from ghibli.io.orientation import canonicalize_to_ras, resolve_encoding_axes
+from ghibli.io.orientation import (
+    canonicalize_to_ras_with_transform,
+    reorient_bvecs_to_ras,
+    resolve_encoding_axes,
+)
 from ghibli.iqm.diffusion import extract_diffusion_iqms
 from ghibli.iqm.functional import extract_functional_iqms
 from ghibli.iqm.structural import extract_structural_iqms
@@ -60,14 +64,19 @@ def _extract_single_bids_scan(
     device: str = "auto",
 ) -> dict[str, Any]:
     loaded = load_bids_scan(scan)
-    data, affine, zooms = canonicalize_to_ras(loaded.img)
+    data, affine, zooms, ornt_transform = canonicalize_to_ras_with_transform(loaded.img)
     _pe, _ro, sl_axis = resolve_encoding_axes(loaded.sidecar, scan.modality)
+    bvecs_ras = (
+        reorient_bvecs_to_ras(loaded.bvecs, ornt_transform)
+        if loaded.bvecs is not None
+        else None
+    )
     iqms = extract_iqms(
         data,
         modality=scan.modality,
         zooms=zooms,
         bvals=loaded.bvals,
-        bvecs=loaded.bvecs,
+        bvecs=bvecs_ras,
         slice_axis=sl_axis,
         affine=affine,
         device=device,

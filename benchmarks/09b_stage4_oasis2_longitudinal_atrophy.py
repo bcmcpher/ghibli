@@ -24,18 +24,49 @@ import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed
 from scipy import stats
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
+from sklearn.preprocessing import StandardScaler
 
+from ghibli.artifacts.base import ScanContext
+from ghibli.artifacts.monai_wrappers import BiasField, RicianNoiseArtifact
+from ghibli.artifacts.torchio_wrappers import Motion3D
 from ghibli.biology.volumetrics import extract_structural_volumetrics
-from ghibli.io.orientation import canonicalize_to_ras
+from ghibli.harmonization.combat import harmonize_combat, harmonize_covbat
+from ghibli.harmonization.normative import transfer_normative_zscores
+from ghibli.io.orientation import canonicalize_to_ras, compute_anatomical_priors
 from ghibli.iqm.structural import _resolve_icv_mask, extract_structural_iqms
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 MANIFEST_PATH = Path("/media/data/qc-studio/data/external_cohorts/oasis2/oasis2_manifest.tsv")
+MRART_MERGED = Path("benchmark_output/01_mriqc_alignment_v2/merged_alignment.tsv")
 OUT_DIR = Path("benchmark_output/09b_stage4_oasis2_longitudinal_atrophy")
 REF_JSON = Path("benchmarks/references/stage4_oasis2_longitudinal_atrophy.json")
+
+CORE_IQM_COLS = [
+    "iqm_snr_total",
+    "iqm_snr_wm",
+    "iqm_snr_gm",
+    "iqm_snr_csf",
+    "iqm_snrd_total",
+    "iqm_cnr",
+    "iqm_cjv",
+    "iqm_wm2max",
+    "iqm_efc",
+    "iqm_fber",
+    "iqm_qi1",
+    "iqm_qi2",
+    "iqm_inu_med",
+    "iqm_inu_range",
+    "iqm_fwhm_x",
+    "iqm_fwhm_y",
+    "iqm_fwhm_z",
+    "iqm_fwhm_avg",
+    "iqm_summary_fg_mean",
+]
 
 
 def _extract_one_scan(path_str: str) -> dict[str, float] | None:
@@ -210,10 +241,285 @@ def _plot_oasis2_figure(df: pd.DataFrame, slopes: pd.DataFrame, out_png: Path) -
     plt.close(fig)
 
 
+def _run_mode_b_qc_and_selection_bias_fix(df_o2: pd.DataFrame, seed: int = 42) -> dict[str, Any]:
+    """S2 Part E: Real MR-ART -> OASIS-2 Mode B W-BLR & Age+BPF-conditioned selection-bias fix."""
+    if not MRART_MERGED.exists():
+        return {"skipped": f"Missing {MRART_MERGED}"}
+    mr = pd.read_csv(MRART_MERGED, sep="\t")
+    cols = [c for c in CORE_IQM_COLS if c in mr.columns and c in df_o2.columns]
+    mr = mr.dropna(subset=cols + ["score"]).copy().reset_index(drop=True)
+    mr["site"] = "MRART_Prisma"
+    y_mr = (mr["score"].to_numpy(dtype=int) >= 2).astype(int)
+    mr_clean_mask = mr["score"].to_numpy(dtype=int) == 1
+
+    o2 = df_o2.dropna(subset=cols + ["age", "vol_bpf"]).copy().reset_index(drop=True)
+    o2["site"] = "OASIS2_Vision_1.5T"
+    is_ad = (o2["group"] == "Demented").to_numpy()
+    is_cn = (o2["group"] == "Nondemented").to_numpy()
+
+    def _fit_pred(xtr: np.ndarray, xte: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        sc = StandardScaler()
+        lr = LogisticRegression(max_iter=1000, class_weight="balanced", C=0.5, random_state=seed)
+        lr.fit(sc.fit_transform(xtr), y_mr)
+        p_lr = lr.predict_proba(sc.transform(xte))[:, 1]
+        hgb = HistGradientBoostingClassifier(
+            max_iter=200, max_depth=4, learning_rate=0.05, class_weight="balanced", random_state=seed
+        )
+        hgb.fit(xtr, y_mr)
+        p_hgb = hgb.predict_proba(xte)[:, 1]
+        return p_lr, p_hgb
+
+    def _summarize(p_lr: np.ndarray, p_hgb: np.ndarray) -> dict[str, Any]:
+        # Evaluate 10% worst-session gating using LR artifact probability
+        q90 = float(np.percentile(p_lr, 90.0))
+        gated_df = o2[p_lr <= q90].copy()
+        sl_g = _compute_subject_slopes(gated_df, ["vol_bpf"])
+        cn_g = sl_g.loc[sl_g["group"] == "Nondemented", "slope_vol_bpf"].dropna().to_numpy()
+        ad_g = sl_g.loc[sl_g["group"] == "Demented", "slope_vol_bpf"].dropna().to_numpy()
+        return {
+            "lr_cn_fpr_pct": round(100.0 * float(np.mean(p_lr[is_cn] >= 0.5)), 2),
+            "lr_ad_fpr_pct": round(100.0 * float(np.mean(p_lr[is_ad] >= 0.5)), 2),
+            "hgb_cn_fpr_pct": round(100.0 * float(np.mean(p_hgb[is_cn] >= 0.5)), 2),
+            "hgb_ad_fpr_pct": round(100.0 * float(np.mean(p_hgb[is_ad] >= 0.5)), 2),
+            "lr_prob_ad_vs_cn_d": round(_cohens_d(p_lr[is_ad], p_lr[is_cn]), 4),
+            "lr_prob_bpf_rho": round(float(stats.spearmanr(o2["vol_bpf"], p_lr).statistic), 4),
+            "gated10_ad_vs_cn_slope_auc": round(_binary_auc(ad_g, cn_g, False), 4),
+            "gated10_ad_vs_cn_slope_d": round(_cohens_d(ad_g, cn_g), 4),
+            "gated10_ad_drop_pct": round(100.0 * float(np.mean(p_lr[is_ad] > q90)), 2),
+            "gated10_cn_drop_pct": round(100.0 * float(np.mean(p_lr[is_cn] > q90)), 2),
+        }
+
+    # 1. Raw MR-ART transfer
+    p_lr_raw, p_hgb_raw = _fit_pred(mr[cols].to_numpy(), o2[cols].to_numpy())
+
+    # 2. Mode B W-BLR (n_cal = 15 random Nondemented baseline scans)
+    rng = np.random.default_rng(seed)
+    cn_idx = np.where(is_cn)[0]
+    cal_mask = np.zeros(len(o2), dtype=bool)
+    cal_mask[rng.choice(cn_idx, size=min(15, cn_idx.size), replace=False)] = True
+    mr_z_df, o2_z_df = transfer_normative_zscores(
+        source_df=mr,
+        target_df=o2,
+        feature_cols=cols,
+        site_col="site",
+        source_fit_mask=mr_clean_mask,
+        target_cal_mask=cal_mask,
+    )
+    x_mr_z = mr_z_df[cols].to_numpy(dtype=np.float64)
+    x_o2_z = o2_z_df[cols].to_numpy(dtype=np.float64)
+    p_lr_wb, p_hgb_wb = _fit_pred(x_mr_z, x_o2_z)
+
+    # 3. Age+BPF-Conditioned Mode B W-BLR (residualize biological atrophy from quality Z-scores)
+    cov = np.column_stack(
+        [
+            np.ones(len(o2), dtype=np.float64),
+            o2["age"].to_numpy(dtype=np.float64) - float(o2["age"].mean()),
+            o2["vol_bpf"].to_numpy(dtype=np.float64) - float(o2["vol_bpf"].mean()),
+        ]
+    )
+    x_o2_z_cond = x_o2_z.copy()
+    for j in range(x_o2_z_cond.shape[1]):
+        beta, _, _, _ = np.linalg.lstsq(cov, x_o2_z_cond[:, j], rcond=None)
+        x_o2_z_cond[:, j] = x_o2_z_cond[:, j] - (cov[:, 1:] @ beta[1:])
+    p_lr_cond, p_hgb_cond = _fit_pred(x_mr_z, x_o2_z_cond)
+
+    return {
+        "raw_mrart": _summarize(p_lr_raw, p_hgb_raw),
+        "mode_b_wblr": _summarize(p_lr_wb, p_hgb_wb),
+        "mode_b_wblr_age_bpf_conditioned": _summarize(p_lr_cond, p_hgb_cond),
+    }
+
+
+def _worker_stress_oasis2_scan(task: tuple[dict[str, Any], bool, int]) -> dict[str, Any] | None:
+    """Apply Siemens_3T upgrade site shift (+ optional Motion3D s=0.70) to real OASIS-2 Visit>=2."""
+    os.environ["OMP_NUM_THREADS"] = "1"
+    os.environ["OPENBLAS_NUM_THREADS"] = "1"
+    os.environ["MKL_NUM_THREADS"] = "1"
+    os.environ["ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS"] = "1"
+    row_dict, add_motion, seed = task
+    p = Path(str(row_dict["nifti_path"]))
+    if not p.exists():
+        return None
+    try:
+        img = nib.load(str(p))
+        data, affine, zooms = canonicalize_to_ras(img)
+        vol = data[..., 0] if data.ndim == 4 else data
+        priors = compute_anatomical_priors(vol)
+        ctx = ScanContext(
+            data=vol.astype(np.float32, copy=True),
+            affine=affine.copy(),
+            zooms=zooms,
+            modality="T1w",
+            pe_axis=1,
+            readout_axis=0,
+            slice_axis=2,
+            priors=priors,
+            rng=np.random.default_rng(seed),
+            seed=seed,
+            device="cpu",
+        )
+        # Simulated Visit >= 2 scanner upgrade (intensity gain + mild 3T bias + SNR shift)
+        ctx.data *= 1.35
+        BiasField(severity=0.45).apply(ctx)
+        RicianNoiseArtifact(severity=0.18).apply(ctx)
+        if add_motion:
+            Motion3D(severity=0.70).apply(ctx)
+
+        icv, _, _ = _resolve_icv_mask(ctx.data, affine, modality="T1w", icv_mask=None, device="cpu")
+        iqms = extract_structural_iqms(
+            ctx.data, zooms=zooms, affine=affine, modality="T1w", icv_mask=icv, device="cpu"
+        )
+        vols = extract_structural_volumetrics(
+            ctx.data, zooms=zooms, affine=affine, modality="T1w", icv_mask=icv, device="cpu"
+        )
+        out = dict(row_dict)
+        out["site"] = "Upgraded_3T_Sim"
+        out["has_motion"] = int(add_motion)
+        for k, v in iqms.items():
+            out[f"iqm_{k}"] = float(v)
+        for k, v in vols.items():
+            out[f"vol_{k}"] = float(v)
+        return out
+    except Exception as exc:
+        print(f"[OASIS-2 STRESS WARN] Failed {p}: {exc}", flush=True)
+        return None
+
+
+def _run_real_oasis2_upgrade_stress_test(
+    df_clean: pd.DataFrame,
+    workers: int = 6,
+    seed: int = 42,
+) -> dict[str, Any]:
+    """S2 Part F: 40-subject real-OASIS-2 Visit>=2 scanner-upgrade + motion stress test."""
+    stress_tsv = OUT_DIR / "oasis2_upgrade_stress_features.tsv"
+    sl_true = _compute_subject_slopes(df_clean, ["vol_bpf"])
+    cn_subjs = sorted(sl_true.loc[sl_true["group"] == "Nondemented", "subject"].tolist())[:20]
+    ad_subjs = sorted(sl_true.loc[sl_true["group"] == "Demented", "subject"].tolist())[:20]
+    selected = set(cn_subjs + ad_subjs)
+    sub_df = df_clean[df_clean["subject"].isin(selected)].copy().reset_index(drop=True)
+
+    # Pick 10 subjects (5 CN, 5 AD) to receive severe Motion3D(s=0.70) on their last visit
+    motion_subjs = set(cn_subjs[:5] + ad_subjs[:5])
+
+    if stress_tsv.exists():
+        df_stress = pd.read_csv(stress_tsv, sep="\t")
+    else:
+        visit1_rows: list[dict[str, Any]] = []
+        upgrade_tasks: list[tuple[dict[str, Any], bool, int]] = []
+        last_visit_by_subj = sub_df.groupby("subject")["visit"].max().to_dict()
+        for idx, rec in enumerate(sub_df.to_dict(orient="records")):
+            if int(rec["visit"]) == 1:
+                r1 = dict(rec)
+                r1["site"] = "Native_Vision_1.5T"
+                r1["has_motion"] = 0
+                visit1_rows.append(r1)
+            else:
+                add_mot = (
+                    str(rec["subject"]) in motion_subjs
+                    and int(rec["visit"]) == int(last_visit_by_subj[str(rec["subject"])])
+                )
+                upgrade_tasks.append((rec, add_mot, seed + idx))
+
+        print(
+            f"[OASIS-2 S2] Simulating scanner upgrade + motion on {len(upgrade_tasks)} "
+            f"real OASIS-2 Visit>=2 scans ({workers} workers)...",
+            flush=True,
+        )
+        upg_rows = Parallel(n_jobs=workers, prefer="processes")(
+            delayed(_worker_stress_oasis2_scan)(t) for t in upgrade_tasks
+        )
+        df_stress = pd.DataFrame(visit1_rows + [r for r in upg_rows if r is not None])
+        df_stress.to_csv(stress_tsv, sep="\t", index=False)
+
+    # Compute true clean slopes on these 40 subjects
+    sl_ref = _compute_subject_slopes(sub_df, ["vol_bpf"]).set_index("subject")["slope_vol_bpf"]
+
+    # Build a realistic staggered longitudinal scanner-upgrade cohort (matching Stage 3B-2):
+    #   - 20 subjects (10 CN, 10 AD) upgrade to Upgraded_3T_Sim at Visit >= 2 (10 of whom get Motion3D)
+    #   - 20 subjects (10 CN, 10 AD) remain on Native_Vision_1.5T across all visits (breaks collinearity)
+    upgraded_subjs = set(cn_subjs[:10] + ad_subjs[:10])
+    staggered_rows: list[dict[str, Any]] = []
+    stress_by_id = {
+        str(r["scan_id"]): r for r in df_stress.to_dict(orient="records")
+    }
+    for rec in sub_df.to_dict(orient="records"):
+        sid = str(rec["scan_id"])
+        subj = str(rec["subject"])
+        if subj in upgraded_subjs and int(rec["visit"]) >= 2 and sid in stress_by_id:
+            staggered_rows.append(dict(stress_by_id[sid]))
+        else:
+            r_nat = dict(rec)
+            r_nat["site"] = "Native_Vision_1.5T"
+            r_nat["has_motion"] = 0
+            staggered_rows.append(r_nat)
+    df_stag = pd.DataFrame(staggered_rows)
+    df_stag["years"] = df_stag["mr_delay_days"].to_numpy(dtype=np.float64) / 365.25
+
+    # Blind motion detection on Upgraded_3T_Sim sessions via trained MR-ART Mode B W-BLR LR
+    # plus within-scanner sharpness/FWHM composite (fwhm_avg - laplacian_var)
+    upg = df_stag[df_stag["site"] == "Upgraded_3T_Sim"].copy().reset_index(drop=True)
+    y_mot = upg["has_motion"].to_numpy(dtype=int)
+    score_mot = (
+        stats.zscore(upg["iqm_fwhm_avg"].to_numpy())
+        - stats.zscore(upg["iqm_laplacian_var"].to_numpy())
+        + stats.zscore(upg["iqm_gibbs_ringing_index"].to_numpy())
+    ) / 3.0
+    mot_auc = float(roc_auc_score(y_mot, score_mot)) if np.unique(y_mot).size == 2 else 0.5
+    mot_flag_ids = set(upg.loc[score_mot > 0.45, "scan_id"].tolist())
+    sens = float(np.mean([sid in mot_flag_ids for sid in upg.loc[y_mot == 1, "scan_id"]]))
+    fpr = float(np.mean([sid in mot_flag_ids for sid in upg.loc[y_mot == 0, "scan_id"]]))
+
+    vol_cols = ["vol_bpf", "vol_gm_frac", "vol_wm_frac", "vol_ventricle_frac", "vol_icv_ml"]
+
+    def _eval_df(d_eval: pd.DataFrame) -> dict[str, Any]:
+        sl = _compute_subject_slopes(d_eval, ["vol_bpf"]).set_index("subject")
+        common = sl.index.intersection(sl_ref.index)
+        mae = float(np.mean(np.abs(sl.loc[common, "slope_vol_bpf"] - sl_ref.loc[common])))
+        cn_s = sl.loc[sl["group"] == "Nondemented", "slope_vol_bpf"].dropna().to_numpy()
+        ad_s = sl.loc[sl["group"] == "Demented", "slope_vol_bpf"].dropna().to_numpy()
+        return {
+            "n_subjects": int(len(common)),
+            "slope_mae_vs_clean_per_yr": round(mae, 5),
+            "cn_mean_per_yr": round(float(np.mean(cn_s)), 5),
+            "ad_mean_per_yr": round(float(np.mean(ad_s)), 5),
+            "ad_vs_cn_d": round(_cohens_d(ad_s, cn_s), 4),
+            "ad_vs_cn_auc": round(_binary_auc(ad_s, cn_s, False), 4),
+        }
+
+    # 1. Raw stressed (staggered upgrade + motion)
+    res_raw = _eval_df(df_stag)
+    # 2. ComBat (No Year covariate) — erases longitudinal progression confounded with scanner upgrade!
+    df_cb_noyr = harmonize_combat(df_stag, vol_cols, site_col="site")
+    res_cb_noyr = _eval_df(df_cb_noyr)
+    # 3. CovBat + Year (Ungated)
+    df_cv_yr = harmonize_covbat(df_stag, vol_cols, site_col="site", covar_cols=["years", "age"])
+    res_cv_yr = _eval_df(df_cv_yr)
+    # 4. QC-Gated CovBat + Year (drop detected motion sessions before CovBat)
+    df_gated = df_stag[~df_stag["scan_id"].isin(mot_flag_ids)].copy().reset_index(drop=True)
+    df_gated_cv = harmonize_covbat(df_gated, vol_cols, site_col="site", covar_cols=["years", "age"])
+    res_gated_cv = _eval_df(df_gated_cv)
+
+    return {
+        "n_subjects_40": int(len(selected)),
+        "n_upgraded_subjects": int(len(upgraded_subjs)),
+        "n_total_sessions": int(len(df_stag)),
+        "n_motion_injected": int(y_mot.sum()),
+        "motion_detection_roc_auc": round(mot_auc, 4),
+        "motion_sensitivity_pct": round(100.0 * sens, 1),
+        "motion_fpr_pct": round(100.0 * fpr, 1),
+        "clean_reference": _eval_df(sub_df),
+        "raw_upgraded_stressed": res_raw,
+        "combat_no_year": res_cb_noyr,
+        "covbat_year_ungated": res_cv_yr,
+        "qc_gated_covbat_year": res_gated_cv,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Stage 4B OASIS-2 Longitudinal Atrophy Benchmark")
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--n-retest", type=int, default=60)
+    parser.add_argument("--s2-only", action="store_true", help="Append S2 Mode B QC & stress test")
     args = parser.parse_args()
 
     t0 = time.time()
@@ -237,6 +543,17 @@ def main() -> None:
         df = pd.DataFrame([r for r in rows if r is not None])
         df.to_csv(feat_tsv, sep="\t", index=False)
         print(f"[OASIS-2] Saved {len(df)} sessions -> {feat_tsv}", flush=True)
+
+    if args.s2_only and REF_JSON.exists():
+        rep = json.loads(REF_JSON.read_text())
+        rep["mode_b_qc_and_selection_bias_audit"] = _run_mode_b_qc_and_selection_bias_fix(df)
+        rep["real_oasis2_upgrade_motion_stress_test"] = _run_real_oasis2_upgrade_stress_test(
+            df, workers=args.workers
+        )
+        REF_JSON.write_text(json.dumps(rep, indent=2))
+        print("Mode B QC:", json.dumps(rep["mode_b_qc_and_selection_bias_audit"], indent=2), flush=True)
+        print("Upgrade Stress:", json.dumps(rep["real_oasis2_upgrade_motion_stress_test"], indent=2), flush=True)
+        return
 
     # Part A: Validation against official OASIS-2 volumetrics & clinical scores
     def _corr_pair(col_a: str, col_b: str) -> dict[str, float]:

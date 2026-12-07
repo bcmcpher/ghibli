@@ -24,10 +24,11 @@ import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed
 from scipy import stats
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.linear_model import Ridge
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
+from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.metrics import r2_score, roc_auc_score
 from sklearn.model_selection import StratifiedKFold
+from sklearn.preprocessing import StandardScaler
 
 from ghibli.biology.volumetrics import extract_structural_volumetrics
 from ghibli.harmonization.combat import (
@@ -41,6 +42,7 @@ from ghibli.harmonization.normative import (
     harmonize_pcntoolkit,
     harmonize_pcntoolkit_hbr,
     harmonize_wblr_covbat,
+    transfer_normative_zscores,
 )
 from ghibli.io.orientation import canonicalize_to_ras
 from ghibli.iqm.structural import _resolve_icv_mask, extract_structural_iqms
@@ -49,6 +51,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 MANIFEST_PATH = Path("/media/data/qc-studio/data/external_cohorts/ixi/ixi_manifest.tsv")
+MRART_MERGED = Path("benchmark_output/01_mriqc_alignment_v2/merged_alignment.tsv")
 OUT_DIR = Path("benchmark_output/09a_stage4_ixi_lifespan_covariates")
 REF_JSON = Path("benchmarks/references/stage4_ixi_lifespan_covariates.json")
 
@@ -406,10 +409,107 @@ def _plot_ixi_figure(df: pd.DataFrame, vol_harm: dict[str, np.ndarray], out_png:
     plt.close(fig)
 
 
+def _run_mrart_to_ixi_qc_transfer(df_ixi: pd.DataFrame, seed: int = 42) -> dict[str, Any]:
+    """S3: Real MR-ART -> IXI 3-vendor unseen-scanner QC transfer & healthy-aging FPR audit."""
+    if not MRART_MERGED.exists():
+        return {"skipped": f"Missing {MRART_MERGED}"}
+    mr = pd.read_csv(MRART_MERGED, sep="\t")
+    cols = [c for c in CORE_IQM_COLS if c in mr.columns and c in df_ixi.columns]
+    mr = mr.dropna(subset=cols + ["score"]).copy().reset_index(drop=True)
+    mr["site"] = "MRART_Prisma"
+    y_mr = (mr["score"].to_numpy(dtype=int) >= 2).astype(int)
+    mr_clean_mask = (mr["score"].to_numpy(dtype=int) == 1)
+
+    ixi = df_ixi.dropna(subset=cols + ["age"]).copy().reset_index(drop=True)
+    ages = ixi["age"].to_numpy(dtype=np.float64)
+    sites = ixi["site"].to_numpy()
+
+    def _fit_predict(x_tr: np.ndarray, x_te: np.ndarray) -> dict[str, np.ndarray]:
+        sc = StandardScaler()
+        lr = LogisticRegression(max_iter=1000, class_weight="balanced", C=0.5, random_state=seed)
+        lr.fit(sc.fit_transform(x_tr), y_mr)
+        p_lr = lr.predict_proba(sc.transform(x_te))[:, 1]
+
+        hgb = HistGradientBoostingClassifier(
+            max_iter=200, max_depth=4, learning_rate=0.05, class_weight="balanced", random_state=seed
+        )
+        hgb.fit(x_tr, y_mr)
+        p_hgb = hgb.predict_proba(x_te)[:, 1]
+        return {"lr": p_lr, "hgb": p_hgb}
+
+    def _summarize_regime(probs_map: dict[str, np.ndarray]) -> dict[str, Any]:
+        out_r: dict[str, Any] = {}
+        for m, p in probs_map.items():
+            pred = (p >= 0.5).astype(int)
+            young = ages < 40.0
+            old = ages >= 65.0
+            per_site = {}
+            for s in sorted(np.unique(sites)):
+                ms = sites == s
+                per_site[str(s)] = {
+                    "n": int(ms.sum()),
+                    "fpr_pct": round(100.0 * float(np.mean(pred[ms])), 2),
+                    "age_prob_rho": round(float(stats.spearmanr(ages[ms], p[ms]).statistic), 4),
+                }
+            out_r[m] = {
+                "overall_fpr_pct": round(100.0 * float(np.mean(pred)), 2),
+                "young_lt40_fpr_pct": round(100.0 * float(np.mean(pred[young])), 2),
+                "old_ge65_fpr_pct": round(100.0 * float(np.mean(pred[old])), 2),
+                "age_prob_rho": round(float(stats.spearmanr(ages, p).statistic), 4),
+                "per_site": per_site,
+            }
+        return out_r
+
+    # 1. Raw transfer
+    raw_probs = _fit_predict(mr[cols].to_numpy(dtype=np.float64), ixi[cols].to_numpy(dtype=np.float64))
+
+    # 2. Mode B W-BLR (n_cal = 10 random calibration scans per IXI site, unconditioned)
+    rng = np.random.default_rng(seed)
+    cal_mask = np.zeros(len(ixi), dtype=bool)
+    for s in sorted(np.unique(sites)):
+        idxs = np.where(sites == s)[0]
+        chosen = rng.choice(idxs, size=min(10, idxs.size), replace=False)
+        cal_mask[chosen] = True
+    mr_z_df, ixi_z_df = transfer_normative_zscores(
+        source_df=mr,
+        target_df=ixi,
+        feature_cols=cols,
+        site_col="site",
+        source_fit_mask=mr_clean_mask,
+        target_cal_mask=cal_mask,
+    )
+    x_mr_z = mr_z_df[cols].to_numpy(dtype=np.float64)
+    x_ixi_z = ixi_z_df[cols].to_numpy(dtype=np.float64)
+    wblr_probs = _fit_predict(x_mr_z, x_ixi_z)
+
+    # 3. Age-Conditioned Mode B W-BLR (remove healthy aging slope in IXI Z-scores per site)
+    x_ixi_z_age = x_ixi_z.copy()
+    age_centered = ages - float(np.median(ages))
+    for s in sorted(np.unique(sites)):
+        ms = sites == s
+        a_s = age_centered[ms]
+        denom = float(np.dot(a_s, a_s)) + 1e-8
+        for j in range(x_ixi_z_age.shape[1]):
+            y_s = x_ixi_z_age[ms, j]
+            slope = float(np.dot(a_s, y_s - float(np.mean(y_s))) / denom)
+            x_ixi_z_age[ms, j] = y_s - slope * a_s
+    wblr_age_probs = _fit_predict(x_mr_z, x_ixi_z_age)
+
+    return {
+        "n_mrart_train": int(len(mr)),
+        "n_ixi_eval": int(len(ixi)),
+        "n_cal_per_site": 10,
+        "raw": _summarize_regime(raw_probs),
+        "mode_b_wblr": _summarize_regime(wblr_probs),
+        "mode_b_wblr_age_conditioned": _summarize_regime(wblr_age_probs),
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Stage 4A IXI Lifespan & Covariate Benchmark")
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--run-hbr", action="store_true", help="Also run SHASH HBR on 19 IXI IQMs")
+    parser.add_argument("--s3-only", action="store_true", help="Append S3 MR-ART->IXI transfer only")
     args = parser.parse_args()
 
     t0 = time.time()
@@ -447,6 +547,13 @@ def main() -> None:
         f"sites={df['site'].value_counts().to_dict()})",
         flush=True,
     )
+
+    if args.s3_only and REF_JSON.exists():
+        rep = json.loads(REF_JSON.read_text())
+        rep["mrart_to_ixi_unseen_scanner_qc"] = _run_mrart_to_ixi_qc_transfer(df)
+        REF_JSON.write_text(json.dumps(rep, indent=2))
+        print(json.dumps(rep["mrart_to_ixi_unseen_scanner_qc"], indent=2), flush=True)
+        return
 
     # Part A: Raw lifespan & site baseline
     per_site_aging: dict[str, Any] = {}
@@ -568,6 +675,7 @@ def main() -> None:
         "iqm19_harmonization_pooled": iqm_pooled_audit,
         "iqm19_strict_oos_cv": iqm_oos_cv,
         "new_structural_iqms_profile": new_iqm_profile,
+        "mrart_to_ixi_unseen_scanner_qc": _run_mrart_to_ixi_qc_transfer(df),
         "figure": str(fig_path),
         "elapsed_sec": round(time.time() - t0, 1),
     }

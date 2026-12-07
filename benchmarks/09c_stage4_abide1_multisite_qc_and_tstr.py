@@ -44,6 +44,7 @@ from ghibli.harmonization.normative import (
     harmonize_pcntoolkit,
     harmonize_pcntoolkit_hbr,
     harmonize_wblr_covbat,
+    transfer_normative_zscores,
 )
 from ghibli.io.orientation import canonicalize_to_ras
 from ghibli.iqm.structural import extract_structural_iqms
@@ -55,6 +56,7 @@ ABIDE_DIR = Path("/media/data/qc-studio/data/external_cohorts/abide1")
 MANIFEST_PATH = ABIDE_DIR / "abide1_manifest.tsv"
 MRIQC_PATH = ABIDE_DIR / "abide_mriqc_ratings.tsv"
 ONH_SYNTH_CACHE = Path("benchmark_output/06_tstr_mriqc_realism/onh_clean_tstr_synth.tsv")
+MRART_MERGED = Path("benchmark_output/01_mriqc_alignment_v2/merged_alignment.tsv")
 OUT_DIR = Path("benchmark_output/09c_stage4_abide1_multisite_qc_and_tstr")
 REF_JSON = Path("benchmarks/references/stage4_abide1_multisite_qc.json")
 
@@ -365,6 +367,127 @@ def _zero_shot_tstr_onh_to_abide(df_abide: pd.DataFrame, seed: int = 42) -> dict
     return out
 
 
+def _real_mrart_to_abide_transfer(df_abide: pd.DataFrame, seed: int = 42) -> dict[str, Any]:
+    """S1: Real MR-ART (n=436) -> ALL 1,101 ABIDE-I 17-site transfer (TRTR companion to TSTR)."""
+    if not MRART_MERGED.exists():
+        return {"skipped": f"Missing {MRART_MERGED}"}
+    mr = pd.read_csv(MRART_MERGED, sep="\t")
+    feat_cols = [c for c in CORE_19 if c in mr.columns and c in df_abide.columns]
+    mr = mr.dropna(subset=feat_cols + ["score"]).copy().reset_index(drop=True)
+    mr["site"] = "MRART_Prisma"
+    y_mr = (mr["score"].to_numpy(dtype=int) >= 2).astype(int)
+    mr_clean_mask = (mr["score"].to_numpy(dtype=int) == 1)
+
+    sub = df_abide.dropna(subset=feat_cols + ["human_fail"]).copy().reset_index(drop=True)
+    y_fail = sub["human_fail"].to_numpy(dtype=int)
+    y_nonpass = sub["human_nonpass"].to_numpy(dtype=int)
+    sites_te = sub["site"].to_numpy()
+
+    x_tr_raw = mr[feat_cols].to_numpy(dtype=np.float64)
+    x_te_raw = sub[feat_cols].to_numpy(dtype=np.float64)
+
+    # Per-site robust Z
+    tr_med = np.median(x_tr_raw, axis=0)
+    tr_iqr = np.percentile(x_tr_raw, 75.0, axis=0) - np.percentile(x_tr_raw, 25.0, axis=0)
+    tr_sd = np.where(tr_iqr > 1e-6, tr_iqr / 1.349, np.std(x_tr_raw, axis=0) + 1e-6)
+    x_tr_z = np.clip((x_tr_raw - tr_med) / tr_sd, -8.0, 8.0)
+
+    x_te_z = np.zeros_like(x_te_raw)
+    for s in np.unique(sites_te):
+        m = sites_te == s
+        med = np.median(x_te_raw[m], axis=0)
+        iqr = np.percentile(x_te_raw[m], 75.0, axis=0) - np.percentile(x_te_raw[m], 25.0, axis=0)
+        sd = np.where(iqr > 1e-6, iqr / 1.349, np.std(x_te_raw[m], axis=0) + 1e-6)
+        x_te_z[m] = np.clip((x_te_raw[m] - med) / sd, -8.0, 8.0)
+
+    # Unsupervised CovBat across MR-ART + 17 ABIDE-I sites
+    comb = pd.concat(
+        [
+            mr[feat_cols].assign(site="MRART_Prisma"),
+            sub[feat_cols].assign(site=sub["site"].astype(str).to_numpy()),
+        ],
+        ignore_index=True,
+    )
+    comb_cv = harmonize_covbat(comb, feat_cols, site_col="site")
+    x_tr_cv = comb_cv.iloc[: len(mr)][feat_cols].to_numpy(dtype=np.float64)
+    x_te_cv = comb_cv.iloc[len(mr) :][feat_cols].to_numpy(dtype=np.float64)
+
+    # Mode B W-BLR using n_cal = 5 human-pass scans per ABIDE-I site
+    rng = np.random.default_rng(seed)
+    cal_mask = np.zeros(len(sub), dtype=bool)
+    for s in sorted(np.unique(sites_te)):
+        pass_idxs = np.where((sites_te == s) & (y_fail == 0))[0]
+        pool = pass_idxs if pass_idxs.size >= 5 else np.where(sites_te == s)[0]
+        chosen = rng.choice(pool, size=min(5, pool.size), replace=False)
+        cal_mask[chosen] = True
+    mr_wb, ab_wb = transfer_normative_zscores(
+        source_df=mr,
+        target_df=sub,
+        feature_cols=feat_cols,
+        site_col="site",
+        source_fit_mask=mr_clean_mask,
+        target_cal_mask=cal_mask,
+    )
+    x_tr_wb = mr_wb[feat_cols].to_numpy(dtype=np.float64)
+    x_te_wb = ab_wb[feat_cols].to_numpy(dtype=np.float64)
+
+    out: dict[str, Any] = {
+        "n_mrart_train": int(len(mr)),
+        "n_abide_test": int(len(sub)),
+        "n_features": len(feat_cols),
+        "regimes": {},
+    }
+    for regime, (xtr, xte) in (
+        ("raw", (x_tr_raw, x_te_raw)),
+        ("per_site_robust_z", (x_tr_z, x_te_z)),
+        ("covbat_unsupervised", (x_tr_cv, x_te_cv)),
+        ("mode_b_wblr_ncal5", (x_tr_wb, x_te_wb)),
+    ):
+        res_r: dict[str, Any] = {}
+        for m_name, clf in (
+            (
+                "rf",
+                RandomForestClassifier(
+                    n_estimators=300, class_weight="balanced", random_state=seed, n_jobs=1
+                ),
+            ),
+            (
+                "hgb",
+                HistGradientBoostingClassifier(
+                    max_iter=200,
+                    max_depth=4,
+                    learning_rate=0.05,
+                    class_weight="balanced",
+                    random_state=seed,
+                ),
+            ),
+            (
+                "lr",
+                LogisticRegression(max_iter=1000, class_weight="balanced", C=0.5, random_state=seed),
+            ),
+        ):
+            if m_name == "lr":
+                sc = StandardScaler()
+                clf.fit(sc.fit_transform(xtr), y_mr)
+                p = clf.predict_proba(sc.transform(xte))[:, 1]
+            else:
+                clf.fit(xtr, y_mr)
+                p = clf.predict_proba(xte)[:, 1]
+            site_aucs = [
+                roc_auc_score(y_fail[sites_te == s], p[sites_te == s])
+                for s in np.unique(sites_te)
+                if np.unique(y_fail[sites_te == s]).size == 2
+            ]
+            res_r[m_name] = {
+                "human_fail_roc_auc": round(float(roc_auc_score(y_fail, p)), 4),
+                "human_fail_pr_auc": round(float(average_precision_score(y_fail, p)), 4),
+                "human_nonpass_roc_auc": round(float(roc_auc_score(y_nonpass, p)), 4),
+                "mean_per_site_fail_roc_auc": round(float(np.mean(site_aucs)), 4),
+            }
+        out["regimes"][regime] = res_r
+    return out
+
+
 def _plot_abide_figure(
     alignment: dict[str, float],
     loso_summary: dict[str, Any],
@@ -427,6 +550,11 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--run-hbr", action="store_true")
     parser.add_argument("--tstr-only", action="store_true", help="Refresh Part D TSTR only")
+    parser.add_argument(
+        "--s1-only",
+        action="store_true",
+        help="Append S1 (17-site SHASH HBR + Real MR-ART->ABIDE transfer) to cached JSON",
+    )
     args = parser.parse_args()
 
     t0 = time.time()
@@ -473,6 +601,34 @@ def main() -> None:
         report["zero_shot_tstr_onh_to_abide1"] = _zero_shot_tstr_onh_to_abide(df)
         REF_JSON.write_text(json.dumps(report, indent=2))
         print(json.dumps(report["zero_shot_tstr_onh_to_abide1"], indent=2), flush=True)
+        return
+
+    if args.s1_only and REF_JSON.exists():
+        report = json.loads(REF_JSON.read_text())
+        print("[ABIDE-I S1] Running real MR-ART -> ALL 1,101 ABIDE-I transfer...", flush=True)
+        report["real_mrart_to_abide1_transfer"] = _real_mrart_to_abide_transfer(df)
+        site_counts = df["site"].value_counts()
+        keep_sites = site_counts[site_counts >= 10].index.tolist()
+        df_h = df[df["site"].isin(keep_sites)].dropna(subset=CORE_19).copy().reset_index(drop=True)
+        df_h["age_fill"] = df_h["age"].fillna(df_h["age"].median())
+        df_h["sex_num"] = (df_h["sex"] == "M").astype(np.float64)
+        print("[ABIDE-I S1] Running 17-site SHASH HBR on 19 ABIDE-I IQMs...", flush=True)
+        hbr_df = harmonize_pcntoolkit_hbr(
+            df_h,
+            CORE_19,
+            site_col="site",
+            covar_cols=["age_fill", "sex_num"],
+            draws=300,
+            tune=300,
+            chains=2,
+            n_jobs=min(4, args.workers),
+        )
+        report["harmonization_17site_pooled"]["shash_hbr"] = _audit_iqm_matrix(
+            hbr_df[CORE_19].to_numpy(dtype=np.float64), df_h["site"].to_numpy()
+        )
+        REF_JSON.write_text(json.dumps(report, indent=2))
+        print("SHASH HBR 17-site:", json.dumps(report["harmonization_17site_pooled"]["shash_hbr"], indent=2), flush=True)
+        print("MR-ART->ABIDE-I:", json.dumps(report["real_mrart_to_abide1_transfer"]["regimes"], indent=2), flush=True)
         return
 
     # Part A1: 17-site ghibli <-> Official MRIQC Spearman alignment

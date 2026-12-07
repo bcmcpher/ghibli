@@ -530,3 +530,24 @@ uv run --no-sync python benchmarks/09b_stage4_oasis2_longitudinal_atrophy.py --w
 uv run --no-sync python benchmarks/09c_stage4_abide1_multisite_qc_and_tstr.py --workers 8 --run-hbr
 uv run --no-sync python benchmarks/09d_stage4_new_iqm_real_validation.py --workers 6
 ```
+
+---
+
+## Priority 2 — Track 2B Results: Distributional, Longitudinal, Optimal-Transport & GPU `Adv-cVAE` Harmonization (`10a_priority2b_distributional_harmonization.py`)
+
+Tracked in [`references/priority2b_distributional_harmonization.json`](references/priority2b_distributional_harmonization.json), backed by `src/ghibli/harmonization/distributional.py` (`ComBat-GAM`, `CovBat-GAM`, `Longitudinal ComBat`, `Quantile W1 Barycenter`, `Ledoit-Wolf Bures-Wasserstein OT` / `Quantile + BW-OT`, and GPU PyTorch `Site-Adversarial cVAE` with Gradient Reversal Layer — all strictly fit on training folds under 5-fold in-fold OOS CV):
+
+1. **Real `ON-Harmony` 4 Modalities (Traveling Subjects, Strict 5-Fold OOS CV):**
+   - **`Quantile + BW-OT` (`0.6 s`)** achieves the **lowest nonlinear `OOS RF Site AUC` across all 4 modalities**, far below `ComBat`/`CovBat`/`W-BLR+CovBat`: `T1w` **`0.659`** (vs. `0.857` CovBat), `T2w` **`0.695`** (vs. `0.906`), `bold` **`0.536`** (near chance, vs. `0.809`), and `dwi` **`0.701`** (vs. `0.934`).
+   - **`Longitudinal ComBat`** (subject random intercepts) achieves the **highest cross-scanner traveling-subject 1-NN re-identification** on `T1w` (**`63.6%`** vs. `41.8%` raw), `bold` (`61.3%`), and `dwi` (**`52.1%`** vs. `33.9%` raw), documenting a clear **site-erasure vs. individual-identity Pareto frontier** (`Quantile+BW-OT` `47.3%`, `Adv-cVAE` `43.6%`).
+2. **Real `IXI` Lifespan (`n = 563`, 3 Hospital Vendors, Ages `20–86`, Strict OOS CV):**
+   - On **volumetrics**, **`BW-OT`** achieves the lowest `OOS RF Site AUC = 0.530` and `CovFrob = 1.649` while preserving full `OOS Age R² = 0.776` (matching `CovBat 0.777` & `ComBat-GAM 0.775`). On **19 structural IQMs**, `Quantile + BW-OT` drops `OOS RF Site AUC` from `1.000 → 0.849` (`Age R² = 0.693`, vs. `CovBat 0.977`).
+   - *Methodological caveat exposed on `Adv-cVAE`:* Because a bottlenecked VAE compresses non-covariate residual variance before re-adding explicit biological covariate terms (`age`), apparent `OOS Age R²` is artificially inflated (`0.77 → 0.918` volumetrics, `0.69 → 0.945` IQMs)—highlighting why lossy neural harmonizers must always be audited on *unconditioned* targets (`Part D`) rather than passed-in covariates.
+3. **Real `ABIDE-I` 17-Site Scaling (`n = 1,101`, Strict OOS CV):**
+   - **`Quantile + BW-OT` (`3.3 s`)** achieves the **lowest 17-site `OOS RF Site AUC = 0.749`** (`CovFrob = 4.55`, beating `ComBat 0.939`, `CovBat 0.923`, `CovBat-GAM 0.916`, `W-BLR+CovBat 0.877`, `Adv-cVAE 0.787`), while `ComBat` / `ComBat-GAM` retain the highest pooled human-fail `ROC-AUC` (`0.789` vs. `0.721` `Quantile+BW-OT`) when fail prevalence varies sharply across sites.
+4. **Small-$N$ Multimodal OOS Stress Test (`Sim T1w n=216`, `Sim bold n=72`, `Sim dwi n=72`, Unconditioned `defect_burden`):**
+   - Both **`Ledoit-Wolf BW-OT` (`0.5 s`)** and GPU **`Adv-cVAE` (`2.2 s` on RTX 5080)** **completely solve small-$N$ `CovBat` OOS collapse** (`CovBat OOS R² = -3.865` BOLD / `-3.519` DWI; empirical `Quantile-W1` degrades at `n_train = 9`/site to `0.356 / -0.065`): **`BW-OT`** preserves `OOS defect_burden R² = 0.853` (BOLD) / `0.560` (DWI) with `Site η² ≤ 0.0024`, and **`Adv-cVAE`** achieves the top overall Pareto balance across all 3 modalities (`Sim T1w`: `RF AUC 0.604`, `R² 0.785`; `Sim bold`: `RF AUC 0.392`, `R² 0.860`; `Sim dwi`: `RF AUC 0.689`, `R² 0.568`).
+
+```bash
+uv run --no-sync python benchmarks/10a_priority2b_distributional_harmonization.py --device cuda --cvae-epochs 160
+```

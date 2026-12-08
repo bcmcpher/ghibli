@@ -20,9 +20,9 @@ Start with the practical origin story: this entire project grew out of needing r
 
 ---
 
-# Act 1: Clean `T1w` Seeds → 5 Modalities & 17 Dosed Artifacts
+# Act 1: Native Multimodal Artifacts + Synthesis from as Little as `T1w`
 
-- **Known Modality Transformations:** From a single clean `T1w` seed, `ghibli` synthesizes realistic `T2w`, `FLAIR`, `4D BOLD`, and `4D DWI` testbeds.
+- **Flexible Multimodal Ingestion:** `ghibli` natively loads and corrupts real `T1w`, `T2w`, `FLAIR`, `4D BOLD`, and `4D DWI` scans whenever present—and can synthesize any missing modalities **from as little as a clean `T1w` scan** so multi-site cohorts lacking `BOLD`/`DWI` never block QA testing.
 - **17 Causally Ordered Physical Artifacts** (`s ∈ [0, 1]`, Common Random Numbers):
   - *Spatial / 4D:* `motion_4d`, `eddy_currents_dwi`, `dwi_slice_dropout`, `epi_susceptibility`, `susceptibility_metal`, `anisotropy`
   - *K-Space:* PE-aligned `motion_3d` (cubic B-spline, calibrated to `MR-ART`), `ghosting_3d`, `nyquist_n2_ghost`, `wrap_around`, `gibbs_ringing`, `rf_spike`
@@ -30,7 +30,7 @@ Start with the practical origin story: this entire project grew out of needing r
 - **Zero-Disk Reproducibility:** Every simulated scan logs a compact `recipe.json` for bit-exact `ghibli replay`.
 
 ::: notes
-Highlight why starting from clean T1w and applying deterministic physical transformations makes multimodal QA stress-testing accessible to any lab, with bit-exact zero-disk replay via recipe.json.
+Highlight that ghibli natively corrupts real T1w, T2w, FLAIR, BOLD, and DWI scans whenever a dataset includes them, while deterministic physics transformations also let any lab synthesize missing modalities from as little as a clean T1w scan—with bit-exact zero-disk replay via recipe.json.
 :::
 
 ---
@@ -153,11 +153,22 @@ SynthSeg 2.0 across 258 scans reveals one of our strongest clinical takeaways: y
 - **Longitudinal `OASIS-2` (`373` sessions / `150` subjects + `SynthSeg n=105`):**
   - Blind `ghibli` `ΔBPF` separates AD vs. CN (`d = -0.735`, `AUC = 0.696`), matching `SynthSeg` hippocampal atrophy (`d = -0.830`, `AUC = 0.698`) and beating clinical `nWBV` (`0.631`).
   - Under staggered scanner upgrade + motion corruption, **blind `QC-Gated CovBat + Year`** flags motion (`AUC = 0.995`) and **halves atrophy slope MAE** (`0.00193 → 0.00101/yr`).
-- **Resting-State Functional Connectomes (`fMRIPrep 24.1.1 + XCP-D 0.10.0`, `ON-Harmony` 3 Vendors + `Motion4D`/`GhostDrift`):**
-  - Validates `ghibli` 4D BOLD IQMs against official `fMRIPrep`/`XCP-D` confounds (`FD`, `DVARS`, `linc-qc`) and audits Schaefer-100 connectome stability, `QC-FC`, and blind QC-gated functional fingerprinting *(final `20`-run table populates upon completion of Track 2A-4)*.
+- **Resting-State Functional Connectomes (`fMRIPrep 24.1.1 + XCP-D 0.10.0`, `20/20` `ON-Harmony` 3-Vendor + `Motion4D`/`GhostDrift` Runs):**
+  - `11.6s` blind `ghibli` IQMs (`~47×` faster) track `fMRIPrep` (`global_signal_cv ρ = +0.973`, `fd_dvars_corr ↔ FD ρ = +0.770`) and catch corrupted runs at **`AUC = 0.948`** (`gsr_y`/`tsnr` vs. `fMRIPrep FD 0.708`).
+  - `Motion4D` distorts Schaefer-100 connectomes (`r = 0.668`) almost as strongly as switching vendors (`GE 0.601`, `Philips 0.560`); blind QC-gating achieves **`100%` recall / `0%` FPR**, cuts `QC-FC` edge bias **3.9× (`6.18% → 1.58%`)**, and lifts 3-vendor 1-NN fingerprinting **`58.3% → 66.7%`** (`BW-OT Δr: +0.114 → +0.179`).
 
 ::: notes
 Both structural longitudinal atrophy and resting-state functional connectomes confirm the same principle: blind upstream QC gating protects downstream biological signal far better than naive pooling or post-hoc harmonization alone.
+:::
+
+---
+
+# Act 3: `fMRIPrep 24.1.1 + XCP-D 0.10.0` Connectome Audit (`20/20` Runs)
+
+![fMRIPrep + XCP-D 4D BOLD Alignment, Schaefer-100 Distortion, QC-FC Bias & Blind QC-Gated Fingerprinting](../benchmark_output/10e_priority2a_fmriprep_xcpd_audit/fig1_fmriprep_xcpd_audit.png)
+
+::: notes
+Walk through the 4 panels from our full 20-run fMRIPrep 24.1.1 + XCP-D 0.10.0 (36P, Schaefer-100) audit across 4 ON-Harmony 3-vendor traveling subjects + ghibli Motion4D and GhostDrift runs: blind ghibli alignment, connectome distortion parity with vendor shifts, 3.9x QC-FC reduction, and blind QC-gated 3-vendor connectome fingerprinting.
 :::
 
 ---
@@ -265,11 +276,11 @@ Show how little friction exists for end users: one BIDS command yields single-sc
 
 # Summary & Next Steps
 
-1. **Stress-Test First (`Act 1`):** Clean `T1w` → 5 modalities, 17 replayable artifacts, 22×–110× faster blind IQMs grounded in `MRIQC 24.0.2`, `QSIPrep`, `SynthSeg 2.0`, and `FastSurfer`.
+1. **Stress-Test First (`Act 1`):** Native 5-modality artifacts (plus missing-modality synthesis from as little as `T1w`), 17 replayable physics operators, and 22×–110× faster blind IQMs grounded in `MRIQC 24.0.2`, `QSIPrep`, `SynthSeg 2.0`, and `FastSurfer`.
 2. **Respect Multi-Site Physics (`Act 2`):** Scanner signatures dominate raw IQMs (`56%–100%` raw FPR collapse across unseen scanners).
 3. **Audit Recoverable Signal (`Act 3`):** `Quantile + BW-OT`, `Longitudinal ComBat`, `SHASH HBR`, and lesion-masked / QC-gated pipelines preserve real atrophy & pathology where naive harmonization or `SynthSeg --qc` fail.
 4. **Deploy Dual-Index QC (`Act 4`):** `ghibli qc-index` pairs single-scan `Q_abs` (catches whole-site failures) with small-sample `Q_rel_pct` (catches transient & subtle local outliers).
-- **Upcoming:** Finalizing `fMRIPrep + XCP-D` resting-state FC audit (Track 2A-4) and GPU image-space deep learning baselines (Track 2C: `3D CNN QC`, image harmonization, `MU-Diff`).
+- **Upcoming:** Finalizing 4-Act gap-closure & zero-disk replay (`10g`) and GPU image-space deep learning baselines (Track 2C: `3D CNN QC`, image harmonization, `MU-Diff`).
 
 ::: notes
 Wrap up by tying all 4 acts back to the original motivation—stress-testing qc-studio—and pointing to the open-source repo, CLI, and forthcoming Track 2C GPU image-space comparisons.

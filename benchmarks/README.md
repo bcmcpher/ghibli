@@ -554,7 +554,7 @@ uv run --no-sync python benchmarks/10a_priority2b_distributional_harmonization.p
 
 ---
 
-## Priority 2 — Track 2A Results: Containerized External Downstream Tools (`10b`–`10d`)
+## Priority 2 — Track 2A Results: Containerized External Downstream Tools (`10b`–`10e`)
 
 All containerized pipelines run strictly sequentially on `/media/data/qc-studio/data/nipoppy/containers/` with bounded CPU/RAM/GPU budgets:
 
@@ -574,6 +574,11 @@ All containerized pipelines run strictly sequentially on `/media/data/qc-studio/
    - **Reuter et al. (2015) Cortical Thinning & Topological Defect Parity:** Severe motion (`Real Score 1→3` vs. `ghibli s = 0.75`) produces matched cortical thinning (**`-5.46%` (`-0.141 mm`)** vs. **`-6.66%` (`-0.171 mm`)**), cortex volume loss (`-11.80%` vs. `-13.98%`), surface area shift (`-6.42%` vs. `-6.96%`), lobar profile (temporal thins most `-11.42%` vs. `-13.49%`; occipital thickens `+2.70%` vs. `+8.80%`), and FreeSurfer surface **Euler number Δ = `-103.8`** vs. **`-99.5`** (matching within 4%!). Surface reconstruction suffers **3×–6× stronger motion pseudo-atrophy** than deep volumetric `SynthSeg 2.0` (`-0.77%` to `-1.84%`) on the exact same 6 subjects.
    - **Blind `ghibli` IQMs Match FreeSurfer Surface Euler Number 110× Faster:** Pooled `ghibli_cjv ↔ Euler ρ = -0.809` (`p = 6.4e-8`, vs. `SynthSeg --qc +0.495`); on real `MR-ART` (`n = 18`), 5.5-second `ghibli_cat_ncr` matches/exceeds 10-minute FreeSurfer `Euler` (`Score 1 vs 2+3 AUC = 0.972` vs. `0.958`, `Score 1 vs 3 = 1.000` for both; `SynthSeg --qc = 0.611 / 0.750`).
 
+4. **Track 2A-4 — Official `fMRIPrep 24.1.1 + XCP-D 0.10.0` Resting-State Functional Connectome Audit (`10e_priority2a_fmriprep_xcpd_audit.py` → [`references/priority2a_fmriprep_xcpd_audit.json`](references/priority2a_fmriprep_xcpd_audit.json)):**
+   - **20/20 BOLD runs (`100%` completion across `4` `ON-Harmony` 3-vendor traveling subjects × `5` sessions: `NOT1ACH` Philips, `NOT3GEM` GE, `OXF1PRI` Siemens, `ghibli Motion4D s=0.65`, `ghibli GhostDrift s=0.65`):** `11.6s/run` blind `ghibli` 4D IQMs (`~47×` faster than `fMRIPrep + XCP-D`).
+   - **`ghibli ↔ fMRIPrep` Confound Alignment & Detection:** `global_signal_cv ρ = +0.973` (`p = 6.7e-13`), `fd_dvars_corr ↔ fMRIPrep FD ρ = +0.770` (`p = 7.2e-5`), image-only `fd_mean ρ = +0.663` (`p = 0.0014`); blind `ghibli_gsr_y` and `ghibli_tsnr` both detect corrupted runs at **`AUC = 0.948`** (beating `fMRIPrep` `fp_fd_mean = 0.708` and `fp_std_dvars = 0.635`).
+   - **Schaefer-100 (`4S156Parcels` / `36P`) Connectome Distortion, `QC-FC` & Blind QC-Gated Fingerprinting:** `ghibli Motion4D (s=0.65)` degrades connectome correlation vs. clean Siemens (`r = 0.668`, `MAE = 0.259 z`) almost as strongly as switching vendors (`GE r = 0.601`, `Philips r = 0.560`), while `36P` regression absorbs slow `GhostDrift` (`r = 0.924`). `QC-FC` significantly biased edges drop **3.9×** (`6.18%` contaminated → `1.58%` clean). Blind `ghibli` 4D QC-gating achieves **`100%` corrupted recall (`8/8`) at `0.0%` clean FPR (`0/12`)**, and 3-vendor connectome harmonization raises 1-NN traveling-subject fingerprinting from **`58.3%` (`Raw`, `Δr = +0.114`) → `66.7%` (`ComBat Δr = +0.169`, `BW-OT Δr = +0.179`)**.
+
 ---
 
 ## Priority 2 — Track 2D Results: Dual-Index Scanner-Invariant Quality (`Q_abs` + `Q_rel`) (`10f_scanner_invariant_quality_index.py`)
@@ -589,5 +594,6 @@ Tracked in [`references/priority2_scanner_invariant_quality_index.json`](referen
 uv run --no-sync python benchmarks/10b_priority2a_uniform_mriqc24.py --nprocs 8 --omp-nthreads 4 --mem-gb 20
 uv run --no-sync python benchmarks/10c_priority2a_synthseg_audit.py --threads 6
 uv run --no-sync python benchmarks/10d_priority2a_fastsurfer_audit.py --n-subjects 6 --threads 8
+uv run --no-sync python benchmarks/10e_priority2a_fmriprep_xcpd_audit.py --limit-subjects 4 --nprocs 8 --omp-nthreads 4 --mem-mb 24000
 uv run --no-sync python benchmarks/10f_scanner_invariant_quality_index.py
 ```

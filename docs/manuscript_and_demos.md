@@ -36,7 +36,7 @@ Present the complete architecture cleanly in one schematic before walking throug
    - `→ NOISE & DRIFT` (`rician_noise` / multi-coil NC-$\chi$ with 3-tier quadrature accounting, `temporal_drift`)
    - `→ POST-RECON` (`fov_cropping`, `defacing_damage`).
    - Deterministic hierarchical SHA-256 RNG (`derive_seed`) + Common Random Numbers (CRN) coupling for dose-response ramps + lightweight `recipe.json` provenance enabling bit-exact zero-disk cohort replay.
-2. **Modality Synthesis from Single Clean `T1w` Seeds:** Deterministic tissue-physics contrast conversion (`T1w → T2w / FLAIR / BOLD / DWI`) so QA stress-testing across all 5 modalities can start from a single clean structural seed.
+2. **Native Multimodal Ingestion + Optional Synthesis from as Little as `T1w`:** `ghibli` natively loads and injects modality-specific artifacts into real `T1w`, `T2w`, `FLAIR`, `4D BOLD`, and `4D DWI` acquisitions whenever present (`--preserve-real`), and provides deterministic tissue-physics contrast conversion (`T1w → T2w / FLAIR / BOLD / DWI`) to synthesize any missing modalities from as little as a single clean `T1w` scan so multi-site QA stress-testing is never blocked by incomplete cohorts.
 3. **Comprehensive Blind IQM & Volumetric Suite (`ghibli extract-iqms`, `ghibli extract-volumetrics`):**
    - `43` structural IQMs (EVAC+ ICV mask, N4ITK, spatial-MRF 3-class GMM, AFNI `3dFWHMx`, CAT12 `cat_ncr`/`cat_icr`/`cat_res`, MRIQC `rpve_*`/`gsr_*`, MRQy `laplacian_var`/`tenengrad`, `gibbs_ringing_index`, `intensity_clip_fraction`, optional `exclude_mask` lesion masking),
    - `23` BOLD IQMs (`3dClipLevel` EPI automask, Nichols 2017 / Nipype robust DVARS, image-only Power FD, AFNI `gcor`, fBIRN `sfnr`, XCP-D `fd_dvars_corr`),
@@ -61,7 +61,7 @@ Present the complete architecture cleanly in one schematic before walking throug
   - `Motion3D` PE-aligned interior severities (`s* = 0.46` Score 2, `s* = 0.75` Score 3; within-subject monotonicity `ρ = 0.91–1.00`) reproduce Reuter et al. (2015) cortical thinning and surface topology degradation on **`FastSurfer` GPU + `recon-surf` (`30/30` scans)**: severe real motion (`Score 1→3`: **`-5.46%` thickness, `-11.80%` cortex vol, `ΔEuler = -103.8`**) matches `ghibli s = 0.75` (**`-6.66%` thickness, `-13.98%` cortex vol, `ΔEuler = -99.5`**, including lobar specificity: temporal `-11.4%` vs `-13.5%`, occipital `+2.7%` vs `+8.8%`)!
   - Blind 5.5s `ghibli` IQMs track 10-minute FreeSurfer `Euler number` (`cjv ρ = -0.809`, `cat_ncr` real motion `AUC = 0.972 / 1.000` vs. `Euler 0.958 / 1.000`, ~110× faster).
   - **Cross-Cohort `TSTR`:** Training purely on 60 clean `ON-Harmony` scans + `ghibli` artifacts transfers zero-shot to ALL `436` real `MR-ART` scans at `QWK = 0.866 / AUC = 0.954` (`99.0%` of full-real `TRTR` ceiling), and 4D synthetic `TSTR` transfers zero-shot to `405` real `SRPBS` BOLD (`AUC = 0.820`) and `30` real `SPINS` DWI (`ρ = 0.659`).
-  - *(Track 2A-4 slot — `fMRIPrep 24.1.1 + XCP-D 0.10.0` on `20` `ON-Harmony` 3-vendor + `Motion4D`/`GhostDrift` BOLD runs: insert final `FD`/`DVARS` alignment, Schaefer-100 connectome stability, `QC-FC`, and blind QC-gated fingerprinting table upon completion of `task-1028`.)*
+  - **`fMRIPrep 24.1.1 + XCP-D 0.10.0` Resting-State Connectomes (`20/20` BOLD runs, `4` `ON-Harmony` 3-vendor subjects × Real Philips/GE/Siemens + `ghibli Motion4D`/`GhostDrift`):** `11.6s` blind `ghibli` 4D IQMs (`~47×` faster) track official `fMRIPrep` confounds (`global_signal_cv ρ = +0.973`, `fd_dvars_corr ↔ FD ρ = +0.770`, `fd_mean ρ = +0.663`) and outperform `fMRIPrep` `FD`/`DVARS` on corrupted-run detection (`gsr_y / tsnr AUC = 0.948` vs. `0.708 / 0.635`). On `XCP-D` `36P` Schaefer-100 connectomes, `Motion4D (s=0.65)` distorts functional connectivity (`r = 0.668`, `MAE = 0.259 z`) almost as severely as switching vendors (`GE 0.601`, `Philips 0.560`), `QC-FC` edge bias drops **3.9×** (`6.18% → 1.58%`), and blind `ghibli` 4D QC-gating achieves **`100%` corrupted recall (`0%` clean FPR)** before 3-vendor connectome harmonization lifts 1-NN traveling-subject fingerprinting **`58.3% → 66.7%` (`Δr: +0.114 → +0.179` under `BW-OT`)**.
 
 ##### Act 2 (Section 3.2): Hitting the Multi-Site Wall (`1,230` Traveling-Subject Scans + `2,055` External Cohort Scans)
 *Discovery: Real consortia (`PPMI`, `ADNI`, `ENIGMA`, `ABIDE`) are dominated by scanner/vendor signatures that break raw QC.*
@@ -106,7 +106,7 @@ Present the complete architecture cleanly in one schematic before walking throug
 | **Fig 4** | Act 3 | `benchmark_output/10a_priority2b_distributional_harmonization/fig1_priority2b_distributional_harmonization.png` | 10-method strict-OOS harmonization frontier (`Quantile+BW-OT`, `Longitudinal ComBat`, `Adv-cVAE`, small-$N$ `CovBat` collapse rescue) |
 | **Fig 5** | Act 3 | `benchmark_output/10c_priority2a_synthseg_audit/fig1_synthseg_audit.png` + `08c_stage3a_wmh_5scanner/fig2_wmh_5scanner_lesion_masking_and_mriqc.png` | `SynthSeg 2.0` (`n = 258`) 99-ROI harmonization, longitudinal AD atrophy, and `SynthSeg --qc` motion-blindness vs. lesion-confounding double dissociation |
 | **Fig 6** | Act 4 | `benchmark_output/10f_scanner_invariant_quality_index/fig1_scanner_invariant_quality_index.png` | Quality-to-Site Pareto audit, why harmonized IQMs miss whole-site failure vs. `Q_abs`, Option A 4-quadrant triage, and full-circle 5-artifact trajectories |
-| **Fig 7** *(pending 2A-4)* | Act 1 / 3 | `benchmark_output/10e_priority2a_fmriprep_xcpd_audit/fig1_fmriprep_xcpd_audit.png` | `fMRIPrep 24.1.1 + XCP-D 0.10.0` Schaefer-100 functional connectome distortion, `QC-FC`, and blind QC-gated fingerprinting |
+| **Fig 7** | Act 1 / 3 | `benchmark_output/10e_priority2a_fmriprep_xcpd_audit/fig1_fmriprep_xcpd_audit.png` | `fMRIPrep 24.1.1 + XCP-D 0.10.0` (`20/20` runs) Schaefer-100 functional connectome distortion, `QC-FC` (`3.9×` reduction), and blind QC-gated 3-vendor fingerprinting |
 
 ---
 
@@ -118,7 +118,7 @@ Present the complete architecture cleanly in one schematic before walking throug
 | **SynthSeg 2.0** | `freesurfer_7.4.1.sif` | `10c_priority2a_synthseg_audit.py` → `priority2a_synthseg_audit.json` | **Done (`258/258`)** |
 | **FastSurfer GPU** | `fastsurfer_latest.sif` | `10d_priority2a_fastsurfer_audit.py` → `priority2a_fastsurfer_audit.json` | **Done (`30/30`)** |
 | **QSIPrep 1.0.1 + FSL eddy** | `pennlinc/qsiprep:1.0.1` | `04e_spins_qsiprep_dwi_alignment.py` → `stage2e_spins_qsiprep_dwi_alignment.json` | **Done (`30/30`)** |
-| **fMRIPrep 24.1.1 + XCP-D 0.10.0** | `fmriprep_24.1.1.sif`, `xcp_d_0.10.0.sif` | `10e_priority2a_fmriprep_xcpd_audit.py` → `priority2a_fmriprep_xcpd_audit.json` | **Running (`20` BOLD runs)** |
+| **fMRIPrep 24.1.1 + XCP-D 0.10.0** | `fmriprep_24.1.1.sif`, `xcp_d_0.10.0.sif` | `10e_priority2a_fmriprep_xcpd_audit.py` → `priority2a_fmriprep_xcpd_audit.json` | **Done (`20/20`)** |
 
 ---
 
@@ -128,7 +128,7 @@ Present the complete architecture cleanly in one schematic before walking throug
 | :--- | :--- | :--- | :--- |
 | **Demo 1 — Single-Scan Artifact Ramp** | `1 → K` | `ghibli generate` (`dose_response` mode) | CRN-coupled monotonic IQM dose-response curves (`ρ = 0.91–1.00`) |
 | **Demo 2 — Compound Artifact Mixtures** | `1 → M` | `ghibli generate` (`compound` mode) | Non-additive interaction effects (`Motion3D + BiasField + RicianNoise`) |
-| **Demo 3 — Single Seed → 5-Modality Cohort** | `1–3 → N × 5` | `ghibli synthesize-cohort` | Full `T1w/T2w/FLAIR/bold/dwi` QA testbed from clean `T1w` seeds |
+| **Demo 3 — Multimodal Completion (from as Little as `T1w`)** | `1–3 → N × 5` | `ghibli synthesize-cohort --preserve-real` | Preserves real `T2w`/`BOLD`/`DWI` when present and synthesizes missing modalities from as little as clean `T1w` |
 | **Demo 4 — Multi-Site Mapping & Zero-Disk Replay** | `N → 6 sites` | `ghibli generate` + `ghibli replay` | Bit-exact reconstruction of 6-scanner cohorts & hardware upgrades from `recipe.json` |
 | **Demo 5 — Living Multi-Site Harmonization Audit** | Full cohort | `ghibli verify-harmonization --include-normative --out-of-sample` | Leakage-free OOS comparison of `ComBat`, `CovBat`, `W-BLR`, `BW-OT` under recoverable biology |
 | **Demo 6 — BIDS Dual-Index Scanner-Invariant QC** | `1` or `N` scans | `ghibli qc-index --bids-dir ... --covar-cols age,sex --plot-out ...` | Single-scan `Q_abs` + small-sample (`n ≥ 8`) `Q_rel_pct` 4-quadrant triage with `top3_culprits` |

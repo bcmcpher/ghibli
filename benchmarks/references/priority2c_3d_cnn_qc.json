@@ -1,0 +1,162 @@
+{
+  "benchmark": "priority2c_3d_cnn_qc",
+  "device": "NVIDIA GeForce RTX 5080",
+  "volume_size": 128,
+  "epochs": 24,
+  "batch_size": 8,
+  "exp1_mrart_5fold_trtr": {
+    "resnet18": {
+      "n_scans": 436,
+      "elapsed_s": 1807.9,
+      "qwk": 0.8585,
+      "macro_f1": 0.7707,
+      "auc_1_vs_23": 0.9457,
+      "auc_1_vs_3": 0.9973,
+      "spearman_escore_vs_score": 0.8418
+    },
+    "densenet121": {
+      "n_scans": 436,
+      "elapsed_s": 493.4,
+      "qwk": 0.8768,
+      "macro_f1": 0.7953,
+      "auc_1_vs_23": 0.9603,
+      "auc_1_vs_3": 0.9987,
+      "spearman_escore_vs_score": 0.869
+    }
+  },
+  "exp2_zeroshot_cross_site_transfer": {
+    "resnet18": {
+      "abide1_zeroshot": {
+        "pooled_auc": 0.4143,
+        "mean_per_site_auc": 0.5821,
+        "clean_fpr_at_0_5": 0.8529,
+        "clean_fpr_site_sd": 0.3015,
+        "clean_site_eta2": 0.6962
+      },
+      "ixi_3vendor_zeroshot": {
+        "clean_fpr_at_0_5": 0.0189,
+        "clean_fpr_by_vendor": {
+          "Guys_Philips_1.5T": 0.0031,
+          "HH_Philips_3T": 0.0324,
+          "IOP_GE_1.5T": 0.0541
+        },
+        "vendor_eta2_escore": 0.2471,
+        "age_spearman_rho": 0.1149
+      },
+      "stage3a_lesions_zeroshot": {
+        "n_scans": 36,
+        "false_positive_rate_at_0_5": 0.4167,
+        "spearman_vs_lesion_vol_cm3": -0.1333,
+        "by_pathology_fpr": {
+          "resection_cavity": 0.8889,
+          "stroke": 0.0,
+          "tumor": 0.7778,
+          "wmh": 0.0
+        }
+      }
+    },
+    "densenet121": {
+      "abide1_zeroshot": {
+        "pooled_auc": 0.4526,
+        "mean_per_site_auc": 0.5778,
+        "clean_fpr_at_0_5": 0.8286,
+        "clean_fpr_site_sd": 0.3155,
+        "clean_site_eta2": 0.6554
+      },
+      "ixi_3vendor_zeroshot": {
+        "clean_fpr_at_0_5": 0.1566,
+        "clean_fpr_by_vendor": {
+          "Guys_Philips_1.5T": 0.0776,
+          "HH_Philips_3T": 0.3514,
+          "IOP_GE_1.5T": 0.0135
+        },
+        "vendor_eta2_escore": 0.1695,
+        "age_spearman_rho": 0.1676
+      },
+      "stage3a_lesions_zeroshot": {
+        "n_scans": 36,
+        "false_positive_rate_at_0_5": 0.3333,
+        "spearman_vs_lesion_vol_cm3": -0.4672,
+        "by_pathology_fpr": {
+          "resection_cavity": 0.5556,
+          "stroke": 0.0,
+          "tumor": 0.7778,
+          "wmh": 0.0
+        }
+      }
+    }
+  },
+  "exp3_abide_17site_unseen_cv": {
+    "resnet18": {
+      "n_scans": 1101,
+      "n_sites": 17,
+      "elapsed_s": 4331.0,
+      "unseen_site_pooled_auc": 0.6086,
+      "unseen_site_mean_per_site_auc": 0.5611,
+      "clean_fpr_at_0_5": 0.2659,
+      "clean_fpr_site_sd": 0.3042,
+      "ixi_unseen_3vendor_eta2": 0.684,
+      "ixi_unseen_clean_fpr": 0.3425,
+      "mrart_zeroshot_auc_1v23": 0.6539,
+      "mrart_zeroshot_auc_1v3": 0.695
+    },
+    "densenet121": {
+      "n_scans": 1101,
+      "n_sites": 17,
+      "elapsed_s": 1168.0,
+      "unseen_site_pooled_auc": 0.6382,
+      "unseen_site_mean_per_site_auc": 0.6873,
+      "clean_fpr_at_0_5": 0.2686,
+      "clean_fpr_site_sd": 0.3451,
+      "ixi_unseen_3vendor_eta2": 0.7435,
+      "ixi_unseen_clean_fpr": 0.2117,
+      "mrart_zeroshot_auc_1v23": 0.6715,
+      "mrart_zeroshot_auc_1v3": 0.7173
+    }
+  },
+  "exp4_domain_randomized_3d_cnn_tstr": {
+    "n_synth_train": 240,
+    "synth_prep_s": 393.9,
+    "models": {
+      "resnet18": {
+        "train_s": 237.8,
+        "mrart_zeroshot_all436": {
+          "qwk": 0.1949,
+          "macro_f1": 0.2504,
+          "auc_1_vs_23": 0.708,
+          "auc_1_vs_3": 0.7857
+        },
+        "abide1_zeroshot_all1101": {
+          "pooled_auc": 0.5231,
+          "mean_per_site_auc": 0.4973,
+          "clean_fpr_at_0_5": 0.5668
+        },
+        "ixi_zeroshot_all581": {
+          "clean_fpr_at_0_5": 0.1274,
+          "vendor_eta2_escore": 0.898
+        }
+      },
+      "densenet121": {
+        "train_s": 67.2,
+        "mrart_zeroshot_all436": {
+          "qwk": -0.0049,
+          "macro_f1": 0.1892,
+          "auc_1_vs_23": 0.5333,
+          "auc_1_vs_3": 0.603
+        },
+        "abide1_zeroshot_all1101": {
+          "pooled_auc": 0.5113,
+          "mean_per_site_auc": 0.4707,
+          "clean_fpr_at_0_5": 0.7868
+        },
+        "ixi_zeroshot_all581": {
+          "clean_fpr_at_0_5": 0.1532,
+          "vendor_eta2_escore": 0.8087
+        }
+      }
+    },
+    "elapsed_s": 732.8
+  },
+  "total_elapsed_s": 8687.7,
+  "figure": "benchmark_output/11a_priority2c_3d_cnn_qc/fig1_3d_cnn_qc_benchmark.png"
+}

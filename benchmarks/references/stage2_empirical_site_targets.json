@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01T03:43:42-0500",
+  "generated_at": "2026-12-08T00:55:16-0500",
   "datasets": {
     "on_harmony": {
       "T1w": {
@@ -3228,15 +3228,15 @@
               "iqm_fwhm_avg": 6.50699,
               "iqm_gsr_x": -0.01663,
               "iqm_gsr_y": 0.00113,
-              "iqm_tsnr": 30.26237,
-              "iqm_tsnr_iqr": 20.21255,
-              "iqm_dvars_nstd": 36.16969,
-              "iqm_dvars_std": 1.0679,
-              "iqm_dvars_vstd": 0.9691,
+              "iqm_tsnr": 30.2382,
+              "iqm_tsnr_iqr": 20.19437,
+              "iqm_dvars_nstd": 36.17189,
+              "iqm_dvars_std": 1.06844,
+              "iqm_dvars_vstd": 0.96927,
               "iqm_fd_mean": 0.05077,
-              "iqm_aqi": 0.02603,
-              "iqm_aor": 0.00134,
-              "iqm_global_signal_cv": 0.00324,
+              "iqm_aqi": 0.02611,
+              "iqm_aor": 0.00137,
+              "iqm_global_signal_cv": 0.00333,
               "iqm_temporal_drift_slope": -0.00385
             },
             "iqm_iqrs": {
@@ -3246,16 +3246,16 @@
               "iqm_fwhm_avg": 0.33057,
               "iqm_gsr_x": 0.00807,
               "iqm_gsr_y": 0.00562,
-              "iqm_tsnr": 4.2547,
-              "iqm_tsnr_iqr": 3.01679,
-              "iqm_dvars_nstd": 3.1194,
-              "iqm_dvars_std": 0.04636,
-              "iqm_dvars_vstd": 0.02381,
-              "iqm_fd_mean": 0.01653,
-              "iqm_aqi": 0.00762,
+              "iqm_tsnr": 4.28215,
+              "iqm_tsnr_iqr": 2.96454,
+              "iqm_dvars_nstd": 3.12098,
+              "iqm_dvars_std": 0.0467,
+              "iqm_dvars_vstd": 0.02408,
+              "iqm_fd_mean": 0.01662,
+              "iqm_aqi": 0.00769,
               "iqm_aor": 0.00115,
-              "iqm_global_signal_cv": 0.00076,
-              "iqm_temporal_drift_slope": 0.00631
+              "iqm_global_signal_cv": 0.00069,
+              "iqm_temporal_drift_slope": 0.0062
             },
             "iqm_stds": {
               "iqm_snr": 0.3479,
@@ -3264,16 +3264,16 @@
               "iqm_fwhm_avg": 0.29545,
               "iqm_gsr_x": 0.00512,
               "iqm_gsr_y": 0.0047,
-              "iqm_tsnr": 3.51697,
-              "iqm_tsnr_iqr": 1.9576,
-              "iqm_dvars_nstd": 2.86405,
-              "iqm_dvars_std": 0.02755,
-              "iqm_dvars_vstd": 0.01913,
-              "iqm_fd_mean": 0.01215,
-              "iqm_aqi": 0.0056,
-              "iqm_aor": 0.00142,
-              "iqm_global_signal_cv": 0.00116,
-              "iqm_temporal_drift_slope": 0.00388
+              "iqm_tsnr": 3.52284,
+              "iqm_tsnr_iqr": 1.95276,
+              "iqm_dvars_nstd": 2.86294,
+              "iqm_dvars_std": 0.0276,
+              "iqm_dvars_vstd": 0.01929,
+              "iqm_fd_mean": 0.01217,
+              "iqm_aqi": 0.00562,
+              "iqm_aor": 0.00143,
+              "iqm_global_signal_cv": 0.00113,
+              "iqm_temporal_drift_slope": 0.00389
             }
           },
           "NOT2ING": {
@@ -3295,7 +3295,7 @@
               "iqm_dvars_vstd": 1.00657,
               "iqm_fd_mean": 0.05717,
               "iqm_aqi": 0.01996,
-              "iqm_aor": 0.00199,
+              "iqm_aor": 0.00222,
               "iqm_global_signal_cv": 0.004,
               "iqm_temporal_drift_slope": -0.00463
             },
@@ -3306,16 +3306,16 @@
               "iqm_fwhm_avg": 0.32456,
               "iqm_gsr_x": 0.00581,
               "iqm_gsr_y": 0.00695,
-              "iqm_tsnr": 12.56801,
-              "iqm_tsnr_iqr": 8.84548,
+              "iqm_tsnr": 12.50274,
+              "iqm_tsnr_iqr": 8.87139,
               "iqm_dvars_nstd": 6.86694,
               "iqm_dvars_std": 0.03427,
               "iqm_dvars_vstd": 0.02797,
               "iqm_fd_mean": 0.02484,
-              "iqm_aqi": 0.0064,
-              "iqm_aor": 0.00133,
-              "iqm_global_signal_cv": 0.00117,
-              "iqm_temporal_drift_slope": 0.00335
+              "iqm_aqi": 0.00639,
+              "iqm_aor": 0.00129,
+              "iqm_global_signal_cv": 0.00084,
+              "iqm_temporal_drift_slope": 0.00277
             },
             "iqm_stds": {
               "iqm_snr": 0.57081,
@@ -3324,16 +3324,16 @@
               "iqm_fwhm_avg": 0.21282,
               "iqm_gsr_x": 0.00697,
               "iqm_gsr_y": 0.00485,
-              "iqm_tsnr": 7.17651,
-              "iqm_tsnr_iqr": 5.49878,
-              "iqm_dvars_nstd": 6.88024,
-              "iqm_dvars_std": 0.04386,
-              "iqm_dvars_vstd": 0.01788,
-              "iqm_fd_mean": 0.01667,
+              "iqm_tsnr": 7.18512,
+              "iqm_tsnr_iqr": 5.52084,
+              "iqm_dvars_nstd": 6.88445,
+              "iqm_dvars_std": 0.04379,
+              "iqm_dvars_vstd": 0.01805,
+              "iqm_fd_mean": 0.01661,
               "iqm_aqi": 0.01137,
-              "iqm_aor": 0.0019,
-              "iqm_global_signal_cv": 0.00087,
-              "iqm_temporal_drift_slope": 0.00361
+              "iqm_aor": 0.00189,
+              "iqm_global_signal_cv": 0.0008,
+              "iqm_temporal_drift_slope": 0.00353
             }
           },
           "NOT3GEM": {
@@ -3408,16 +3408,16 @@
               "iqm_fwhm_avg": 9.58565,
               "iqm_gsr_x": -0.01073,
               "iqm_gsr_y": 0.03532,
-              "iqm_tsnr": 45.54848,
-              "iqm_tsnr_iqr": 24.46664,
-              "iqm_dvars_nstd": 27.86626,
-              "iqm_dvars_std": 1.05732,
-              "iqm_dvars_vstd": 0.99826,
-              "iqm_fd_mean": 0.0373,
-              "iqm_aqi": 0.00496,
-              "iqm_aor": 0.00105,
-              "iqm_global_signal_cv": 0.0035,
-              "iqm_temporal_drift_slope": 0.00547
+              "iqm_tsnr": 45.38862,
+              "iqm_tsnr_iqr": 24.20433,
+              "iqm_dvars_nstd": 27.89418,
+              "iqm_dvars_std": 1.05843,
+              "iqm_dvars_vstd": 1.00012,
+              "iqm_fd_mean": 0.03754,
+              "iqm_aqi": 0.00499,
+              "iqm_aor": 0.00123,
+              "iqm_global_signal_cv": 0.00375,
+              "iqm_temporal_drift_slope": 0.00475
             },
             "iqm_iqrs": {
               "iqm_snr": 0.3329,
@@ -3426,16 +3426,16 @@
               "iqm_fwhm_avg": 0.27943,
               "iqm_gsr_x": 0.00322,
               "iqm_gsr_y": 0.00777,
-              "iqm_tsnr": 9.61711,
-              "iqm_tsnr_iqr": 3.0107,
-              "iqm_dvars_nstd": 3.66699,
-              "iqm_dvars_std": 0.02144,
-              "iqm_dvars_vstd": 0.01809,
-              "iqm_fd_mean": 0.00702,
-              "iqm_aqi": 0.00358,
-              "iqm_aor": 0.00085,
-              "iqm_global_signal_cv": 0.00115,
-              "iqm_temporal_drift_slope": 0.00348
+              "iqm_tsnr": 9.48348,
+              "iqm_tsnr_iqr": 3.0151,
+              "iqm_dvars_nstd": 3.66724,
+              "iqm_dvars_std": 0.02157,
+              "iqm_dvars_vstd": 0.01748,
+              "iqm_fd_mean": 0.00694,
+              "iqm_aqi": 0.00361,
+              "iqm_aor": 0.00084,
+              "iqm_global_signal_cv": 0.00093,
+              "iqm_temporal_drift_slope": 0.00358
             },
             "iqm_stds": {
               "iqm_snr": 0.37394,
@@ -3444,16 +3444,16 @@
               "iqm_fwhm_avg": 0.36728,
               "iqm_gsr_x": 0.0073,
               "iqm_gsr_y": 0.00793,
-              "iqm_tsnr": 7.39888,
-              "iqm_tsnr_iqr": 3.13286,
-              "iqm_dvars_nstd": 3.22792,
-              "iqm_dvars_std": 0.03192,
-              "iqm_dvars_vstd": 0.02914,
-              "iqm_fd_mean": 0.00459,
-              "iqm_aqi": 0.00472,
-              "iqm_aor": 0.00173,
-              "iqm_global_signal_cv": 0.00089,
-              "iqm_temporal_drift_slope": 0.00439
+              "iqm_tsnr": 7.3607,
+              "iqm_tsnr_iqr": 3.07438,
+              "iqm_dvars_nstd": 3.22478,
+              "iqm_dvars_std": 0.0318,
+              "iqm_dvars_vstd": 0.02863,
+              "iqm_fd_mean": 0.00456,
+              "iqm_aqi": 0.00473,
+              "iqm_aor": 0.00167,
+              "iqm_global_signal_cv": 0.00084,
+              "iqm_temporal_drift_slope": 0.00433
             }
           },
           "OXF1PRI": {
@@ -3469,15 +3469,15 @@
               "iqm_gsr_x": -0.01182,
               "iqm_gsr_y": 0.06129,
               "iqm_tsnr": 36.15454,
-              "iqm_tsnr_iqr": 20.30583,
-              "iqm_dvars_nstd": 37.01999,
-              "iqm_dvars_std": 1.05181,
-              "iqm_dvars_vstd": 0.99381,
-              "iqm_fd_mean": 0.05331,
+              "iqm_tsnr_iqr": 20.28939,
+              "iqm_dvars_nstd": 37.02525,
+              "iqm_dvars_std": 1.05338,
+              "iqm_dvars_vstd": 0.99478,
+              "iqm_fd_mean": 0.05347,
               "iqm_aqi": 0.00563,
               "iqm_aor": 0.00082,
               "iqm_global_signal_cv": 0.00332,
-              "iqm_temporal_drift_slope": 0.00285
+              "iqm_temporal_drift_slope": 0.00258
             },
             "iqm_iqrs": {
               "iqm_snr": 0.16235,
@@ -3486,16 +3486,16 @@
               "iqm_fwhm_avg": 0.38762,
               "iqm_gsr_x": 0.02509,
               "iqm_gsr_y": 0.01894,
-              "iqm_tsnr": 2.73013,
-              "iqm_tsnr_iqr": 2.38312,
-              "iqm_dvars_nstd": 2.74324,
-              "iqm_dvars_std": 0.02426,
-              "iqm_dvars_vstd": 0.00977,
-              "iqm_fd_mean": 0.01308,
-              "iqm_aqi": 0.00183,
-              "iqm_aor": 0.00054,
-              "iqm_global_signal_cv": 0.00109,
-              "iqm_temporal_drift_slope": 0.00216
+              "iqm_tsnr": 2.70832,
+              "iqm_tsnr_iqr": 2.31039,
+              "iqm_dvars_nstd": 2.73365,
+              "iqm_dvars_std": 0.02348,
+              "iqm_dvars_vstd": 0.00917,
+              "iqm_fd_mean": 0.01323,
+              "iqm_aqi": 0.00186,
+              "iqm_aor": 0.00053,
+              "iqm_global_signal_cv": 0.00093,
+              "iqm_temporal_drift_slope": 0.00204
             },
             "iqm_stds": {
               "iqm_snr": 0.21598,
@@ -3504,16 +3504,16 @@
               "iqm_fwhm_avg": 0.31762,
               "iqm_gsr_x": 0.0121,
               "iqm_gsr_y": 0.01273,
-              "iqm_tsnr": 3.27825,
-              "iqm_tsnr_iqr": 2.09846,
-              "iqm_dvars_nstd": 2.91054,
+              "iqm_tsnr": 3.27425,
+              "iqm_tsnr_iqr": 2.09235,
+              "iqm_dvars_nstd": 2.90896,
               "iqm_dvars_std": 0.02916,
-              "iqm_dvars_vstd": 0.01422,
-              "iqm_fd_mean": 0.01365,
+              "iqm_dvars_vstd": 0.01405,
+              "iqm_fd_mean": 0.01366,
               "iqm_aqi": 0.00214,
-              "iqm_aor": 0.00102,
-              "iqm_global_signal_cv": 0.00085,
-              "iqm_temporal_drift_slope": 0.00269
+              "iqm_aor": 0.001,
+              "iqm_global_signal_cv": 0.00078,
+              "iqm_temporal_drift_slope": 0.00274
             }
           },
           "OXF2PRI": {
@@ -3530,14 +3530,14 @@
               "iqm_gsr_y": 0.05829,
               "iqm_tsnr": 32.47985,
               "iqm_tsnr_iqr": 18.61886,
-              "iqm_dvars_nstd": 42.35849,
-              "iqm_dvars_std": 1.06398,
-              "iqm_dvars_vstd": 0.99112,
-              "iqm_fd_mean": 0.05591,
-              "iqm_aqi": 0.00823,
-              "iqm_aor": 0.00115,
-              "iqm_global_signal_cv": 0.00344,
-              "iqm_temporal_drift_slope": -0.0039
+              "iqm_dvars_nstd": 42.36341,
+              "iqm_dvars_std": 1.06574,
+              "iqm_dvars_vstd": 0.99139,
+              "iqm_fd_mean": 0.05603,
+              "iqm_aqi": 0.00824,
+              "iqm_aor": 0.00123,
+              "iqm_global_signal_cv": 0.00364,
+              "iqm_temporal_drift_slope": -0.00405
             },
             "iqm_iqrs": {
               "iqm_snr": 0.22538,
@@ -3546,16 +3546,16 @@
               "iqm_fwhm_avg": 0.23204,
               "iqm_gsr_x": 0.00986,
               "iqm_gsr_y": 0.02366,
-              "iqm_tsnr": 4.75356,
-              "iqm_tsnr_iqr": 3.5362,
-              "iqm_dvars_nstd": 10.35647,
-              "iqm_dvars_std": 0.03387,
-              "iqm_dvars_vstd": 0.01503,
-              "iqm_fd_mean": 0.03428,
-              "iqm_aqi": 0.00438,
-              "iqm_aor": 0.00072,
-              "iqm_global_signal_cv": 0.00182,
-              "iqm_temporal_drift_slope": 0.00506
+              "iqm_tsnr": 4.79226,
+              "iqm_tsnr_iqr": 3.52107,
+              "iqm_dvars_nstd": 10.35147,
+              "iqm_dvars_std": 0.03472,
+              "iqm_dvars_vstd": 0.01409,
+              "iqm_fd_mean": 0.0345,
+              "iqm_aqi": 0.00437,
+              "iqm_aor": 0.0007,
+              "iqm_global_signal_cv": 0.00145,
+              "iqm_temporal_drift_slope": 0.00464
             },
             "iqm_stds": {
               "iqm_snr": 0.22898,
@@ -3564,16 +3564,16 @@
               "iqm_fwhm_avg": 0.26392,
               "iqm_gsr_x": 0.00795,
               "iqm_gsr_y": 0.01483,
-              "iqm_tsnr": 4.12483,
-              "iqm_tsnr_iqr": 2.18466,
-              "iqm_dvars_nstd": 5.42224,
-              "iqm_dvars_std": 0.03835,
-              "iqm_dvars_vstd": 0.01474,
-              "iqm_fd_mean": 0.02204,
-              "iqm_aqi": 0.00438,
-              "iqm_aor": 0.00109,
-              "iqm_global_signal_cv": 0.00151,
-              "iqm_temporal_drift_slope": 0.00355
+              "iqm_tsnr": 4.11787,
+              "iqm_tsnr_iqr": 2.17572,
+              "iqm_dvars_nstd": 5.42581,
+              "iqm_dvars_std": 0.0383,
+              "iqm_dvars_vstd": 0.01453,
+              "iqm_fd_mean": 0.02206,
+              "iqm_aqi": 0.00437,
+              "iqm_aor": 0.00105,
+              "iqm_global_signal_cv": 0.00142,
+              "iqm_temporal_drift_slope": 0.00366
             }
           },
           "OXF3TRI": {
@@ -3590,12 +3590,12 @@
               "iqm_gsr_y": 0.04849,
               "iqm_tsnr": 35.02896,
               "iqm_tsnr_iqr": 22.54113,
-              "iqm_dvars_nstd": 39.47405,
+              "iqm_dvars_nstd": 39.4931,
               "iqm_dvars_std": 1.07697,
               "iqm_dvars_vstd": 0.9971,
-              "iqm_fd_mean": 0.05152,
+              "iqm_fd_mean": 0.05184,
               "iqm_aqi": 0.00946,
-              "iqm_aor": 0.00105,
+              "iqm_aor": 0.00109,
               "iqm_global_signal_cv": 0.00395,
               "iqm_temporal_drift_slope": 0.00143
             },
@@ -3607,15 +3607,15 @@
               "iqm_gsr_x": 0.00151,
               "iqm_gsr_y": 0.02622,
               "iqm_tsnr": 8.09751,
-              "iqm_tsnr_iqr": 5.04455,
+              "iqm_tsnr_iqr": 5.09737,
               "iqm_dvars_nstd": 2.704,
               "iqm_dvars_std": 0.04851,
-              "iqm_dvars_vstd": 0.01625,
+              "iqm_dvars_vstd": 0.01595,
               "iqm_fd_mean": 0.01381,
               "iqm_aqi": 0.00354,
               "iqm_aor": 0.00056,
-              "iqm_global_signal_cv": 0.0017,
-              "iqm_temporal_drift_slope": 0.0023
+              "iqm_global_signal_cv": 0.00164,
+              "iqm_temporal_drift_slope": 0.00269
             },
             "iqm_stds": {
               "iqm_snr": 0.33267,
@@ -3624,16 +3624,16 @@
               "iqm_fwhm_avg": 0.49747,
               "iqm_gsr_x": 0.00472,
               "iqm_gsr_y": 0.01437,
-              "iqm_tsnr": 4.41568,
-              "iqm_tsnr_iqr": 3.39412,
-              "iqm_dvars_nstd": 2.8509,
-              "iqm_dvars_std": 0.04206,
-              "iqm_dvars_vstd": 0.03382,
-              "iqm_fd_mean": 0.01455,
-              "iqm_aqi": 0.00232,
+              "iqm_tsnr": 4.40827,
+              "iqm_tsnr_iqr": 3.39083,
+              "iqm_dvars_nstd": 2.84954,
+              "iqm_dvars_std": 0.04188,
+              "iqm_dvars_vstd": 0.03372,
+              "iqm_fd_mean": 0.01454,
+              "iqm_aqi": 0.00231,
               "iqm_aor": 0.00232,
-              "iqm_global_signal_cv": 0.00164,
-              "iqm_temporal_drift_slope": 0.00258
+              "iqm_global_signal_cv": 0.0016,
+              "iqm_temporal_drift_slope": 0.00263
             }
           },
           "OXF4GEP": {
@@ -3648,16 +3648,16 @@
               "iqm_fwhm_avg": 6.76552,
               "iqm_gsr_x": -0.0194,
               "iqm_gsr_y": 0.0364,
-              "iqm_tsnr": 38.83845,
-              "iqm_tsnr_iqr": 20.18077,
-              "iqm_dvars_nstd": 31.44108,
-              "iqm_dvars_std": 1.0387,
-              "iqm_dvars_vstd": 0.99097,
-              "iqm_fd_mean": 0.03692,
-              "iqm_aqi": 0.0195,
-              "iqm_aor": 0.00156,
-              "iqm_global_signal_cv": 0.00265,
-              "iqm_temporal_drift_slope": 0.0018
+              "iqm_tsnr": 38.77947,
+              "iqm_tsnr_iqr": 20.1584,
+              "iqm_dvars_nstd": 31.45237,
+              "iqm_dvars_std": 1.03872,
+              "iqm_dvars_vstd": 0.99131,
+              "iqm_fd_mean": 0.03704,
+              "iqm_aqi": 0.01953,
+              "iqm_aor": 0.00165,
+              "iqm_global_signal_cv": 0.00286,
+              "iqm_temporal_drift_slope": 0.00159
             },
             "iqm_iqrs": {
               "iqm_snr": 0.13313,
@@ -3666,16 +3666,16 @@
               "iqm_fwhm_avg": 0.22626,
               "iqm_gsr_x": 0.00734,
               "iqm_gsr_y": 0.01086,
-              "iqm_tsnr": 6.79879,
-              "iqm_tsnr_iqr": 5.00455,
-              "iqm_dvars_nstd": 5.45567,
-              "iqm_dvars_std": 0.02597,
-              "iqm_dvars_vstd": 0.01349,
-              "iqm_fd_mean": 0.00973,
-              "iqm_aqi": 0.00501,
-              "iqm_aor": 0.00082,
-              "iqm_global_signal_cv": 0.00094,
-              "iqm_temporal_drift_slope": 0.0012
+              "iqm_tsnr": 6.7533,
+              "iqm_tsnr_iqr": 4.95172,
+              "iqm_dvars_nstd": 5.4454,
+              "iqm_dvars_std": 0.02619,
+              "iqm_dvars_vstd": 0.01412,
+              "iqm_fd_mean": 0.0098,
+              "iqm_aqi": 0.00502,
+              "iqm_aor": 0.00092,
+              "iqm_global_signal_cv": 0.00079,
+              "iqm_temporal_drift_slope": 0.00118
             },
             "iqm_stds": {
               "iqm_snr": 0.34348,
@@ -3684,16 +3684,16 @@
               "iqm_fwhm_avg": 0.26769,
               "iqm_gsr_x": 0.01068,
               "iqm_gsr_y": 0.00688,
-              "iqm_tsnr": 4.12829,
-              "iqm_tsnr_iqr": 3.22059,
-              "iqm_dvars_nstd": 7.22073,
-              "iqm_dvars_std": 0.05652,
-              "iqm_dvars_vstd": 0.02822,
-              "iqm_fd_mean": 0.02737,
+              "iqm_tsnr": 4.11281,
+              "iqm_tsnr_iqr": 3.20599,
+              "iqm_dvars_nstd": 7.21565,
+              "iqm_dvars_std": 0.05642,
+              "iqm_dvars_vstd": 0.02814,
+              "iqm_fd_mean": 0.02734,
               "iqm_aqi": 0.00571,
-              "iqm_aor": 0.00149,
-              "iqm_global_signal_cv": 0.00089,
-              "iqm_temporal_drift_slope": 0.00192
+              "iqm_aor": 0.00148,
+              "iqm_global_signal_cv": 0.00079,
+              "iqm_temporal_drift_slope": 0.00195
             }
           }
         },
@@ -3783,142 +3783,142 @@
             "repeat_dof": 52
           },
           "iqm_tsnr": {
-            "grand_median": 35.3755,
-            "grand_sd": 7.22591,
-            "sd_between_sites": 5.81575,
-            "sd_between_subjects": 3.23712,
-            "sd_session_retest": 7.37209,
-            "cv_session_retest_pct": 12.396,
-            "site_to_session_sd_ratio": 0.789,
-            "subject_centered_site_eta2": 0.7075,
-            "subject_centered_site_f": 15.894,
-            "subject_centered_site_p": 2.121e-10,
+            "grand_median": 35.3503,
+            "grand_sd": 7.20878,
+            "sd_between_sites": 5.79459,
+            "sd_between_subjects": 3.22764,
+            "sd_session_retest": 7.36724,
+            "cv_session_retest_pct": 12.385,
+            "site_to_session_sd_ratio": 0.787,
+            "subject_centered_site_eta2": 0.7083,
+            "subject_centered_site_f": 15.954,
+            "subject_centered_site_p": 1.999e-10,
             "n_repeat_cells": 16,
             "repeat_dof": 52
           },
           "iqm_tsnr_iqr": {
-            "grand_median": 20.21255,
-            "grand_sd": 5.58215,
-            "sd_between_sites": 4.70332,
-            "sd_between_subjects": 2.38963,
-            "sd_session_retest": 4.21017,
-            "cv_session_retest_pct": 12.304,
-            "site_to_session_sd_ratio": 1.117,
-            "subject_centered_site_eta2": 0.8802,
-            "subject_centered_site_f": 48.282,
-            "subject_centered_site_p": 4.306e-19,
+            "grand_median": 20.19437,
+            "grand_sd": 5.57551,
+            "sd_between_sites": 4.6956,
+            "sd_between_subjects": 2.37897,
+            "sd_session_retest": 4.21075,
+            "cv_session_retest_pct": 12.257,
+            "site_to_session_sd_ratio": 1.115,
+            "subject_centered_site_eta2": 0.8813,
+            "subject_centered_site_f": 48.773,
+            "subject_centered_site_p": 3.518e-19,
             "n_repeat_cells": 16,
             "repeat_dof": 52
           },
           "iqm_dvars_nstd": {
-            "grand_median": 35.95971,
-            "grand_sd": 5.84523,
-            "sd_between_sites": 4.63778,
-            "sd_between_subjects": 3.88542,
-            "sd_session_retest": 5.13728,
-            "cv_session_retest_pct": 13.137,
-            "site_to_session_sd_ratio": 0.903,
+            "grand_median": 35.96187,
+            "grand_sd": 5.84096,
+            "sd_between_sites": 4.63254,
+            "sd_between_subjects": 3.88233,
+            "sd_session_retest": 5.13822,
+            "cv_session_retest_pct": 13.123,
+            "site_to_session_sd_ratio": 0.902,
             "subject_centered_site_eta2": 0.581,
             "subject_centered_site_f": 9.113,
-            "subject_centered_site_p": 5.192e-07,
+            "subject_centered_site_p": 5.195e-07,
             "n_repeat_cells": 16,
             "repeat_dof": 52
           },
           "iqm_dvars_std": {
-            "grand_median": 1.06869,
-            "grand_sd": 0.05802,
-            "sd_between_sites": 0.03842,
-            "sd_between_subjects": 0.023,
-            "sd_session_retest": 0.02367,
-            "cv_session_retest_pct": 1.627,
-            "site_to_session_sd_ratio": 1.623,
-            "subject_centered_site_eta2": 0.5332,
-            "subject_centered_site_f": 7.507,
-            "subject_centered_site_p": 5.114e-06,
+            "grand_median": 1.06865,
+            "grand_sd": 0.05784,
+            "sd_between_sites": 0.03818,
+            "sd_between_subjects": 0.02287,
+            "sd_session_retest": 0.02368,
+            "cv_session_retest_pct": 1.608,
+            "site_to_session_sd_ratio": 1.613,
+            "subject_centered_site_eta2": 0.5316,
+            "subject_centered_site_f": 7.457,
+            "subject_centered_site_p": 5.506e-06,
             "n_repeat_cells": 16,
             "repeat_dof": 52
           },
           "iqm_dvars_vstd": {
-            "grand_median": 0.99208,
-            "grand_sd": 0.02277,
-            "sd_between_sites": 0.01034,
-            "sd_between_subjects": 0.01467,
-            "sd_session_retest": 0.01886,
-            "cv_session_retest_pct": 1.285,
-            "site_to_session_sd_ratio": 0.548,
-            "subject_centered_site_eta2": 0.2914,
-            "subject_centered_site_f": 2.702,
-            "subject_centered_site_p": 0.01968,
+            "grand_median": 0.99281,
+            "grand_sd": 0.02269,
+            "sd_between_sites": 0.01064,
+            "sd_between_subjects": 0.01447,
+            "sd_session_retest": 0.01896,
+            "cv_session_retest_pct": 1.316,
+            "site_to_session_sd_ratio": 0.561,
+            "subject_centered_site_eta2": 0.3004,
+            "subject_centered_site_f": 2.821,
+            "subject_centered_site_p": 0.01566,
             "n_repeat_cells": 16,
             "repeat_dof": 52
           },
           "iqm_fd_mean": {
-            "grand_median": 0.05085,
-            "grand_sd": 0.02321,
-            "sd_between_sites": 0.01922,
-            "sd_between_subjects": 0.01456,
-            "sd_session_retest": 0.01123,
+            "grand_median": 0.05097,
+            "grand_sd": 0.02318,
+            "sd_between_sites": 0.01918,
+            "sd_between_subjects": 0.01455,
+            "sd_session_retest": 0.0112,
             "cv_session_retest_pct": 16.77,
             "site_to_session_sd_ratio": 1.712,
-            "subject_centered_site_eta2": 0.4169,
-            "subject_centered_site_f": 4.699,
-            "subject_centered_site_p": 0.0004867,
+            "subject_centered_site_eta2": 0.4165,
+            "subject_centered_site_f": 4.691,
+            "subject_centered_site_p": 0.0004943,
             "n_repeat_cells": 16,
             "repeat_dof": 52
           },
           "iqm_aqi": {
-            "grand_median": 0.01161,
+            "grand_median": 0.01166,
             "grand_sd": 0.0075,
             "sd_between_sites": 0.00616,
             "sd_between_subjects": 0.00314,
             "sd_session_retest": 0.00588,
-            "cv_session_retest_pct": 45.365,
+            "cv_session_retest_pct": 45.459,
             "site_to_session_sd_ratio": 1.047,
             "subject_centered_site_eta2": 0.7664,
-            "subject_centered_site_f": 21.559,
-            "subject_centered_site_p": 1.452e-12,
+            "subject_centered_site_f": 21.562,
+            "subject_centered_site_p": 1.449e-12,
             "n_repeat_cells": 16,
             "repeat_dof": 52
           },
           "iqm_aor": {
             "grand_median": 0.00136,
-            "grand_sd": 0.00129,
-            "sd_between_sites": 0.00042,
-            "sd_between_subjects": 0.00077,
-            "sd_session_retest": 0.00143,
-            "cv_session_retest_pct": 31.49,
-            "site_to_session_sd_ratio": 0.295,
-            "subject_centered_site_eta2": 0.1009,
-            "subject_centered_site_f": 0.737,
-            "subject_centered_site_p": 0.6416,
+            "grand_sd": 0.00127,
+            "sd_between_sites": 0.00044,
+            "sd_between_subjects": 0.00076,
+            "sd_session_retest": 0.00142,
+            "cv_session_retest_pct": 29.515,
+            "site_to_session_sd_ratio": 0.31,
+            "subject_centered_site_eta2": 0.1033,
+            "subject_centered_site_f": 0.757,
+            "subject_centered_site_p": 0.6258,
             "n_repeat_cells": 16,
             "repeat_dof": 52
           },
           "iqm_global_signal_cv": {
-            "grand_median": 0.00351,
-            "grand_sd": 0.00113,
-            "sd_between_sites": 0.00042,
-            "sd_between_subjects": 0.00057,
-            "sd_session_retest": 0.00105,
-            "cv_session_retest_pct": 22.798,
-            "site_to_session_sd_ratio": 0.396,
-            "subject_centered_site_eta2": 0.1849,
-            "subject_centered_site_f": 1.49,
-            "subject_centered_site_p": 0.1945,
+            "grand_median": 0.00355,
+            "grand_sd": 0.00109,
+            "sd_between_sites": 0.00041,
+            "sd_between_subjects": 0.00051,
+            "sd_session_retest": 0.00103,
+            "cv_session_retest_pct": 19.604,
+            "site_to_session_sd_ratio": 0.4,
+            "subject_centered_site_eta2": 0.1965,
+            "subject_centered_site_f": 1.607,
+            "subject_centered_site_p": 0.1573,
             "n_repeat_cells": 16,
             "repeat_dof": 52
           },
           "iqm_temporal_drift_slope": {
-            "grand_median": 0.00069,
-            "grand_sd": 0.00532,
-            "sd_between_sites": 0.00419,
-            "sd_between_subjects": 0.00161,
-            "sd_session_retest": 0.00295,
+            "grand_median": 0.0004,
+            "grand_sd": 0.00526,
+            "sd_between_sites": 0.00412,
+            "sd_between_subjects": 0.00164,
+            "sd_session_retest": 0.00297,
             "cv_session_retest_pct": 57.557,
-            "site_to_session_sd_ratio": 1.418,
-            "subject_centered_site_eta2": 0.6359,
-            "subject_centered_site_f": 11.475,
-            "subject_centered_site_p": 2.544e-08,
+            "site_to_session_sd_ratio": 1.388,
+            "subject_centered_site_eta2": 0.634,
+            "subject_centered_site_f": 11.381,
+            "subject_centered_site_p": 2.847e-08,
             "n_repeat_cells": 16,
             "repeat_dof": 52
           }
@@ -3958,54 +3958,54 @@
                 "q75": -89.04
               },
               "iqm_tsnr": {
-                "median": -16.19,
-                "q25": -21.19,
-                "q75": -8.37
+                "median": -16.32,
+                "q25": -21.21,
+                "q75": -8.2
               },
               "iqm_tsnr_iqr": {
-                "median": -2.03,
-                "q25": -6.17,
-                "q75": 0.7
+                "median": -1.61,
+                "q25": -5.88,
+                "q75": 0.83
               },
               "iqm_dvars_nstd": {
                 "median": -0.26,
-                "q25": -4.57,
-                "q75": 7.61
+                "q25": -4.59,
+                "q75": 7.59
               },
               "iqm_dvars_std": {
-                "median": -1.82,
-                "q25": -5.2,
-                "q75": 3.91
+                "median": -1.9,
+                "q25": -5.21,
+                "q75": 3.89
               },
               "iqm_dvars_vstd": {
-                "median": -2.89,
+                "median": -2.96,
                 "q25": -3.62,
-                "q75": -2.06
+                "q75": -2.07
               },
               "iqm_fd_mean": {
-                "median": 20.11,
-                "q25": -5.88,
-                "q75": 33.52
+                "median": 20.09,
+                "q25": -5.85,
+                "q75": 32.92
               },
               "iqm_aqi": {
                 "median": 282.78,
-                "q25": 215.43,
-                "q75": 321.8
+                "q25": 216.45,
+                "q75": 322.14
               },
               "iqm_aor": {
-                "median": -5.58,
+                "median": -8.17,
                 "q25": -41.35,
                 "q75": 103.06
               },
               "iqm_global_signal_cv": {
-                "median": 16.3,
-                "q25": -9.15,
-                "q75": 34.82
+                "median": 9.18,
+                "q25": -7.95,
+                "q75": 31.1
               },
               "iqm_temporal_drift_slope": {
-                "median": -147.59,
-                "q25": -302.55,
-                "q75": -122.26
+                "median": -163.43,
+                "q25": -345.49,
+                "q75": -130.3
               }
             }
           },
@@ -4044,52 +4044,52 @@
               },
               "iqm_tsnr": {
                 "median": 27.86,
-                "q25": 24.49,
+                "q25": 24.46,
                 "q75": 37.62
               },
               "iqm_tsnr_iqr": {
                 "median": 53.35,
-                "q25": 36.21,
-                "q75": 63.43
+                "q25": 36.62,
+                "q75": 63.98
               },
               "iqm_dvars_nstd": {
                 "median": -9.11,
-                "q25": -15.19,
+                "q25": -15.21,
                 "q75": 1.66
               },
               "iqm_dvars_std": {
-                "median": 9.07,
+                "median": 8.99,
                 "q25": 6.69,
                 "q75": 11.71
               },
               "iqm_dvars_vstd": {
-                "median": 0.62,
-                "q25": -0.33,
-                "q75": 1.09
+                "median": 0.56,
+                "q25": -0.4,
+                "q75": 1.04
               },
               "iqm_fd_mean": {
-                "median": 8.63,
+                "median": 8.14,
                 "q25": -3.15,
                 "q75": 25.39
               },
               "iqm_aqi": {
                 "median": 158.8,
-                "q25": 134.52,
-                "q75": 205.85
+                "q25": 134.56,
+                "q75": 205.08
               },
               "iqm_aor": {
-                "median": 111.77,
+                "median": 88.65,
                 "q25": 14.71,
-                "q75": 188.53
+                "q75": 143.48
               },
               "iqm_global_signal_cv": {
-                "median": 31.59,
+                "median": 20.41,
                 "q25": 14.81,
-                "q75": 47.26
+                "q75": 39.89
               },
               "iqm_temporal_drift_slope": {
-                "median": -405.18,
-                "q25": -511.75,
+                "median": -456.72,
+                "q25": -521.65,
                 "q75": -210.84
               }
             }
@@ -4128,54 +4128,54 @@
                 "q75": -44.33
               },
               "iqm_tsnr": {
-                "median": -10.32,
-                "q25": -13.89,
-                "q75": -9.33
+                "median": -10.26,
+                "q25": -13.83,
+                "q75": -9.22
               },
               "iqm_tsnr_iqr": {
-                "median": -14.7,
-                "q25": -17.6,
-                "q75": -11.36
+                "median": -14.58,
+                "q25": -17.5,
+                "q75": -11.15
               },
               "iqm_dvars_nstd": {
-                "median": 7.56,
-                "q25": 6.61,
-                "q75": 10.02
+                "median": 7.54,
+                "q25": 6.59,
+                "q75": 10.01
               },
               "iqm_dvars_std": {
-                "median": 5.81,
-                "q25": 2.69,
-                "q75": 8.15
+                "median": 5.74,
+                "q25": 2.6,
+                "q75": 8.1
               },
               "iqm_dvars_vstd": {
-                "median": 0.2,
-                "q25": -0.05,
-                "q75": 0.34
+                "median": 0.16,
+                "q25": -0.08,
+                "q75": 0.26
               },
               "iqm_fd_mean": {
-                "median": 51.74,
-                "q25": 37.45,
-                "q75": 75.86
+                "median": 51.34,
+                "q25": 37.41,
+                "q75": 75.31
               },
               "iqm_aqi": {
-                "median": 107.22,
-                "q25": 68.23,
-                "q75": 149.21
+                "median": 106.96,
+                "q25": 68.13,
+                "q75": 148.38
               },
               "iqm_aor": {
-                "median": 163.82,
-                "q25": 105.42,
-                "q75": 278.33
+                "median": 140.83,
+                "q25": 86.9,
+                "q75": 234.51
               },
               "iqm_global_signal_cv": {
-                "median": 15.97,
-                "q25": 4.55,
-                "q75": 45.59
+                "median": 12.57,
+                "q25": -1.13,
+                "q75": 33.65
               },
               "iqm_temporal_drift_slope": {
-                "median": 15.23,
-                "q25": -94.31,
-                "q75": 275.75
+                "median": 17.33,
+                "q25": -127.66,
+                "q75": 944.33
               }
             }
           },
@@ -4213,54 +4213,54 @@
                 "q75": -13.5
               },
               "iqm_tsnr": {
-                "median": 8.48,
-                "q25": -8.75,
-                "q75": 36.01
+                "median": 8.18,
+                "q25": -8.79,
+                "q75": 35.57
               },
               "iqm_tsnr_iqr": {
-                "median": 2.82,
-                "q25": -4.68,
-                "q75": 4.19
+                "median": 2.58,
+                "q25": -4.84,
+                "q75": 3.77
               },
               "iqm_dvars_nstd": {
-                "median": -15.47,
-                "q25": -20.35,
-                "q75": -12.6
+                "median": -15.39,
+                "q25": -20.28,
+                "q75": -12.53
               },
               "iqm_dvars_std": {
-                "median": -0.53,
-                "q25": -3.98,
-                "q75": 0.09
+                "median": -0.43,
+                "q25": -3.75,
+                "q75": 0.21
               },
               "iqm_dvars_vstd": {
-                "median": 0.32,
-                "q25": -3.02,
-                "q75": 0.5
+                "median": 0.64,
+                "q25": -2.89,
+                "q75": 0.66
               },
               "iqm_fd_mean": {
-                "median": -25.11,
-                "q25": -27.59,
-                "q75": -16.12
+                "median": -24.68,
+                "q25": -27.32,
+                "q75": -15.56
               },
               "iqm_aqi": {
-                "median": -0.03,
-                "q25": -10.49,
-                "q75": 104.17
+                "median": 0.16,
+                "q25": -9.64,
+                "q75": 104.25
               },
               "iqm_aor": {
-                "median": 46.09,
-                "q25": -15.78,
-                "q75": 48.31
+                "median": 61.12,
+                "q25": 8.45,
+                "q75": 63.3
               },
               "iqm_global_signal_cv": {
-                "median": 13.21,
-                "q25": -20.03,
-                "q75": 69.86
+                "median": 16.77,
+                "q25": -5.15,
+                "q75": 73.53
               },
               "iqm_temporal_drift_slope": {
-                "median": 70.66,
-                "q25": -59.89,
-                "q75": 87.8
+                "median": 65.25,
+                "q25": -77.96,
+                "q75": 69.85
               }
             }
           },
@@ -4298,54 +4298,54 @@
                 "q75": 17.14
               },
               "iqm_tsnr": {
-                "median": -12.54,
+                "median": -12.56,
                 "q25": -23.08,
-                "q75": -8.23
+                "q75": -8.11
               },
               "iqm_tsnr_iqr": {
-                "median": -16.69,
-                "q25": -24.36,
-                "q75": -14.58
+                "median": -16.75,
+                "q25": -24.26,
+                "q75": -14.44
               },
               "iqm_dvars_nstd": {
-                "median": 22.63,
-                "q25": 11.59,
+                "median": 22.6,
+                "q25": 11.58,
                 "q75": 27.85
               },
               "iqm_dvars_std": {
                 "median": 0.96,
-                "q25": 0.56,
+                "q25": 0.55,
                 "q75": 4.22
               },
               "iqm_dvars_vstd": {
-                "median": 0.09,
+                "median": 0.04,
                 "q25": -0.61,
-                "q75": 1.19
+                "q75": 1.08
               },
               "iqm_fd_mean": {
                 "median": 3.56,
-                "q25": -6.84,
-                "q75": 12.11
+                "q25": -6.69,
+                "q75": 11.76
               },
               "iqm_aqi": {
-                "median": 48.06,
-                "q25": 17.8,
-                "q75": 122.88
+                "median": 47.94,
+                "q25": 17.55,
+                "q75": 123.0
               },
               "iqm_aor": {
-                "median": 75.07,
-                "q25": 11.58,
-                "q75": 112.01
+                "median": 67.76,
+                "q25": 13.81,
+                "q75": 91.95
               },
               "iqm_global_signal_cv": {
                 "median": 60.69,
                 "q25": 11.79,
-                "q75": 97.42
+                "q75": 79.5
               },
               "iqm_temporal_drift_slope": {
-                "median": -225.28,
+                "median": -239.73,
                 "q25": -523.16,
-                "q75": -140.14
+                "q75": -159.34
               }
             }
           },
@@ -4383,54 +4383,54 @@
                 "q75": 10.0
               },
               "iqm_tsnr": {
-                "median": -3.38,
-                "q25": -7.43,
-                "q75": 2.74
+                "median": -3.23,
+                "q25": -7.32,
+                "q75": 2.89
               },
               "iqm_tsnr_iqr": {
-                "median": -4.26,
-                "q25": -8.56,
-                "q75": 4.02
+                "median": -4.01,
+                "q25": -8.34,
+                "q75": 4.2
               },
               "iqm_dvars_nstd": {
-                "median": 2.8,
-                "q25": -5.48,
-                "q75": 11.4
+                "median": 2.83,
+                "q25": -5.43,
+                "q75": 11.38
               },
               "iqm_dvars_std": {
-                "median": 2.35,
-                "q25": 1.49,
-                "q75": 3.22
+                "median": 2.31,
+                "q25": 1.42,
+                "q75": 3.21
               },
               "iqm_dvars_vstd": {
-                "median": 0.95,
-                "q25": 0.48,
-                "q75": 2.11
+                "median": 0.88,
+                "q25": 0.43,
+                "q75": 2.05
               },
               "iqm_fd_mean": {
-                "median": -24.99,
-                "q25": -33.97,
-                "q75": -9.27
+                "median": -24.98,
+                "q25": -33.87,
+                "q75": -9.4
               },
               "iqm_aqi": {
-                "median": 32.04,
-                "q25": 13.91,
-                "q75": 54.39
+                "median": 31.53,
+                "q25": 13.39,
+                "q75": 54.04
               },
               "iqm_aor": {
-                "median": 48.8,
-                "q25": 34.64,
-                "q75": 90.47
+                "median": 33.13,
+                "q25": 23.47,
+                "q75": 72.66
               },
               "iqm_global_signal_cv": {
-                "median": 34.79,
-                "q25": 11.51,
-                "q75": 41.17
+                "median": 22.89,
+                "q25": 4.52,
+                "q75": 28.11
               },
               "iqm_temporal_drift_slope": {
-                "median": 5.72,
-                "q25": -38.18,
-                "q75": 265.42
+                "median": 8.36,
+                "q25": -33.98,
+                "q75": 911.66
               }
             }
           },
@@ -4468,54 +4468,54 @@
                 "q75": -37.8
               },
               "iqm_tsnr": {
-                "median": -3.44,
+                "median": -3.47,
                 "q25": -4.29,
                 "q75": 0.33
               },
               "iqm_tsnr_iqr": {
                 "median": -11.55,
                 "q25": -15.87,
-                "q75": -7.31
+                "q75": -7.59
               },
               "iqm_dvars_nstd": {
                 "median": -2.11,
-                "q25": -3.99,
-                "q75": -0.19
+                "q25": -3.95,
+                "q75": -0.15
               },
               "iqm_dvars_std": {
                 "median": -2.06,
-                "q25": -4.76,
-                "q75": -1.4
+                "q25": -4.72,
+                "q75": -1.31
               },
               "iqm_dvars_vstd": {
                 "median": -1.46,
                 "q25": -1.96,
-                "q75": -0.53
+                "q75": -0.49
               },
               "iqm_fd_mean": {
-                "median": -3.87,
-                "q25": -9.73,
+                "median": -3.96,
+                "q25": -9.45,
                 "q75": 13.3
               },
               "iqm_aqi": {
                 "median": 259.96,
                 "q25": 253.07,
-                "q75": 316.62
+                "q75": 316.5
               },
               "iqm_aor": {
-                "median": 100.19,
+                "median": 101.91,
                 "q25": -41.39,
-                "q75": 165.59
+                "q75": 152.6
               },
               "iqm_global_signal_cv": {
-                "median": 9.48,
-                "q25": 0.66,
+                "median": 14.4,
+                "q25": 4.73,
                 "q75": 33.08
               },
               "iqm_temporal_drift_slope": {
-                "median": -14.6,
-                "q25": -21.64,
-                "q75": 0.65
+                "median": -20.98,
+                "q25": -30.09,
+                "q75": -4.5
               }
             }
           }
@@ -4554,41 +4554,41 @@
           ],
           "protected_covariates": [],
           "raw": {
-            "mean_anova_f": 25.0688,
+            "mean_anova_f": 25.0462,
             "max_anova_f": 132.3952,
-            "mean_site_eta2": 0.44009,
-            "mean_levene_stat": 6.1212,
-            "covariance_frobenius_dist": 14.3482,
-            "correlation_frobenius_dist": 7.4686,
-            "site_linear_auc": 0.9373,
-            "site_rf_auc": 0.9702
+            "mean_site_eta2": 0.43972,
+            "mean_levene_stat": 6.1366,
+            "covariance_frobenius_dist": 14.3655,
+            "correlation_frobenius_dist": 7.4745,
+            "site_linear_auc": 0.9387,
+            "site_rf_auc": 0.9722
           },
           "combat": {
-            "mean_anova_f": 0.0757,
-            "max_anova_f": 0.322,
-            "mean_site_eta2": 0.00534,
-            "mean_levene_stat": 0.572,
-            "covariance_frobenius_dist": 8.7007,
-            "correlation_frobenius_dist": 7.4686,
-            "site_linear_auc": 0.1834,
-            "site_rf_auc": 0.5938
+            "mean_anova_f": 0.0756,
+            "max_anova_f": 0.321,
+            "mean_site_eta2": 0.00533,
+            "mean_levene_stat": 0.57,
+            "covariance_frobenius_dist": 8.7069,
+            "correlation_frobenius_dist": 7.4745,
+            "site_linear_auc": 0.1802,
+            "site_rf_auc": 0.5891
           },
           "covbat": {
-            "mean_anova_f": 0.0719,
-            "max_anova_f": 0.3139,
-            "mean_site_eta2": 0.00507,
-            "mean_levene_stat": 0.5768,
-            "covariance_frobenius_dist": 8.1721,
-            "correlation_frobenius_dist": 7.1866,
-            "site_linear_auc": 0.1782,
-            "site_rf_auc": 0.5723
+            "mean_anova_f": 0.0716,
+            "max_anova_f": 0.3132,
+            "mean_site_eta2": 0.00504,
+            "mean_levene_stat": 0.5679,
+            "covariance_frobenius_dist": 8.2304,
+            "correlation_frobenius_dist": 7.2369,
+            "site_linear_auc": 0.1738,
+            "site_rf_auc": 0.567
           },
           "deltas": {
             "anova_f_reduction_combat_pct": 99.7,
-            "cov_frobenius_reduction_combat_pct": 39.36,
-            "cov_frobenius_reduction_covbat_pct": 43.04,
-            "site_linear_auc_drop_covbat": 0.7591,
-            "site_rf_auc_drop_covbat": 0.3979
+            "cov_frobenius_reduction_combat_pct": 39.39,
+            "cov_frobenius_reduction_covbat_pct": 42.71,
+            "site_linear_auc_drop_covbat": 0.7649,
+            "site_rf_auc_drop_covbat": 0.4052
           }
         }
       },

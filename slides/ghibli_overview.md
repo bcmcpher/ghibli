@@ -250,6 +250,16 @@ Emphasize non-circularity: Q_abs was trained ONLY on real ABIDE-I scans, never s
 
 ---
 
+# Act 4 & Supplement: Sample-Size Stability, Multimodal Proof & Zero-Disk Replay
+
+![6-Panel Gap-Closure & Zero-Disk Replay Audit](../benchmark_output/10g_narrative_gap_closure/fig1_narrative_gap_closure.png)
+
+::: notes
+Walk through the 6 closing validations (10g): (A) 10/11 artifact response direction parity between real acquired modalities and synthesized-from-T1w modalities; (B) 20/20 (100%) SHA-256 bit-exact zero-disk replay across all 5 modalities (13,661x measured, 64,428x extrapolated for 1,000 scans); (C) Q_rel_pct hits AUC 0.975-0.990 at n=8-12 scans/site and stays robust under 10-30% contamination; (D) Dual-Index generalizes to 405 real SRPBS BOLD runs (Q_abs LOSO 0.880, whole-site 0.892 vs ComBat 0.507) and SPINS DWI (1.000 AUC on slice dropout and .bvec flips); (E) Q_abs N_sites elbow at 3-4 sites, plateau at 10-12, and real 17-site ABIDE fail-rate ranking (rho=-0.314 vs ComBat +0.017); (F) Downstream closure: Q_abs gating cuts FastSurfer cortical thinning bias 2.2x (3.90% -> 1.75%) and SynthSeg pseudo-atrophy 3.0x.
+:::
+
+---
+
 # Using `ghibli` Directly on Any BIDS Dataset (`ghibli qc-index`)
 
 A **standard BIDS directory is sufficient**—scanner fingerprints auto-resolve from BIDS JSON sidecars and covariates auto-join from `participants.tsv`:
@@ -280,7 +290,7 @@ Show how little friction exists for end users: one BIDS command yields single-sc
 2. **Respect Multi-Site Physics (`Act 2`):** Scanner signatures dominate raw IQMs (`56%–100%` raw FPR collapse across unseen scanners).
 3. **Audit Recoverable Signal (`Act 3`):** `Quantile + BW-OT`, `Longitudinal ComBat`, `SHASH HBR`, and lesion-masked / QC-gated pipelines preserve real atrophy & pathology where naive harmonization or `SynthSeg --qc` fail.
 4. **Deploy Dual-Index QC (`Act 4`):** `ghibli qc-index` pairs single-scan `Q_abs` (catches whole-site failures) with small-sample `Q_rel_pct` (catches transient & subtle local outliers).
-- **Upcoming:** Finalizing 4-Act gap-closure & zero-disk replay (`10g`) and GPU image-space deep learning baselines (Track 2C: `3D CNN QC`, image harmonization, `MU-Diff`).
+- **Upcoming:** Track 2C GPU image-space deep learning baselines on RTX 5080 (`3D CNN QC`, 3D U-Net image-space harmonization, `MU-Diff` multi-contrast lesion synthesis).
 
 ::: notes
 Wrap up by tying all 4 acts back to the original motivation—stress-testing qc-studio—and pointing to the open-source repo, CLI, and forthcoming Track 2C GPU image-space comparisons.

@@ -596,6 +596,11 @@ Tracked in [`references/priority2_scanner_invariant_quality_index.json`](referen
   4. *Multimodal `BOLD` & `DWI` Dual-Index:* `SRPBS` BOLD (`n = 405`, 12 scanners) LOSO `Q_abs = 0.880` (`Site η²` cut `5.6×`, whole-site failure `0.892` vs. `ComBat 0.507`); `SPINS` DWI `.bvec` flip (`1.000` Tier-1 / `0.978` `Q_rel_pct`) & `dwi_slice_dropout` (`1.000`).
   5. *`Q_abs` `N_sites` Elbow & Real 17-Site Ranking:* Generalization elbow at `N_sites = 3` (`0.631 → 0.710`, `MR-ART 0.848 → 0.940`), plateau at `10–12` (`0.756`); strictly OOF `Q_abs` ranks real 17-site `ABIDE-I` fail rates (`ρ = -0.314` vs. `ComBat +0.017`, `Q_rel_pct +0.282`).
   6. *Downstream Closure (`FastSurfer` + `SynthSeg 2.0`):* Zero-shot `Q_abs` gating cuts `FastSurfer` thinning bias **2.2× (`3.90% → 1.75%`)**, `Euler` defects **6.2× (`45.6 → 7.4`)**, and `SynthSeg` cortex pseudo-atrophy **3.0× (`0.73% → 0.25%`)**, and improves `OASIS-2` AD-vs-CN hippocampal `d` (`-0.645 → -0.746`).
+- **Longitudinal OT & Longitudinal Dual-Index QC Audit (`10h_longitudinal_ot_and_qc.py` → [`references/priority2_longitudinal_ot_and_qc.json`](references/priority2_longitudinal_ot_and_qc.json)):**
+  1. *`ON-Harmony` 4-Modality Pareto Frontier:* **`Longitudinal Quantile + BW-OT`** beats `Longitudinal ComBat` on **both** nonlinear site removal and 1-NN traveling-subject identity simultaneously (`T1w RF AUC 0.581 vs 0.711`, `1-NN 67.9% vs 65.5%`; `T2w 0.619 vs 0.863`, `43.4% vs 40.6%`; `bold 0.617 vs 0.785`, `37.7% vs 34.0%`), while **`Longitudinal BW-OT`** achieves the #1 1-NN identity across all 4 modalities (`73.3% T1w`, `53.7% T2w`, `49.1% bold`, `38.8% dwi`).
+  2. *`OASIS-2` Follow-Up Motion Gating (`n = 103`):* Longitudinal within-subject **`ΔQ_abs` (`AUC = 0.840`)** and **`Q_rel_delta_pct` (`AUC = 0.877`)** decisively beat cross-sectional `Q_abs` (`0.726`) at catching follow-up motion spikes (`+0.11` to `+0.15` AUC); clean 1.5T scan-rescan median `|ΔQ_abs| = 6.68` pts.
+  3. *`SPINS` Real Mid-Study Hardware Upgrades (`Trio → Prisma`):* **`Longitudinal BW-OT`** beats `Longitudinal ComBat` across all 3 modalities (`T1w 95.8% vs 91.7%`, `bold 83.3% vs 80.0%` with lower site spread `0.143 vs 0.240`, `dwi 83.3%` with `0.146 vs 0.208`).
+  4. *Zero-Shot Longitudinal `B_abs` Brain-Age Velocity (`IXI n = 60` → unseen `OASIS-2 n = 105`):* Baseline `BAG_abs` separates AD vs. CN at **`d = +0.835`**; healthy controls track **`1.003` brain-years/yr** while AD progresses **41% faster (`1.413` brain-years/yr, `d = +0.382`)**.
 
 ```bash
 uv run --no-sync python benchmarks/10b_priority2a_uniform_mriqc24.py --nprocs 8 --omp-nthreads 4 --mem-gb 20
@@ -604,4 +609,5 @@ uv run --no-sync python benchmarks/10d_priority2a_fastsurfer_audit.py --n-subjec
 uv run --no-sync python benchmarks/10e_priority2a_fmriprep_xcpd_audit.py --limit-subjects 4 --nprocs 8 --omp-nthreads 4 --mem-mb 24000
 uv run --no-sync python benchmarks/10f_scanner_invariant_quality_index.py
 uv run --no-sync python benchmarks/10g_narrative_gap_closure.py --workers 4
+uv run --no-sync python benchmarks/10h_longitudinal_ot_and_qc.py
 ```

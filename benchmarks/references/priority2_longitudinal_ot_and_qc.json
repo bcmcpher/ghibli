@@ -1,0 +1,265 @@
+{
+  "benchmark": "priority2_longitudinal_ot_and_qc",
+  "part1_on_harmony_pareto": {
+    "T1w": {
+      "n_scans": 165,
+      "n_iqms": 40,
+      "methods": {
+        "Raw": {
+          "rf_site_auc": 0.9962,
+          "id_1nn_acc": 0.6061
+        },
+        "ComBat": {
+          "rf_site_auc": 0.7377,
+          "id_1nn_acc": 0.6545
+        },
+        "Longitudinal_ComBat": {
+          "rf_site_auc": 0.7106,
+          "id_1nn_acc": 0.6545
+        },
+        "BW_OT": {
+          "rf_site_auc": 0.804,
+          "id_1nn_acc": 0.6121
+        },
+        "Quantile_BW_OT": {
+          "rf_site_auc": 0.4247,
+          "id_1nn_acc": 0.5455
+        },
+        "Longitudinal_BW_OT": {
+          "rf_site_auc": 0.8594,
+          "id_1nn_acc": 0.7333
+        },
+        "Longitudinal_Quantile_BW_OT": {
+          "rf_site_auc": 0.5812,
+          "id_1nn_acc": 0.6788
+        }
+      }
+    },
+    "T2w": {
+      "n_scans": 175,
+      "n_iqms": 41,
+      "methods": {
+        "Raw": {
+          "rf_site_auc": 0.9984,
+          "id_1nn_acc": 0.3771
+        },
+        "ComBat": {
+          "rf_site_auc": 0.8577,
+          "id_1nn_acc": 0.4343
+        },
+        "Longitudinal_ComBat": {
+          "rf_site_auc": 0.863,
+          "id_1nn_acc": 0.4057
+        },
+        "BW_OT": {
+          "rf_site_auc": 0.9542,
+          "id_1nn_acc": 0.4571
+        },
+        "Quantile_BW_OT": {
+          "rf_site_auc": 0.578,
+          "id_1nn_acc": 0.4571
+        },
+        "Longitudinal_BW_OT": {
+          "rf_site_auc": 0.95,
+          "id_1nn_acc": 0.5371
+        },
+        "Longitudinal_Quantile_BW_OT": {
+          "rf_site_auc": 0.6189,
+          "id_1nn_acc": 0.4343
+        }
+      }
+    },
+    "bold": {
+      "n_scans": 106,
+      "n_iqms": 35,
+      "methods": {
+        "Raw": {
+          "rf_site_auc": 0.9848,
+          "id_1nn_acc": 0.4245
+        },
+        "ComBat": {
+          "rf_site_auc": 0.8052,
+          "id_1nn_acc": 0.2642
+        },
+        "Longitudinal_ComBat": {
+          "rf_site_auc": 0.7849,
+          "id_1nn_acc": 0.3396
+        },
+        "BW_OT": {
+          "rf_site_auc": 0.7943,
+          "id_1nn_acc": 0.3113
+        },
+        "Quantile_BW_OT": {
+          "rf_site_auc": 0.3632,
+          "id_1nn_acc": 0.2453
+        },
+        "Longitudinal_BW_OT": {
+          "rf_site_auc": 0.8386,
+          "id_1nn_acc": 0.4906
+        },
+        "Longitudinal_Quantile_BW_OT": {
+          "rf_site_auc": 0.6169,
+          "id_1nn_acc": 0.3774
+        }
+      }
+    },
+    "dwi": {
+      "n_scans": 165,
+      "n_iqms": 31,
+      "methods": {
+        "Raw": {
+          "rf_site_auc": 0.9999,
+          "id_1nn_acc": 0.1939
+        },
+        "ComBat": {
+          "rf_site_auc": 0.9946,
+          "id_1nn_acc": 0.2364
+        },
+        "Longitudinal_ComBat": {
+          "rf_site_auc": 0.9964,
+          "id_1nn_acc": 0.2727
+        },
+        "BW_OT": {
+          "rf_site_auc": 0.9564,
+          "id_1nn_acc": 0.2606
+        },
+        "Quantile_BW_OT": {
+          "rf_site_auc": 0.5737,
+          "id_1nn_acc": 0.2061
+        },
+        "Longitudinal_BW_OT": {
+          "rf_site_auc": 0.9928,
+          "id_1nn_acc": 0.3879
+        },
+        "Longitudinal_Quantile_BW_OT": {
+          "rf_site_auc": 0.8913,
+          "id_1nn_acc": 0.2545
+        }
+      }
+    },
+    "elapsed_s": 13.98
+  },
+  "part2_oasis2_longitudinal": {
+    "elapsed_s": 0.14,
+    "upgrade_motion_gating": {
+      "n_total": 103,
+      "n_followup": 63,
+      "motion_col": "has_motion",
+      "followup_motion_auc": {
+        "cross_sectional_q_abs": 0.7264,
+        "longitudinal_delta_q_abs_base": 0.8396,
+        "longitudinal_q_rel_delta_pct": 0.8774
+      },
+      "drop_flag_recall": 0.7,
+      "drop_flag_clean_fpr": 0.2264
+    },
+    "clean_retest_delta_q_abs_abs_median": 6.68,
+    "clean_retest_false_drop_rate": 0.25,
+    "oasis2_synthseg_slopes": {
+      "n_synthseg_visits": 105,
+      "roi_cols_checked": [
+        "ss_hipp_frac",
+        "ss_cortex_frac",
+        "ss_bpf",
+        "left hippocampus",
+        "right hippocampus"
+      ],
+      "raw_hipp_slope_ad_vs_cn_d": -0.8295
+    }
+  },
+  "part3_spins_upgrades": {
+    "T1w": {
+      "n_scans": 48,
+      "n_iqms": 29,
+      "methods": {
+        "Raw": {
+          "site_mean_spread_z": 0.9774,
+          "phantom_1nn_acc": 0.4167
+        },
+        "ComBat": {
+          "site_mean_spread_z": 0.0413,
+          "phantom_1nn_acc": 0.8958
+        },
+        "CovBat": {
+          "site_mean_spread_z": 0.0391,
+          "phantom_1nn_acc": 0.9375
+        },
+        "Longitudinal_ComBat": {
+          "site_mean_spread_z": 0.2497,
+          "phantom_1nn_acc": 0.9167
+        },
+        "Longitudinal_BW_OT": {
+          "site_mean_spread_z": 0.2379,
+          "phantom_1nn_acc": 0.9583
+        }
+      }
+    },
+    "bold": {
+      "n_scans": 30,
+      "n_iqms": 23,
+      "methods": {
+        "Raw": {
+          "site_mean_spread_z": 0.6635,
+          "phantom_1nn_acc": 0.6333
+        },
+        "ComBat": {
+          "site_mean_spread_z": 0.0941,
+          "phantom_1nn_acc": 0.7
+        },
+        "CovBat": {
+          "site_mean_spread_z": 0.0876,
+          "phantom_1nn_acc": 0.7333
+        },
+        "Longitudinal_ComBat": {
+          "site_mean_spread_z": 0.2395,
+          "phantom_1nn_acc": 0.8
+        },
+        "Longitudinal_BW_OT": {
+          "site_mean_spread_z": 0.1433,
+          "phantom_1nn_acc": 0.8333
+        }
+      }
+    },
+    "dwi": {
+      "n_scans": 30,
+      "n_iqms": 13,
+      "methods": {
+        "Raw": {
+          "site_mean_spread_z": 0.8855,
+          "phantom_1nn_acc": 0.7
+        },
+        "ComBat": {
+          "site_mean_spread_z": 0.0917,
+          "phantom_1nn_acc": 0.8333
+        },
+        "CovBat": {
+          "site_mean_spread_z": 0.0914,
+          "phantom_1nn_acc": 0.7667
+        },
+        "Longitudinal_ComBat": {
+          "site_mean_spread_z": 0.2082,
+          "phantom_1nn_acc": 0.8333
+        },
+        "Longitudinal_BW_OT": {
+          "site_mean_spread_z": 0.1458,
+          "phantom_1nn_acc": 0.8333
+        }
+      }
+    },
+    "elapsed_s": 0.41
+  },
+  "part4_b_abs_brain_age_velocity": {
+    "elapsed_s": 0.06,
+    "n_ixi_train": 60,
+    "n_oasis2_test_visits": 105,
+    "n_rois": 100,
+    "oasis2_zeroshot_age_rho_raw": 0.1217,
+    "oasis2_zeroshot_age_rho_b_abs": 0.1204,
+    "baseline_bag_ad_vs_cn_d": 0.8347,
+    "longitudinal_velocity_ad_vs_cn_d": 0.3816,
+    "mean_velocity_ad_yr_per_yr": 1.413,
+    "mean_velocity_cn_yr_per_yr": 1.003
+  },
+  "total_elapsed_s": 14.59,
+  "figure": "benchmark_output/10h_longitudinal_ot_and_qc/fig1_longitudinal_ot_and_qc.png"
+}

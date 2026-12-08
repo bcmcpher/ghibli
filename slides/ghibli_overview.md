@@ -1,0 +1,257 @@
+---
+title: "GHIBLI: From Stress-Testing MRI QC to Scanner-Invariant Quality Assessment"
+subtitle: "Generative Harmonization & Imaging Benchmark Library for IQMs"
+author: "QC-Studio / GHIBLI Team"
+date: "2026"
+---
+
+# The Starting Problem: Stress-Testing MRI QC Without Ground Truth
+
+- **Origin:** We needed to stress-test `qc-studio` (and MRI QA pipelines) across realistic failure modes.
+- **The Data Bottleneck:**
+  - Real cohorts rarely include **continuously graded, known artifact doses**.
+  - When real artifacts exist (e.g., `MR-ART`), they come from **one scanner and one modality** (`T1w`).
+  - Manual QC labels are scarce, noisy, and inconsistent across studies.
+- **Goal:** Start from clean scans, inject **physically grounded, known artifact doses**, and test whether blind IQMs and QA pipelines actually behave the way we assume.
+
+::: notes
+Start with the practical origin story: this entire project grew out of needing reliable stress tests for qc-studio when real datasets lacked controlled, graded artifacts across modalities.
+:::
+
+---
+
+# Act 1: Clean `T1w` Seeds → 5 Modalities & 17 Dosed Artifacts
+
+- **Known Modality Transformations:** From a single clean `T1w` seed, `ghibli` synthesizes realistic `T2w`, `FLAIR`, `4D BOLD`, and `4D DWI` testbeds.
+- **17 Causally Ordered Physical Artifacts** (`s ∈ [0, 1]`, Common Random Numbers):
+  - *Spatial / 4D:* `motion_4d`, `eddy_currents_dwi`, `dwi_slice_dropout`, `epi_susceptibility`, `susceptibility_metal`, `anisotropy`
+  - *K-Space:* PE-aligned `motion_3d` (cubic B-spline, calibrated to `MR-ART`), `ghosting_3d`, `nyquist_n2_ghost`, `wrap_around`, `gibbs_ringing`, `rf_spike`
+  - *Bias / Noise / Post:* `bias_field`, `rician_noise` (multi-coil NC-$\chi$), `temporal_drift`, `fov_cropping`, `defacing_damage`
+- **Zero-Disk Reproducibility:** Every simulated scan logs a compact `recipe.json` for bit-exact `ghibli replay`.
+
+::: notes
+Highlight why starting from clean T1w and applying deterministic physical transformations makes multimodal QA stress-testing accessible to any lab, with bit-exact zero-disk replay via recipe.json.
+:::
+
+---
+
+# Act 1: Visual & Dose-Response Calibration to Real Clinical Motion (`MR-ART`)
+
+![Real Clinical Motion vs. ghibli PE-Aligned Motion3D](../benchmark_output/06_tstr_mriqc_realism/fig2_real_vs_ghibli_visual_strip.png)
+
+::: notes
+Matched subject sub-000103 from MR-ART (top: real Score 1/2/3 instructed head nods) vs. ghibli PE-aligned Motion3D (bottom: s=0.00, 0.46, 0.75) in both standard anatomical view and 10x background-boosted air-ghosting view. Within-subject monotonicity rho = 0.91-1.00 across 7 primary IQMs.
+:::
+
+---
+
+# Act 1: Fast Blind IQMs vs. Official `MRIQC 24.0.2` (Version Drift Exposed)
+
+![Uniform Official MRIQC 24.0.2 Cross-Cohort Audit](../benchmark_output/10b_priority2a_uniform_mriqc24/fig1_uniform_mriqc24_audit.png)
+
+- **Speedup (`68/68` uniform scans):** `ghibli` runs **21.7× faster** on `T1w` (`5.55s` vs `120.4s`) and **59.5× faster** on `BOLD` (`2.13s` vs `126.6s`).
+- **Strong Parity:** Pooled `T1w` `wm2max ρ = 0.951`, `cjv 0.883`, `cnr 0.814`; `SPINS` 6-scanner BOLD median **`|ρ| = 0.886`** (`SRPBS n=405`: `dvars_std 0.947`, `gcor 0.962`).
+- **Version Drift Caught on `ABIDE-I` (`0.9.x → 24.0.2`):** `fber` **flipped sign (`ρ = -0.644`)**, `qi_1` collapsed to `0.0` for all `62/62` `T1w` scans, and `cjv`/`cnr`/`snr` medians shifted ~2×.
+
+::: notes
+Uniformly running the exact same MRIQC 24.0.2 container across ABIDE-I, IXI, OASIS-2, and SPINS revealed dramatic drift inside MRIQC itself between 0.9.x (Esteban 2017) and 24.0.2, while confirming ghibli's 22-60x speedup and strong cross-cohort parity.
+:::
+
+---
+
+# Act 1: Downstream Morphometric Realism on `FastSurfer` GPU (`30/30` Scans)
+
+![FastSurfer GPU Cortical Thinning and FreeSurfer Surface Euler Parity](../benchmark_output/10d_priority2a_fastsurfer_audit/fig1_fastsurfer_audit.png)
+
+- **Reuter et al. (2015) Thinning & Surface Topology Parity (`Real Score 3` vs. `ghibli s = 0.75`):**
+  - Mean cortical thickness: **`-5.46%` (`-0.141 mm`)** vs. **`-6.66%` (`-0.171 mm`)**
+  - Cortex volume: **`-11.80%`** vs. **`-13.98%`** (3×–6× worse than `SynthSeg 2.0`!)
+  - FreeSurfer **Euler number Δ:** **`-103.8`** vs. **`-99.5`** holes (**matching within 4%!**)
+- **110× Faster Euler Proxy:** 5.5s blind `ghibli_cat_ncr` matches 10-minute FreeSurfer `Euler` on real motion (`AUC = 0.972 / 1.000` vs `0.958 / 1.000`).
+
+::: notes
+Independent third-party FastSurfer GPU + recon-surf runs across 6 matched MR-ART subjects (30 total reconstructions) confirm that ghibli Motion3D reproduces not only global cortical thinning and Euler defects within 4%, but even the exact lobar pattern (temporal thins most, occipital paradoxically thickens).
+:::
+
+---
+
+# Act 2: Hitting the Multi-Site Wall (`PPMI` / `ADNI` / `ENIGMA` / `ABIDE`)
+
+- Once IQMs worked within a single scanner, real consortia immediately exposed a much larger problem: **scanner & vendor effects dwarf artifact signals**.
+- **Empirical Grounding (`1,230` Traveling-Subject Scans: `ON-Harmony`, `SRPBS`, `SPINS`):**
+  - Hardware-tied IQMs vary **4×–12×** more across scanners than across scan-rescan repeats (`Site η² = 0.65–0.98`).
+  - Session-dominated IQMs (`fd_mean`, `dvars_std`, `raw_num_bad_slices`) stay at `0.7×–1.5×`.
+- **Catastrophic Raw Unseen-Scanner QC Collapse:**
+  - Deploying a real `MR-ART` Prisma classifier raw onto 26 unseen real scanners yields **`73.9%` (`ON-Harmony`), `80.2%` (`SRPBS`), and `100.0%` (`SPINS`) clean false-positive rates!**
+
+::: notes
+This was the pivotal second turn in developing ghibli: real users work on multi-site cohorts like PPMI, ADNI, ENIGMA, and ABIDE where raw single-scanner QC classifiers fail catastrophically.
+:::
+
+---
+
+# Act 2: Mirror Twins — Grounding Multi-Site Physics in `ghibli`
+
+![Full-Circle Real vs Simulated Multi-Site Mirror Twins](../benchmark_output/05_full_circle_mirror_twins/fig1_full_circle_mirror_twins.png)
+
+- Grounded `configs/sites_catalog.yaml` with **6 empirically calibrated scanner profiles** + **3 real hardware upgrades** (`Trio → Prisma`, `MR750 → Prisma`, `HDxt → Prisma`).
+- **DWI Upgrade Parity (`QSIPrep 1.0.1 + FSL eddy`, `SPINS` `30/30`):** Background-free `b0_tsnr` (`ρ = +0.889`) & `mppca_b0_snr` achieve `3/3` upgrade parity; `gradient_table_ratio` catches `100%` (`12/12`) flipped `.bvec` axes.
+- **Zero-Shot Cross-Cohort `TSTR`:** 60 clean `ON-Harmony` scans + `ghibli` artifacts transfer zero-shot to ALL `436` real `MR-ART` scans at **`QWK = 0.866 / AUC = 0.954`** (`99.0%` of full-real ceiling).
+
+::: notes
+Pairing every real multi-site audit with a simulated mirror twin proves that ghibli reproduces empirical multi-site variance and enables realistic cross-site transfer testing.
+:::
+
+---
+
+# Act 3: Exploring Harmonization — And The "Recoverable Signal" Trap
+
+- **Natural Next Step:** Apply `ComBat` / `CovBat` (plus modern distributional, optimal-transport, normative, and neural methods) to remove multi-site effects.
+- **The Subtle Trap We Discovered:** Checking whether site disappears (`RF Site AUC → 0.50`) is **dangerously insufficient**:
+  1. Small-$N$ `CovBat` collapses out-of-sample (`Sim BOLD R² = -3.86`, `DWI = -3.52`).
+  2. Unconditioned `ComBat` erases **50% of biological Sex ICV effect** under site confounding.
+  3. Bottlenecked neural harmonizers (`Adv-cVAE`) **compress non-covariate residual variance**, artificially inflating `Age R²` (`0.77 → 0.92`) unless audited on *unconditioned* targets!
+- **Solution:** Inject **known, recoverable biological & artifact ground truth** (`BIOLOGICAL_PRE` diffeomorphic atrophy, focal lesions, `defect_burden`).
+
+::: notes
+This explains why ghibli expanded beyond artifacts into BIOLOGICAL_PRE atrophy, lesions, and covariates: without known recoverable signal, you cannot tell whether a harmonizer is removing site noise or destroying biology.
+:::
+
+---
+
+# Act 3: 10-Method Strict-OOS Harmonization Frontier (`Track 2B`)
+
+![Strict Out-of-Sample Multi-Site Harmonization Benchmark](../benchmark_output/10a_priority2b_distributional_harmonization/fig1_priority2b_distributional_harmonization.png)
+
+- **`Quantile + BW-OT` (`0.6–3.3s`):** Lowest nonlinear `OOS RF Site AUC` across all 4 `ON-Harmony` modalities (`T1w 0.659`, `T2w 0.695`, `bold 0.536`, `dwi 0.701`) and 17-site `ABIDE-I` (`0.749`).
+- **`Longitudinal ComBat`:** Highest traveling-subject 1-NN identity (`63.6% T1w`, `52.1% dwi`), tracing a clear **site-erasure vs. identity Pareto frontier**.
+- **Small-$N$ Rescue:** `Ledoit-Wolf BW-OT` (`R² = 0.853 / 0.560`) and GPU `Adv-cVAE` (`0.860 / 0.568`) completely eliminate `CovBat` OOS collapse.
+
+::: notes
+All 10 methods are evaluated strictly leakage-free inside 5-fold CV across ON-Harmony, IXI, ABIDE-I (1,101 scans, 17 sites), and small-N simulated cohorts.
+:::
+
+---
+
+# Act 3: Downstream Biology & Pathology Audit (`SynthSeg 2.0`, `258/258` Scans)
+
+![SynthSeg 2.0 Volumetric Harmonization, Longitudinal Atrophy, Motion & Lesion Audit](../benchmark_output/10c_priority2a_synthseg_audit/fig1_synthseg_audit.png)
+
+- **Volumetric Parity & Harmonization (`IXI n=60`, `OASIS-2 n=105`):** `ghibli` tracks `SynthSeg 2.0` (`eTIV ρ = 0.951`, `BPF 0.903`, longitudinal `BPF` slope `0.653`); raw SynthSeg 99-ROI volumes still leak 3-vendor site (`RF AUC 0.663 → 0.212` under `Quantile+BW-OT`, lifting `Age R² 0.724 → 0.763`).
+- **Devastating Double Dissociation in `SynthSeg --qc`:**
+  - **Blind to real `MR-ART` head motion (`ρ = -0.159, AUC = 0.542`)** despite `-1.4%` cortical / `-1.7%` hippocampal pseudo-atrophy (`ghibli cat_ncr AUC = 0.960 / 1.000`).
+  - **Heavily confounded by real brain pathology (`ρ = -0.817` stroke `ARC`, `-0.783` surgical cavities `EPISURG`)** — whereas `ghibli` lesion-masked QC (`exclude_mask`) slashes pathology FPR (`tumor 41.7% → 8.3%`, `stroke 25% → 0%`).
+
+::: notes
+SynthSeg 2.0 across 258 scans reveals one of our strongest clinical takeaways: you cannot rely on SynthSeg --qc to screen motion, AND it systematically penalizes real stroke and resection lesions.
+:::
+
+---
+
+# Act 3: Longitudinal Upgrade & Functional Connectome Validation
+
+- **Longitudinal `OASIS-2` (`373` sessions / `150` subjects + `SynthSeg n=105`):**
+  - Blind `ghibli` `ΔBPF` separates AD vs. CN (`d = -0.735`, `AUC = 0.696`), matching `SynthSeg` hippocampal atrophy (`d = -0.830`, `AUC = 0.698`) and beating clinical `nWBV` (`0.631`).
+  - Under staggered scanner upgrade + motion corruption, **blind `QC-Gated CovBat + Year`** flags motion (`AUC = 0.995`) and **halves atrophy slope MAE** (`0.00193 → 0.00101/yr`).
+- **Resting-State Functional Connectomes (`fMRIPrep 24.1.1 + XCP-D 0.10.0`, `ON-Harmony` 3 Vendors + `Motion4D`/`GhostDrift`):**
+  - Validates `ghibli` 4D BOLD IQMs against official `fMRIPrep`/`XCP-D` confounds (`FD`, `DVARS`, `linc-qc`) and audits Schaefer-100 connectome stability, `QC-FC`, and blind QC-gated functional fingerprinting *(final `20`-run table populates upon completion of Track 2A-4)*.
+
+::: notes
+Both structural longitudinal atrophy and resting-state functional connectomes confirm the same principle: blind upstream QC gating protects downstream biological signal far better than naive pooling or post-hoc harmonization alone.
+:::
+
+---
+
+# Act 4: One Last Trap — Harmonized IQMs Miss Whole-Site Failures
+
+- **Question:** Since `ComBat` / `CovBat` / `BW-OT` / `W-BLR` remove site bias, can we just harmonize IQMs across sites and run QC on them?
+- **Empirical Answer:** **NO — every site-harmonized method goes 100% blind to systemic whole-site hardware or protocol degradation!**
+  - If an entire scanner has a failing coil or blurry sequence, within-site scaling / harmonization centers that entire site to "average" (`AUC = 0.494–0.552`, literal coin flip!).
+- **And Raw IQMs Aren't Enough Either:**
+  - Even the top 4 Tier-1 self-normalized IQMs (`cjv`, `rpve_wm`, `cnr`, `rpve_gm`) carry **`31%–47%` clean scanner variance** (`Tier 2` averages `67.4%`).
+
+::: notes
+This is the bridge to the final payoff: harmonized IQMs solve within-site outlier detection but mathematically destroy whole-site failure detection, while raw IQMs leak scanner signatures.
+:::
+
+---
+
+# Act 4: The Payoff — Dual-Index Scanner-Invariant Quality (`Q_abs` + `Q_rel_pct`)
+
+Decouple scan quality into **two statistically native, `[0, 100]` axes** (top-right = clean pass):
+
+| Axis | Inputs Required | What It Measures | What It Catches |
+| :--- | :--- | :--- | :--- |
+| **`Q_abs ∈ [0, 100]`** *(Single-scan)* | **1 scan** (17 Tier-1 IQMs + built-in 17-site `ABIDE-I` convex site-invariant weights $\mathbf{w}^\top\mathbf{\Sigma}_{\text{site}}\mathbf{w}$) | Absolute downstream usability (`100 × P_pass`) | Severe artifacts **AND whole-site hardware failures** (`AUC = 0.820`) |
+| **`Q_rel_pct ∈ [0, 100]`** *(Local site)* | **`n ≥ 8–15` scans/site** (any modality: `T1w`/`BOLD`/`DWI`, arbitrary `covar_cols`) | Exact $\chi^2_p$ survival percentile of site- & covariate-residualized Mahalanobis distance + **`top3_culprits`** | Transient artifacts (`AUC = 0.940`) **AND subtle Tier-2 shifts** (mild bias/Gibbs) on high-end 3T scanners |
+
+- Also exposes **Option B** signed standard scores `(z_abs, z_rel)` centered at `(0, 0)` and full per-IQM residualized Z-scores (`--out-components`).
+
+::: notes
+Highlight the practical simplicity for end users: Q_abs works immediately on a single scan with zero target-site data, and Q_rel_pct activates automatically as soon as a single scanner has 8-15 scans, adjusting for any user-provided covariates like age, sex, or diagnosis.
+:::
+
+---
+
+# Act 4: Non-Circular Empirical Validation & Whole-Site Failure Proof
+
+![Dual-Index Pareto Audit, Whole-Site Failure Detection, 4-Quadrant Triage, and Injected Artifact Trajectories](../benchmark_output/10f_scanner_invariant_quality_index/fig1_scanner_invariant_quality_index.png)
+
+::: notes
+Walk through all 4 panels: (A) Quality-to-Site Pareto frontier of 43 T1w IQMs; (B) ComBat, CovBat, BW-OT, W-BLR, and Q_rel all collapse to ~0.50 AUC on whole-site failure while Q_abs achieves 0.820; (C) Option A 4-quadrant triage cleanly separating pass_clean, transient_artifact, and whole_site_degradation; (D) non-circular full-circle trajectories across 5 injected physics artifacts on 3 unseen IXI vendors.
+:::
+
+---
+
+# Act 4: Quantitative Proof & Physical `FastSurfer` Calibration
+
+- **17-Site `ABIDE-I` Unseen-Site LOSO (`n = 1,101`):**
+  - Raw All-43: `0.685` | `ComBat`/`CovBat`/`BW-OT`/`W-BLR`: `0.652–0.687`
+  - **Zero-shot `Q_abs` (`λ_site = 5`): `0.760`** | **`Dual-Index (Q_abs + Q_rel)`: `0.768` (#1 overall!)**
+- **Unseen 3-Vendor `IXI` (`n = 581`):** Cuts vendor variance **4.7× (`η²: 0.497 → 0.106`)**; low `Stage 3A` lesion confounding (`|ρ| = 0.217`).
+- **Non-Circular Physical Calibration to `FastSurfer` (`n = 30`):**
+  - Zero-shot `Q_abs ↔ FreeSurfer Euler`: **`ρ = +0.823`**
+  - Paired `ΔQ_abs` tracks **`ΔCortical Thickness (%)` (`ρ = +0.880`)** and **`ΔEuler` (`ρ = +0.856`)**
+  - **Rule of thumb:** Every **10-point drop in `Q_abs`** $\approx$ **`-1.48%` artificial cortical thinning** and **`-36.9` surface Euler defects**.
+
+::: notes
+Emphasize non-circularity: Q_abs was trained ONLY on real ABIDE-I scans, never saw MR-ART, IXI, FastSurfer, or any ghibli synthetic scan, yet calibrates tightly to FastSurfer cortical thinning and Euler defects.
+:::
+
+---
+
+# Using `ghibli` Directly on Any BIDS Dataset (`ghibli qc-index`)
+
+A **standard BIDS directory is sufficient**—scanner fingerprints auto-resolve from BIDS JSON sidecars and covariates auto-join from `participants.tsv`:
+
+```bash
+# End-to-end dual-index QC directly from a BIDS dataset
+uv run ghibli qc-index \
+  --bids-dir /path/to/bids \
+  --covar-cols age,sex \
+  --q-abs-thresh 50 --q-rel-pct-thresh 10 \
+  --out qc_out/quality_scores.tsv \
+  --out-components qc_out/quality_zscores.tsv \
+  --plot-out qc_out/quality_quadrants.png
+```
+
+- **Outputs:** `q_abs`, `z_abs`, `q_rel_pct`, `z_rel`, `quadrant`, `top3_culprits`, per-IQM site-residualized Z-scores, and 4-quadrant scatter plot.
+- **Built-in single-scan Python API:** `load_default_t1w_q_abs_model().predict_q_abs(df)`
+
+::: notes
+Show how little friction exists for end users: one BIDS command yields single-scan usability, local-scanner anomaly percentiles, diagnostic top-3 IQM culprits, and a ready-to-share quadrant plot.
+:::
+
+---
+
+# Summary & Next Steps
+
+1. **Stress-Test First (`Act 1`):** Clean `T1w` → 5 modalities, 17 replayable artifacts, 22×–110× faster blind IQMs grounded in `MRIQC 24.0.2`, `QSIPrep`, `SynthSeg 2.0`, and `FastSurfer`.
+2. **Respect Multi-Site Physics (`Act 2`):** Scanner signatures dominate raw IQMs (`56%–100%` raw FPR collapse across unseen scanners).
+3. **Audit Recoverable Signal (`Act 3`):** `Quantile + BW-OT`, `Longitudinal ComBat`, `SHASH HBR`, and lesion-masked / QC-gated pipelines preserve real atrophy & pathology where naive harmonization or `SynthSeg --qc` fail.
+4. **Deploy Dual-Index QC (`Act 4`):** `ghibli qc-index` pairs single-scan `Q_abs` (catches whole-site failures) with small-sample `Q_rel_pct` (catches transient & subtle local outliers).
+- **Upcoming:** Finalizing `fMRIPrep + XCP-D` resting-state FC audit (Track 2A-4) and GPU image-space deep learning baselines (Track 2C: `3D CNN QC`, image harmonization, `MU-Diff`).
+
+::: notes
+Wrap up by tying all 4 acts back to the original motivation—stress-testing qc-studio—and pointing to the open-source repo, CLI, and forthcoming Track 2C GPU image-space comparisons.
+:::

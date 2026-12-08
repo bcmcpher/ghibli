@@ -1,7 +1,8 @@
-"""Typer CLI for ghibli: init-phantom, convert-contrast, synthesize-cohort, generate, replay, extract-iqms, extract-volumetrics, analyze-sensitivity, verify-harmonization, benchmark-deterministic."""
+"""Typer CLI for ghibli: init-phantom, convert-contrast, synthesize-cohort, generate, replay, extract-iqms, extract-volumetrics, qc-index, analyze-sensitivity, verify-harmonization, benchmark-deterministic."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Optional, cast
 
@@ -24,6 +25,12 @@ from ghibli.eval.sensitivity import run_sensitivity_analysis
 from ghibli.harmonization.audit import run_harmonization_audit
 from ghibli.io.orientation import canonicalize_to_ras
 from ghibli.iqm.extractor import extract_iqms_for_bids_dir
+from ghibli.iqm.quality_index import (
+    ScannerInvariantQualityModel,
+    plot_dual_quality_quadrants,
+    score_bids_quality,
+    score_quality_table,
+)
 from ghibli.phantoms.synthetic import generate_synthetic_bids_cohort
 from ghibli.pipeline.engine import run_simulation_plan
 from ghibli.pipeline.replay import replay_scan
@@ -311,6 +318,112 @@ def extract_iqms_cmd(
         device=device,
     )
     console.print(f"[green]Extracted blind IQMs for {len(df)} scans ->[/green] {out}")
+
+
+@app.command("qc-index")
+def qc_index_cmd(
+    out: Path = typer.Option(..., "--out", help="Output TSV path for dual-index (Q_abs, Q_rel) quality scores."),
+    bids_dir: Optional[Path] = typer.Option(
+        None, "--bids-dir", exists=True, help="Input BIDS directory (extracts blind IQMs + reads JSON sidecars & participants.tsv)."
+    ),
+    iqms_tsv: Optional[Path] = typer.Option(
+        None, "--iqms-tsv", exists=True, help="Pre-extracted ghibli IQMs TSV/CSV (skips NIfTI re-extraction)."
+    ),
+    participants_tsv: Optional[Path] = typer.Option(
+        None, "--participants-tsv", exists=True, help="Optional participants.tsv for joining arbitrary covariates or site labels."
+    ),
+    modality: Optional[list[str]] = typer.Option(
+        None, "--modality", help="Optional modality filter when using --bids-dir (T1w, T2w, FLAIR, bold, dwi)."
+    ),
+    site_col: Optional[str] = typer.Option(
+        None, "--site-col", help="Explicit scanner/site column name (otherwise auto-inferred from BIDS JSON sidecars or single-site)."
+    ),
+    covar_cols: Optional[str] = typer.Option(
+        None, "--covar-cols", help="Comma-separated arbitrary covariate columns for Q_rel adjustment (e.g. 'age,sex')."
+    ),
+    preset_json: Optional[Path] = typer.Option(
+        None, "--preset-json", exists=True, help="Optional custom Q_abs preset JSON (defaults to built-in ABIDE-I 17-site T1w preset)."
+    ),
+    min_site_n: int = typer.Option(8, "--min-site-n", min=3, help="Minimum scans per site required to calibrate Q_rel."),
+    q_abs_thresh: float = typer.Option(50.0, "--q-abs-thresh", help="Q_abs pass cutoff in [0, 100] (Option A default: 50.0)."),
+    q_rel_pct_thresh: float = typer.Option(
+        10.0, "--q-rel-pct-thresh", help="Q_rel chi2 survival percentile cutoff in [0, 100] (Option A default: 10.0)."
+    ),
+    out_components: Optional[Path] = typer.Option(
+        None, "--out-components", help="Optional TSV path for per-IQM site-residualized Z-scores."
+    ),
+    plot_out: Optional[Path] = typer.Option(
+        None, "--plot-out", help="Optional PNG path for Option A (Q_abs vs. Q_rel_pct) 4-quadrant scatter plot."
+    ),
+    workers: int = typer.Option(1, "--workers", min=1, help="Parallel worker processes when extracting from --bids-dir."),
+    device: str = typer.Option("auto", "--device", help="Device for neural brain extraction: auto | cpu | cuda."),
+) -> None:
+    """Compute dual-index scanner-invariant quality scores (Q_abs, Q_rel_pct, z_abs, z_rel) and 4-quadrant triage."""
+    if (bids_dir is None) == (iqms_tsv is None):
+        raise typer.BadParameter("Provide exactly one of --bids-dir or --iqms-tsv.")
+
+    cov_list = [c.strip() for c in covar_cols.split(",") if c.strip()] if covar_cols else None
+
+    if bids_dir is not None:
+        mods: list[Modality] | None = None
+        if modality:
+            invalid = [m for m in modality if m not in _VALID_MODALITIES]
+            if invalid:
+                raise typer.BadParameter(
+                    f"Unknown modality: {invalid}. Expected subset of {sorted(_VALID_MODALITIES)}"
+                )
+            mods = [cast(Modality, m) for m in modality]
+        scored = score_bids_quality(
+            bids_dir=bids_dir,
+            out_tsv=out,
+            modalities=mods,
+            site_col=site_col,
+            covar_cols=cov_list,
+            preset_json=preset_json,
+            min_site_n=min_site_n,
+            q_abs_thresh=q_abs_thresh,
+            q_rel_pct_thresh=q_rel_pct_thresh,
+            out_components_tsv=out_components,
+            plot_out=plot_out,
+            workers=workers,
+            device=device,
+        )
+    else:
+        assert iqms_tsv is not None
+        raw_df = _load_tsv(iqms_tsv)
+        custom_mod = (
+            ScannerInvariantQualityModel.from_preset_dict(json.loads(preset_json.read_text()))
+            if preset_json is not None
+            else None
+        )
+        scored, z_comp = score_quality_table(
+            raw_df,
+            bids_dir=None,
+            participants_tsv=participants_tsv,
+            site_col=site_col,
+            covar_cols=cov_list,
+            q_abs_model=custom_mod,
+            min_site_n=min_site_n,
+            q_abs_thresh=q_abs_thresh,
+            q_rel_pct_thresh=q_rel_pct_thresh,
+        )
+        out.parent.mkdir(parents=True, exist_ok=True)
+        scored.to_csv(out, sep="\t", index=False)
+        if out_components is not None and len(z_comp) > 0:
+            out_components.parent.mkdir(parents=True, exist_ok=True)
+            z_comp.to_csv(out_components, sep="\t", index=False)
+        if plot_out is not None:
+            plot_dual_quality_quadrants(
+                scored,
+                plot_out,
+                mode="pct",
+                x_thresh=q_abs_thresh,
+                y_thresh=q_rel_pct_thresh,
+            )
+
+    counts = scored["quadrant"].value_counts().to_dict()
+    console.print(f"[green]Computed dual-index quality scores for {len(scored)} scans ->[/green] {out}")
+    console.print(f"Quadrant counts: {counts}")
 
 
 @app.command("extract-volumetrics")

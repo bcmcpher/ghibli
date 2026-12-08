@@ -1,0 +1,432 @@
+{
+  "benchmark": "priority2a_fastsurfer_audit",
+  "container": "/media/data/qc-studio/data/nipoppy/containers/fastsurfer_latest.sif",
+  "n_attempted": 30,
+  "n_completed": 30,
+  "median_runtime_s": 617.4,
+  "thinning_and_euler_parity": {
+    "real_mrart_score1_to_2": {
+      "n_pairs": 6,
+      "mean_thickness_mm_delta": {
+        "mean": -0.06,
+        "sd": 0.025,
+        "median": -0.068
+      },
+      "mean_thickness_pct": {
+        "mean": -2.376,
+        "sd": 0.954,
+        "median": -2.693
+      },
+      "frontal_thickness_pct": {
+        "mean": -2.143,
+        "sd": 1.291,
+        "median": -2.462
+      },
+      "temporal_thickness_pct": {
+        "mean": -3.647,
+        "sd": 2.853,
+        "median": -2.79
+      },
+      "parietal_thickness_pct": {
+        "mean": -3.23,
+        "sd": 1.735,
+        "median": -2.896
+      },
+      "occipital_thickness_pct": {
+        "mean": -0.712,
+        "sd": 1.352,
+        "median": -1.268
+      },
+      "fs_cortex_vol_pct": {
+        "mean": -2.56,
+        "sd": 1.096,
+        "median": -2.653
+      },
+      "ss_cortex_vol_pct": {
+        "mean": -0.773,
+        "sd": 0.267,
+        "median": -0.726
+      },
+      "surface_area_pct": {
+        "mean": 0.261,
+        "sd": 0.252,
+        "median": 0.305
+      },
+      "euler_delta": {
+        "mean": -10.667,
+        "sd": 7.685,
+        "median": -8.5
+      },
+      "holes_delta": {
+        "mean": 10.667,
+        "sd": 7.685,
+        "median": 8.5
+      }
+    },
+    "real_mrart_score1_to_3": {
+      "n_pairs": 6,
+      "mean_thickness_mm_delta": {
+        "mean": -0.141,
+        "sd": 0.138,
+        "median": -0.133
+      },
+      "mean_thickness_pct": {
+        "mean": -5.464,
+        "sd": 5.383,
+        "median": -5.118
+      },
+      "frontal_thickness_pct": {
+        "mean": -6.682,
+        "sd": 8.574,
+        "median": -4.613
+      },
+      "temporal_thickness_pct": {
+        "mean": -11.421,
+        "sd": 9.928,
+        "median": -8.909
+      },
+      "parietal_thickness_pct": {
+        "mean": -4.13,
+        "sd": 3.638,
+        "median": -4.424
+      },
+      "occipital_thickness_pct": {
+        "mean": 2.698,
+        "sd": 4.017,
+        "median": 1.091
+      },
+      "fs_cortex_vol_pct": {
+        "mean": -11.796,
+        "sd": 16.795,
+        "median": -5.256
+      },
+      "ss_cortex_vol_pct": {
+        "mean": -1.836,
+        "sd": 2.26,
+        "median": -1.385
+      },
+      "surface_area_pct": {
+        "mean": -6.416,
+        "sd": 13.315,
+        "median": -1.556
+      },
+      "euler_delta": {
+        "mean": -103.833,
+        "sd": 145.403,
+        "median": -37.0
+      },
+      "holes_delta": {
+        "mean": 103.833,
+        "sd": 145.403,
+        "median": 37.0
+      }
+    },
+    "ghibli_motion3d_s046": {
+      "n_pairs": 6,
+      "mean_thickness_mm_delta": {
+        "mean": -0.115,
+        "sd": 0.021,
+        "median": -0.115
+      },
+      "mean_thickness_pct": {
+        "mean": -4.514,
+        "sd": 0.789,
+        "median": -4.449
+      },
+      "frontal_thickness_pct": {
+        "mean": -4.249,
+        "sd": 1.635,
+        "median": -4.212
+      },
+      "temporal_thickness_pct": {
+        "mean": -4.411,
+        "sd": 1.178,
+        "median": -4.61
+      },
+      "parietal_thickness_pct": {
+        "mean": -6.618,
+        "sd": 1.645,
+        "median": -6.618
+      },
+      "occipital_thickness_pct": {
+        "mean": -3.601,
+        "sd": 0.978,
+        "median": -3.768
+      },
+      "fs_cortex_vol_pct": {
+        "mean": -4.72,
+        "sd": 0.462,
+        "median": -4.676
+      },
+      "ss_cortex_vol_pct": {
+        "mean": -0.838,
+        "sd": 0.39,
+        "median": -0.83
+      },
+      "surface_area_pct": {
+        "mean": 1.702,
+        "sd": 0.783,
+        "median": 1.999
+      },
+      "euler_delta": {
+        "mean": -14.0,
+        "sd": 8.649,
+        "median": -14.0
+      },
+      "holes_delta": {
+        "mean": 14.0,
+        "sd": 8.649,
+        "median": 14.0
+      }
+    },
+    "ghibli_motion3d_s075": {
+      "n_pairs": 6,
+      "mean_thickness_mm_delta": {
+        "mean": -0.171,
+        "sd": 0.081,
+        "median": -0.167
+      },
+      "mean_thickness_pct": {
+        "mean": -6.664,
+        "sd": 2.992,
+        "median": -6.483
+      },
+      "frontal_thickness_pct": {
+        "mean": -5.528,
+        "sd": 3.711,
+        "median": -4.691
+      },
+      "temporal_thickness_pct": {
+        "mean": -13.487,
+        "sd": 3.427,
+        "median": -13.758
+      },
+      "parietal_thickness_pct": {
+        "mean": -7.961,
+        "sd": 4.23,
+        "median": -7.018
+      },
+      "occipital_thickness_pct": {
+        "mean": 8.798,
+        "sd": 6.2,
+        "median": 9.64
+      },
+      "fs_cortex_vol_pct": {
+        "mean": -13.982,
+        "sd": 3.443,
+        "median": -13.524
+      },
+      "ss_cortex_vol_pct": {
+        "mean": -2.227,
+        "sd": 0.714,
+        "median": -2.421
+      },
+      "surface_area_pct": {
+        "mean": -6.956,
+        "sd": 1.757,
+        "median": -6.902
+      },
+      "euler_delta": {
+        "mean": -99.5,
+        "sd": 25.042,
+        "median": -94.5
+      },
+      "holes_delta": {
+        "mean": 99.5,
+        "sd": 25.042,
+        "median": 94.5
+      }
+    }
+  },
+  "euler_number_correlations": {
+    "all_30": {
+      "n": 30,
+      "ghibli_cat_ncr": {
+        "rho": -0.2863,
+        "p": 0.1251389674478388,
+        "n": 30
+      },
+      "ghibli_cjv": {
+        "rho": -0.8087,
+        "p": 6.412266048453998e-08,
+        "n": 30
+      },
+      "ghibli_cnr": {
+        "rho": 0.7043,
+        "p": 1.4023485014469845e-05,
+        "n": 30
+      },
+      "ghibli_rpve_wm": {
+        "rho": -0.7152,
+        "p": 8.938059641695262e-06,
+        "n": 30
+      },
+      "ghibli_gibbs_ringing_index": {
+        "rho": -0.0619,
+        "p": 0.7452981119809856,
+        "n": 30
+      },
+      "ghibli_laplacian_var": {
+        "rho": 0.2057,
+        "p": 0.27554742167370866,
+        "n": 30
+      },
+      "ghibli_fwhm_avg": {
+        "rho": -0.1422,
+        "p": 0.453383829656546,
+        "n": 30
+      },
+      "synthseg_qc_mean": {
+        "rho": 0.4948,
+        "p": 0.005438051833322064,
+        "n": 30
+      },
+      "synthseg_qc_gm": {
+        "rho": 0.3294,
+        "p": 0.0754470658219885,
+        "n": 30
+      }
+    },
+    "real_mrart_18": {
+      "n": 18,
+      "ghibli_cat_ncr": {
+        "rho": -0.787,
+        "p": 0.00010659467558009664,
+        "n": 18
+      },
+      "ghibli_cjv": {
+        "rho": -0.7849,
+        "p": 0.00011435218489163891,
+        "n": 18
+      },
+      "ghibli_cnr": {
+        "rho": 0.696,
+        "p": 0.0013373879279971602,
+        "n": 18
+      },
+      "ghibli_rpve_wm": {
+        "rho": -0.7187,
+        "p": 0.000777824951890103,
+        "n": 18
+      },
+      "ghibli_gibbs_ringing_index": {
+        "rho": 0.272,
+        "p": 0.27492015087231164,
+        "n": 18
+      },
+      "ghibli_laplacian_var": {
+        "rho": -0.4891,
+        "p": 0.039389165449270194,
+        "n": 18
+      },
+      "ghibli_fwhm_avg": {
+        "rho": 0.5657,
+        "p": 0.014414990892873082,
+        "n": 18
+      },
+      "synthseg_qc_mean": {
+        "rho": 0.4705,
+        "p": 0.04876132078812753,
+        "n": 18
+      },
+      "synthseg_qc_gm": {
+        "rho": 0.1396,
+        "p": 0.580606312983854,
+        "n": 18
+      }
+    },
+    "ghibli_twins_18": {
+      "n": 18,
+      "ghibli_cat_ncr": {
+        "rho": -0.1517,
+        "p": 0.5479006675946313,
+        "n": 18
+      },
+      "ghibli_cjv": {
+        "rho": -0.8328,
+        "p": 1.790190142315921e-05,
+        "n": 18
+      },
+      "ghibli_cnr": {
+        "rho": 0.7399,
+        "p": 0.0004472657750928332,
+        "n": 18
+      },
+      "ghibli_rpve_wm": {
+        "rho": -0.6285,
+        "p": 0.005214699418213291,
+        "n": 18
+      },
+      "ghibli_gibbs_ringing_index": {
+        "rho": -0.2859,
+        "p": 0.2501695935454806,
+        "n": 18
+      },
+      "ghibli_laplacian_var": {
+        "rho": 0.808,
+        "p": 4.974862279747088e-05,
+        "n": 18
+      },
+      "ghibli_fwhm_avg": {
+        "rho": -0.7049,
+        "p": 0.0010886663167765575,
+        "n": 18
+      },
+      "synthseg_qc_mean": {
+        "rho": 0.3725,
+        "p": 0.12787268607330352,
+        "n": 18
+      },
+      "synthseg_qc_gm": {
+        "rho": 0.2859,
+        "p": 0.2501695935454806,
+        "n": 18
+      }
+    }
+  },
+  "real_mrart_motion_detection": {
+    "freesurfer_mean_euler": {
+      "spearman_rho_vs_score": -0.8805,
+      "p": 1.4268999427000433e-06,
+      "auc_score1_vs_23": 0.9583,
+      "auc_score1_vs_3": 1.0
+    },
+    "freesurfer_total_holes": {
+      "spearman_rho_vs_score": 0.8805,
+      "p": 1.4268999427000433e-06,
+      "auc_score1_vs_23": 0.9583,
+      "auc_score1_vs_3": 1.0
+    },
+    "freesurfer_mean_thickness_mm": {
+      "spearman_rho_vs_score": -0.4721,
+      "p": 0.04789230157730854,
+      "auc_score1_vs_23": 0.7639,
+      "auc_score1_vs_3": 0.7778
+    },
+    "ghibli_cat_ncr": {
+      "spearman_rho_vs_score": 0.8525,
+      "p": 7.02951891059852e-06,
+      "auc_score1_vs_23": 0.9722,
+      "auc_score1_vs_3": 1.0
+    },
+    "ghibli_cjv": {
+      "spearman_rho_vs_score": 0.8393,
+      "p": 1.3301406155044068e-05,
+      "auc_score1_vs_23": 0.9444,
+      "auc_score1_vs_3": 1.0
+    },
+    "ghibli_gibbs_ringing": {
+      "spearman_rho_vs_score": -0.4852,
+      "p": 0.041225241695517834,
+      "auc_score1_vs_23": 0.7917,
+      "auc_score1_vs_3": 0.8333
+    },
+    "synthseg_qc_mean": {
+      "spearman_rho_vs_score": -0.3803,
+      "p": 0.1194835785890498,
+      "auc_score1_vs_23": 0.6111,
+      "auc_score1_vs_3": 0.75
+    }
+  },
+  "figure": "benchmark_output/10d_priority2a_fastsurfer_audit/fig1_fastsurfer_audit.png"
+}

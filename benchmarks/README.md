@@ -551,3 +551,43 @@ Tracked in [`references/priority2b_distributional_harmonization.json`](reference
 ```bash
 uv run --no-sync python benchmarks/10a_priority2b_distributional_harmonization.py --device cuda --cvae-epochs 160
 ```
+
+---
+
+## Priority 2 — Track 2A Results: Containerized External Downstream Tools (`10b`–`10d`)
+
+All containerized pipelines run strictly sequentially on `/media/data/qc-studio/data/nipoppy/containers/` with bounded CPU/RAM/GPU budgets:
+
+1. **Track 2A-1 — Uniform Official `MRIQC 24.0.2` Cross-Cohort Audit (`10b_priority2a_uniform_mriqc24.py` → [`references/priority2a_uniform_mriqc24.json`](references/priority2a_uniform_mriqc24.json)):**
+   - **100% completion (`68/68` scans across `ABIDE-I` 34 T1w [1 pass + 1 fail per 17 sites], `IXI` 12 T1w, `OASIS-2` 10 T1w, `SPINS` 6 T1w + 6 BOLD):** `ghibli` runs **21.7× faster** on T1w (`5.55s` vs. `120.4s`) and **59.5× faster** on BOLD (`2.13s` vs. `126.6s`).
+   - **ABIDE-I MRIQC Version Drift (`0.9.x → 24.0.2`, `n = 34`):** `fber` flipped sign across MRIQC versions (`ρ = -0.644`), `qi_1` collapsed to `0.0` for all `62/62` T1w scans in MRIQC 24.0.2 (`AUC = 0.500`), and `cjv`/`cnr`/`snr` medians shifted ~2× (`cjv 0.375 → 0.631` vs. `ghibli 0.608`). `ghibli` aligns more closely with MRIQC 24.0.2 than MRIQC 0.9.x does on `cjv` (`0.868` vs. `0.798`), `inu_med` (`0.849` vs. `0.779`), `inu_range` (`0.880` vs. `0.822`), and `snr_csf` (`0.701` vs. `0.307`), while beating both on human-fail AUC (`rpve_gm 0.727`, `snr_csf 0.706`, `cjv 0.689`, `cnr 0.661`).
+   - **Cross-Cohort Parity:** Pooled T1w (`n = 62`) `wm2max ρ = 0.951`, `inu_med 0.885`, `cjv 0.883`, `cnr 0.814`, `inu_range 0.807`, `snr_total 0.773`; `OASIS-2` median `|ρ| = 0.812`; `SPINS` 6-scanner BOLD median **`|ρ| = 0.886`** (`efc 1.000`, `tsnr 0.943`, `gcor 0.943`, `gsr_y 0.943`, `fd_mean 0.886`).
+
+2. **Track 2A-2 — Official `SynthSeg 2.0` (`freesurfer_7.4.1.sif`) Downstream Volumetric & QC Audit (`10c_priority2a_synthseg_audit.py` → [`references/priority2a_synthseg_audit.json`](references/priority2a_synthseg_audit.json)):**
+   - **258/258 scans (`100%` completion across 5 batches: `IXI 60`, `OASIS-2 105`, `MR-ART 45`, `Motion3D twins 12`, `Stage 3A lesions 36`):**
+   - **Part A (`IXI`, `n = 60`):** `ghibli` lightweight volumetrics track `SynthSeg 2.0` closely (`eTIV ρ = 0.951`, `BPF 0.903`, `ventricles 0.875`, `cortex/GM 0.755`; aging `BPF vs. Age ρ = -0.780` vs. SynthSeg `-0.808`). Raw SynthSeg 99-ROI volumes still exhibit 3-vendor site leakage (`OOS RF Site AUC = 0.663`), eliminated by `ComBat`/`CovBat`/`BW-OT`/`Quantile+BW-OT` (`AUC = 0.212–0.358`) while improving `Age R²` (`0.724 → 0.763`) and `Sex AUC` (`0.879 → 0.937`).
+   - **Part B (`OASIS-2`, `n = 105`, `30` longitudinal CN/AD subjects):** SynthSeg hippocampal atrophy separates AD vs. CN (`d = -0.830`, `AUC = 0.698`), outperforming clinical `nWBV` (`d = -0.621`, `AUC = 0.631`); `ghibli` longitudinal `vol_bpf` slopes correlate `ρ = 0.653` (`p = 9.0e-5`) with SynthSeg `BPF` slopes.
+   - **Parts C & D — Devastating Double Dissociation in `SynthSeg --qc`:** `SynthSeg --qc` is nearly **blind to real clinical head motion** on `MR-ART` (`ρ = -0.159, p = 0.30`, `Score 1 vs 2+3 AUC = 0.542`, vs. `ghibli cat_ncr ρ = 0.876, AUC = 0.960 / 1.000`) even though motion induces real cortical/hippocampal pseudo-atrophy (`Real Score 3: -1.40%` cortex / `-1.74%` hipp; `ghibli Motion3D s=0.75: -2.23%` cortex, identical `ΔSynthSeg QC = -0.009`), while simultaneously being **heavily confounded by real brain pathology** (`ρ = -0.817` on chronic stroke `ARC`, `ρ = -0.783` on surgical resections `EPISURG`; pooled `ρ = -0.358, p = 0.032`).
+
+3. **Track 2A-3 — Official `FastSurfer` GPU (`fastsurfer_latest.sif`, CUDA 13.2) Cortical Thickness & FreeSurfer Surface `Euler Number` Audit (`10d_priority2a_fastsurfer_audit.py` → [`references/priority2a_fastsurfer_audit.json`](references/priority2a_fastsurfer_audit.json)):**
+   - **30/30 full GPU + `recon-surf` reconstructions (`100%` completion, `617.4s` median; `6` matched `MR-ART` subjects × Real Score 1/2/3 + `ghibli` PE-aligned `Motion3D` twins `s = 0.46, 0.75`):**
+   - **Reuter et al. (2015) Cortical Thinning & Topological Defect Parity:** Severe motion (`Real Score 1→3` vs. `ghibli s = 0.75`) produces matched cortical thinning (**`-5.46%` (`-0.141 mm`)** vs. **`-6.66%` (`-0.171 mm`)**), cortex volume loss (`-11.80%` vs. `-13.98%`), surface area shift (`-6.42%` vs. `-6.96%`), lobar profile (temporal thins most `-11.42%` vs. `-13.49%`; occipital thickens `+2.70%` vs. `+8.80%`), and FreeSurfer surface **Euler number Δ = `-103.8`** vs. **`-99.5`** (matching within 4%!). Surface reconstruction suffers **3×–6× stronger motion pseudo-atrophy** than deep volumetric `SynthSeg 2.0` (`-0.77%` to `-1.84%`) on the exact same 6 subjects.
+   - **Blind `ghibli` IQMs Match FreeSurfer Surface Euler Number 110× Faster:** Pooled `ghibli_cjv ↔ Euler ρ = -0.809` (`p = 6.4e-8`, vs. `SynthSeg --qc +0.495`); on real `MR-ART` (`n = 18`), 5.5-second `ghibli_cat_ncr` matches/exceeds 10-minute FreeSurfer `Euler` (`Score 1 vs 2+3 AUC = 0.972` vs. `0.958`, `Score 1 vs 3 = 1.000` for both; `SynthSeg --qc = 0.611 / 0.750`).
+
+---
+
+## Priority 2 — Track 2D Results: Dual-Index Scanner-Invariant Quality (`Q_abs` + `Q_rel`) (`10f_scanner_invariant_quality_index.py`)
+
+Tracked in [`references/priority2_scanner_invariant_quality_index.json`](references/priority2_scanner_invariant_quality_index.json), backed by `src/ghibli/iqm/quality_index.py`, CLI `ghibli qc-index`, and documented in [`docs/site_invariant_iqms.md`](../docs/site_invariant_iqms.md):
+
+- **Part A (Quality-to-Site Pareto Audit, 43 T1w + 23 BOLD + 18 DWI IQMs):** Top-4 "Golden Quadrant" T1w IQMs are all Tier-1 self-normalized (`cjv`, `rpve_wm`, `cnr`, `rpve_gm`), yet still carry `31–47%` clean scanner variance (`Tier 2` averages `67.4%`).
+- **Part B (`ABIDE-I` 17-Site Unseen-Site LOSO, `n = 1,101`):** Dropping Tier-2 scanner-locked IQMs + adding the convex clean between-site penalty (`wᵀ Σ_site w`, `λ_site = 5`) boosts unseen-site pooled AUC from **`0.6848` (`All-43 Raw`) → `0.7604` (`Q_abs`, zero target-site scans!)** and **`0.7680` (`Dual-Index Q_abs + Q_rel`)**, beating all oracle harmonized-IQM baselines (`ComBat 0.679`, `CovBat 0.674`, `BW-OT 0.652`, `W-BLR 0.687`) while cutting cross-site FPR SD by 30% (`0.333 → 0.234`).
+- **Parts C & D (Zero-Shot External Audit & Whole-Site Failure Stress Test):** On unseen 3-vendor `IXI`, `Tier-1 Q_abs (+Age Inv)` cuts vendor variance **4.7× (`η²: 0.497 → 0.106`)** while achieving zero-shot `MR-ART` `Score 1 vs 3 AUC = 0.950–0.958` and low Stage 3A lesion confounding (`|ρ| = 0.217`). On **whole-site hardware/protocol failure**, every site-harmonized method collapses to coin-flip (**`Q_rel 0.494`, `ComBat 0.503`, `CovBat 0.498`, `BW-OT 0.507`, `W-BLR 0.552`**), whereas **`Q_abs` catches the degraded site at `AUC = 0.820`**—while `(Q_abs, Q_rel_pct)` catches **both** transient artifacts (`0.940`) and whole-site failures (`0.820`).
+- **Part E (Non-Circular Full-Circle Injected-Artifact & `FastSurfer` Calibration):** `Q_abs` correlates `ρ = +0.823` with FreeSurfer surface `Euler number`, and paired `ΔQ_abs` tracks **`ΔCortical Thickness (%)` (`ρ = +0.880`)** and **`ΔEuler` (`ρ = +0.856`)** (**`-1.48%` cortical thinning and `-36.9` surface Euler defects per 10-point `Q_abs` drop**). Across 5 multi-vendor injected artifact ramps (`s = 0.0 → 0.9`), destructive artifacts (`RicianNoise`, `Ghosting3D`, `Motion3D`) drive large `Q_abs` drops (`-36.2`, `-30.0`, `-21.4` pts) while subtle Tier-2 shifts (`BiasField`, `GibbsRinging`) are caught cleanly by exact $\chi^2_p$ `Q_rel_pct` (`ρ = -0.821`, `-0.842`) with accurate diagnostic `top3_culprits`.
+
+```bash
+uv run --no-sync python benchmarks/10b_priority2a_uniform_mriqc24.py --nprocs 8 --omp-nthreads 4 --mem-gb 20
+uv run --no-sync python benchmarks/10c_priority2a_synthseg_audit.py --threads 6
+uv run --no-sync python benchmarks/10d_priority2a_fastsurfer_audit.py --n-subjects 6 --threads 8
+uv run --no-sync python benchmarks/10f_scanner_invariant_quality_index.py
+```

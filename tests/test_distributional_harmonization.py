@@ -9,6 +9,7 @@ from ghibli.harmonization.distributional import (
     fit_transform_adversarial_cvae_split,
     fit_transform_bures_wasserstein_ot_split,
     fit_transform_combat_gam_split,
+    fit_transform_longitudinal_bw_ot_split,
     fit_transform_longitudinal_combat_split,
     fit_transform_quantile_barycenter_split,
 )
@@ -136,3 +137,39 @@ def test_bw_ot_matches_site_covariances_and_combat_gam_preserves_nonlinear_age()
     ss_tot = float(np.sum((te_gam["f2"] - float(te_gam["f2"].mean())) ** 2))
     quad_r2 = 1.0 - ss_res / max(ss_tot, 1e-8)
     assert quad_r2 > 0.30
+
+
+def test_longitudinal_bw_ot_strict_oos_preserves_subject_identity_and_covariance() -> None:
+    df = _make_nongaussian_multisite_df(n_per_site=60, seed=31)
+    cols = ["f0", "f1", "f2", "f3"]
+    # Returning-subject split: train on SiteA+SiteB, test on SiteC (same subjects!) + strict OOS isolation check
+    tr = df[df["site_id"].isin(["SiteA", "SiteB"])].reset_index(drop=True)
+    # Include half of SiteC in train so SiteC map is learned on train_df only, test on held-out half of SiteC
+    c_df = df[df["site_id"] == "SiteC"].reset_index(drop=True)
+    tr_full = pd.concat([tr, c_df.iloc[:30]], ignore_index=True)
+    te_full = c_df.iloc[30:].reset_index(drop=True)
+    te_perturbed = te_full.copy()
+    te_perturbed[cols] = te_perturbed[cols] * 8.0 + 500.0
+
+    tr1, te1 = fit_transform_longitudinal_bw_ot_split(
+        tr_full, te_full, cols, subject_col="subject", covar_cols=["age"], quantile_pre=True
+    )
+    tr2, _ = fit_transform_longitudinal_bw_ot_split(
+        tr_full, te_perturbed, cols, subject_col="subject", covar_cols=["age"], quantile_pre=True
+    )
+    # 1. Zero test-to-train leakage
+    np.testing.assert_allclose(tr1[cols].to_numpy(), tr2[cols].to_numpy(), atol=1e-5)
+
+    # 2. Returning-subject cross-scanner alignment beats raw SiteC vs SiteA correlation
+    a_ref = tr1[tr1["site_id"] == "SiteA"].set_index("subject").loc[te1["subject"], cols].to_numpy()
+    raw_err = float(np.mean(np.abs(te_full[cols].to_numpy() - df[df["site_id"] == "SiteA"].set_index("subject").loc[te_full["subject"], cols].to_numpy())))
+    harm_err = float(np.mean(np.abs(te1[cols].to_numpy() - a_ref)))
+    assert harm_err < raw_err * 0.65
+
+    # 3. Unseen brand-new subject (not in train_df) still receives finite harmonized outputs (u_hat = 0)
+    unseen = te_full.head(5).copy()
+    unseen["subject"] = [f"unseen-{i}" for i in range(5)]
+    _, te_unseen = fit_transform_longitudinal_bw_ot_split(
+        tr_full, unseen, cols, subject_col="subject", covar_cols=["age"], quantile_pre=False
+    )
+    assert np.all(np.isfinite(te_unseen[cols].to_numpy()))

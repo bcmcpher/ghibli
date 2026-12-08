@@ -13,6 +13,7 @@ from ghibli.iqm.quality_index import (
     SiteRelativeQualityCalibrator,
     aggregate_federated_moments,
     classify_dual_quality,
+    compute_longitudinal_qc_deltas,
     compute_site_moments,
     fit_federated_b_abs,
     load_default_t1w_q_abs_model,
@@ -221,3 +222,108 @@ def test_scanner_invariant_regressor_b_abs_and_federated_exact_equivalence() -> 
     np.testing.assert_allclose(m_fed.weights_, m_inv.weights_, atol=1e-6)
     np.testing.assert_allclose(m_fed.bias_, m_inv.bias_, atol=1e-6)
     np.testing.assert_allclose(m_fed.predict(unseen), m_inv.predict(unseen), atol=1e-6)
+
+
+def test_longitudinal_q_rel_subject_clustering_and_delta_qc_and_velocity() -> None:
+    rng = np.random.default_rng(55)
+    # 1. Subject-clustered Q_rel guardrail: 15 subjects x 4 closely correlated visits = 60 rows
+    rows = []
+    for s_i in range(15):
+        base = rng.normal(0.0, 1.0, size=4)
+        for v_i in range(4):
+            obs = base + rng.normal(0.0, 0.15, size=4)
+            rows.append(
+                {
+                    "site": "Site1",
+                    "subject": f"sub-{s_i:02d}",
+                    "visit": v_i,
+                    "iqm_cjv": 0.50 + 0.05 * obs[0],
+                    "iqm_cnr": 2.20 + 0.25 * obs[1],
+                    "iqm_cat_ncr": 0.10 + 0.02 * obs[2],
+                    "iqm_rpve_wm": 0.35 + 0.04 * obs[3],
+                }
+            )
+    tr_long = pd.DataFrame(rows)
+    feats = ["iqm_cjv", "iqm_cnr", "iqm_cat_ncr", "iqm_rpve_wm"]
+
+    # Held-out brand-new subjects from the exact same site distribution
+    new_rows = []
+    for s_i in range(40):
+        obs = rng.normal(0.0, 1.0, size=4) + rng.normal(0.0, 0.15, size=4)
+        new_rows.append(
+            {
+                "site": "Site1",
+                "subject": f"new-{s_i:02d}",
+                "visit": 0,
+                "iqm_cjv": 0.50 + 0.05 * obs[0],
+                "iqm_cnr": 2.20 + 0.25 * obs[1],
+                "iqm_cat_ncr": 0.10 + 0.02 * obs[2],
+                "iqm_rpve_wm": 0.35 + 0.04 * obs[3],
+            }
+        )
+    te_new = pd.DataFrame(new_rows)
+    cal_clust = SiteRelativeQualityCalibrator(min_site_n=8).fit(
+        tr_long, feats, site_col="site", subject_col="subject", time_col="visit"
+    )
+    sc_clust = cal_clust.transform(te_new, site_col="site")
+    assert np.all(np.isfinite(sc_clust["q_rel_pct"].to_numpy()))
+
+    # 2. Longitudinal ΔQ_abs & q_rel_delta_pct catch a degraded follow-up visit
+    tr_long_deg = tr_long.copy()
+    # Degrade visit 3 of sub-00 sharply (motion spike)
+    bad_mask = (tr_long_deg["subject"] == "sub-00") & (tr_long_deg["visit"] == 3)
+    tr_long_deg.loc[bad_mask, "iqm_cjv"] = 0.95
+    tr_long_deg.loc[bad_mask, "iqm_cnr"] = 1.05
+    tr_long_deg.loc[bad_mask, "iqm_rpve_wm"] = 0.62
+
+    scored_long, _ = score_quality_table(
+        tr_long_deg,
+        site_col="site",
+        subject_col="subject",
+        time_col="visit",
+        min_site_n=8,
+        longitudinal_drop_thresh=-10.0,
+    )
+    assert {"delta_q_abs_base", "delta_q_abs_prev", "q_rel_delta_pct", "longitudinal_qc_drop"}.issubset(
+        scored_long.columns
+    )
+    bad_row = scored_long.loc[bad_mask].iloc[0]
+    assert bool(bad_row["longitudinal_qc_drop"]) is True
+    assert float(bad_row["delta_q_abs_base"]) < -15.0
+    assert float(bad_row["q_rel_delta_pct"]) < 5.0
+    # Clean follow-ups should mostly NOT trigger longitudinal_qc_drop
+    clean_fu = scored_long[(scored_long["visit"] > 0) & (~bad_mask)]
+    assert float(clean_fu["longitudinal_qc_drop"].mean()) < 0.10
+
+    # Direct helper check
+    deltas_only = compute_longitudinal_qc_deltas(
+        scored_long, subject_col="subject", time_col="visit", feature_cols=feats
+    )
+    assert bool(deltas_only.loc[bad_mask, "longitudinal_qc_drop"].iloc[0]) is True
+
+    # 3. ScannerInvariantRegressor.predict_velocity tracks accelerated aging cleanly
+    ba_df = _make_multisite_brain_age_toy(seed=19)
+    ba_feats = ["roi_bio1", "roi_bio2", "roi_site1", "roi_site2"]
+    reg = ScannerInvariantRegressor(lambda_ridge=0.1, lambda_site=10.0).fit(
+        ba_df, ba_feats, ba_df["age"].to_numpy(), site_col="site"
+    )
+    # 2 subjects over 4 years: normal aging (+1 yr/yr) vs accelerated aging (+2.5 yr/yr)
+    vel_rows = []
+    for subj, rate in [("normal", 1.0), ("accel", 2.5)]:
+        for t_yr in (0.0, 2.0, 4.0):
+            eff_age = 60.0 + rate * t_yr
+            a_std = (eff_age - 50.0) / 15.0
+            vel_rows.append(
+                {
+                    "subject": subj,
+                    "year": t_yr,
+                    "roi_bio1": -0.9 * a_std,
+                    "roi_bio2": -0.7 * a_std,
+                    "roi_site1": -0.3 * a_std,
+                    "roi_site2": -0.3 * a_std,
+                }
+            )
+    vel_out = reg.predict_velocity(pd.DataFrame(vel_rows), subject_col="subject", time_col="year")
+    v_norm = float(vel_out.loc[2, "b_abs_velocity"])
+    v_accel = float(vel_out.loc[5, "b_abs_velocity"])
+    assert v_accel > v_norm * 1.8

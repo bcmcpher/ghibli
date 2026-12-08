@@ -552,20 +552,37 @@ class SiteRelativeQualityCalibrator:
         feature_cols: list[str],
         site_col: str,
         covar_cols: list[str] | None = None,
+        *,
+        subject_col: str | None = None,
+        time_col: str | None = None,
     ) -> SiteRelativeQualityCalibrator:
-        """Fit per-site robust normative calibration models with arbitrary covariates."""
+        """Fit per-site robust normative calibration models with arbitrary covariates.
+
+        When `subject_col` is provided on longitudinal / repeated-measures cohorts, fits
+        each site's cross-sectional normative covariance using one baseline observation
+        per unique subject (ordered by `time_col` when supplied) so repeated visits do not
+        artificially shrink between-subject variance and inflate false-positive rates on
+        new subjects.
+        """
         self.feature_cols = list(feature_cols)
         self.covar_cols = [c for c in (covar_cols or []) if c in df.columns]
-        X_all = df[self.feature_cols].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=np.float64)
+
+        fit_df = df
+        if subject_col is not None and subject_col in df.columns:
+            if time_col is not None and time_col in df.columns:
+                fit_df = df.sort_values([site_col, subject_col, time_col], kind="mergesort")
+            fit_df = fit_df.drop_duplicates(subset=[site_col, subject_col], keep="first")
+
+        X_all = fit_df[self.feature_cols].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=np.float64)
         C_all = (
-            df[self.covar_cols].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=np.float64)
+            fit_df[self.covar_cols].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=np.float64)
             if self.covar_cols
             else None
         )
         self.global_params_ = self._fit_group(X_all, C_all)
         self.site_params_ = {}
 
-        sites = df[site_col].astype(str).to_numpy()
+        sites = fit_df[site_col].astype(str).to_numpy()
         for s in np.unique(sites):
             m = sites == s
             if int(m.sum()) >= self.min_site_n:
@@ -898,10 +915,13 @@ def score_quality_table(
     participants_tsv: str | Path | None = None,
     site_col: str | None = None,
     covar_cols: list[str] | None = None,
+    subject_col: str | None = None,
+    time_col: str | None = None,
     q_abs_model: ScannerInvariantQualityModel | None = None,
     min_site_n: int = 8,
     q_abs_thresh: float = 50.0,
     q_rel_pct_thresh: float = 10.0,
+    longitudinal_drop_thresh: float = -10.0,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Compute dual-index `(Q_abs, Q_rel)` scores & per-IQM Z-scores on an extracted IQM table.
 
@@ -986,7 +1006,12 @@ def score_quality_table(
         elig_mask = sub_df["site"].isin(eligible_sites)
         elig_df = sub_df.loc[elig_mask]
         cal = SiteRelativeQualityCalibrator(min_site_n=min_site_n).fit(
-            elig_df, mod_iqms, site_col="site", covar_cols=eff_covars or None
+            elig_df,
+            mod_iqms,
+            site_col="site",
+            covar_cols=eff_covars or None,
+            subject_col=subject_col,
+            time_col=time_col,
         )
         rel_out = cal.transform(elig_df, site_col="site", return_components=True)
         assert isinstance(rel_out, tuple)
@@ -1020,6 +1045,19 @@ def score_quality_table(
             df.loc[rel_only, "q_rel_pct"].to_numpy() >= q_rel_pct_thresh, "pass_rel_only", "outlier_rel_only"
         )
     df["quadrant"] = quads
+
+    # Optional longitudinal within-subject deltas (when repeated visits exist for subject_col)
+    if subject_col is not None and subject_col in df.columns and df[subject_col].duplicated().any():
+        long_deltas = compute_longitudinal_qc_deltas(
+            df,
+            subject_col=subject_col,
+            time_col=time_col,
+            feature_cols=iqm_cols,
+            q_abs_col="q_abs",
+            drop_thresh=longitudinal_drop_thresh,
+        )
+        for col_name in long_deltas.columns:
+            df[col_name] = long_deltas[col_name].to_numpy()
 
     # Drop temporary encoded covariate helper cols
     tmp_covs = [c for c in df.columns if c.startswith("_cov_")]
@@ -1217,6 +1255,43 @@ class ScannerInvariantRegressor:
         """Return signed gap `B_abs - y_true` (e.g., Brain-Age Gap in years)."""
         return self.predict(df) - np.asarray(y_true, dtype=np.float64).ravel()
 
+    def predict_velocity(
+        self,
+        df: pd.DataFrame,
+        *,
+        subject_col: str = "subject",
+        time_col: str = "time",
+    ) -> pd.DataFrame:
+        """Compute cross-sectional `b_abs` plus longitudinal within-subject `b_abs_velocity` (ΔB_abs / Δt)."""
+        preds = self.predict(df)
+        out = pd.DataFrame(
+            {
+                "b_abs": preds,
+                "b_abs_delta_base": np.nan,
+                "b_abs_velocity": np.nan,
+            },
+            index=df.index,
+        )
+        if subject_col not in df.columns or time_col not in df.columns:
+            return out
+
+        times = pd.to_numeric(df[time_col], errors="coerce").to_numpy(dtype=np.float64)
+        subjs = df[subject_col].astype(str).to_numpy()
+        for s in np.unique(subjs):
+            idx = np.where(subjs == s)[0]
+            if len(idx) < 2:
+                continue
+            order = idx[np.argsort(times[idx], kind="mergesort")]
+            t0 = times[order[0]]
+            p0 = preds[order[0]]
+            for pos in order:
+                dt = times[pos] - t0
+                dp = preds[pos] - p0
+                out.iloc[pos, out.columns.get_loc("b_abs_delta_base")] = dp
+                if np.isfinite(dt) and abs(dt) > 1e-6:
+                    out.iloc[pos, out.columns.get_loc("b_abs_velocity")] = dp / dt
+        return out
+
     def to_preset_dict(self) -> dict[str, Any]:
         """Serialize compact model parameters (~2 KB JSON) for federated / CLI deployment."""
         if self.center_ is None or self.scale_ is None or self.weights_ is None:
@@ -1404,3 +1479,101 @@ def fit_federated_b_abs(
     model.bias_ = float(agg["y_mean"])
     model.sigma_site_ = agg["sigma_site"]
     return model
+
+
+def compute_longitudinal_qc_deltas(
+    df: pd.DataFrame,
+    *,
+    subject_col: str = "subject",
+    time_col: str | None = None,
+    feature_cols: list[str] | None = None,
+    q_abs_col: str = "q_abs",
+    drop_thresh: float = -10.0,
+) -> pd.DataFrame:
+    """Compute within-subject longitudinal QC deltas (`delta_q_abs_base`, `delta_q_abs_prev`, `q_rel_delta_pct`).
+
+    Anchors `longitudinal_qc_drop` by default at `ΔQ_abs <= -10.0` pts (~1.48% artificial
+    FastSurfer cortical thinning and ~37 surface Euler defects in Track 2D calibration).
+    When `feature_cols` are present and >= 8 longitudinal follow-up transitions exist,
+    also computes exact chi-squared survival percentiles (`q_rel_delta_pct`) on the
+    within-subject `ΔIQM` vectors using Ledoit-Wolf shrinkage covariance.
+    """
+    n = len(df)
+    out = pd.DataFrame(
+        {
+            "delta_q_abs_base": np.full(n, np.nan, dtype=np.float64),
+            "delta_q_abs_prev": np.full(n, np.nan, dtype=np.float64),
+            "q_rel_delta_pct": np.full(n, np.nan, dtype=np.float64),
+            "longitudinal_qc_drop": np.zeros(n, dtype=bool),
+        },
+        index=df.index,
+    )
+    if subject_col not in df.columns or n < 2:
+        return out
+
+    subjs = df[subject_col].astype(str).to_numpy()
+    if time_col is not None and time_col in df.columns:
+        t_num = pd.to_numeric(df[time_col], errors="coerce").to_numpy(dtype=np.float64)
+        use_num_t = bool(np.isfinite(t_num).all())
+    else:
+        t_num = np.arange(n, dtype=np.float64)
+        use_num_t = True
+
+    q_vals = (
+        pd.to_numeric(df[q_abs_col], errors="coerce").to_numpy(dtype=np.float64)
+        if q_abs_col in df.columns
+        else np.full(n, np.nan, dtype=np.float64)
+    )
+
+    feats = [c for c in (feature_cols or []) if c in df.columns]
+    X_mat = (
+        df[feats].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=np.float64)
+        if feats
+        else None
+    )
+
+    followup_positions: list[int] = []
+    delta_rows: list[np.ndarray] = []
+
+    for s in np.unique(subjs):
+        pos = np.where(subjs == s)[0]
+        if len(pos) < 2:
+            continue
+        if use_num_t:
+            order = pos[np.argsort(t_num[pos], kind="mergesort")]
+        else:
+            assert time_col is not None
+            order = pos[np.argsort(df[time_col].astype(str).to_numpy()[pos], kind="mergesort")]
+        base_pos = int(order[0])
+        out.iloc[base_pos, out.columns.get_loc("delta_q_abs_base")] = 0.0
+        out.iloc[base_pos, out.columns.get_loc("delta_q_abs_prev")] = 0.0
+        for k in range(1, len(order)):
+            cur = int(order[k])
+            prv = int(order[k - 1])
+            d_base = float(q_vals[cur] - q_vals[base_pos]) if np.isfinite(q_vals[cur]) and np.isfinite(q_vals[base_pos]) else np.nan
+            d_prev = float(q_vals[cur] - q_vals[prv]) if np.isfinite(q_vals[cur]) and np.isfinite(q_vals[prv]) else np.nan
+            out.iloc[cur, out.columns.get_loc("delta_q_abs_base")] = round(d_base, 2) if np.isfinite(d_base) else np.nan
+            out.iloc[cur, out.columns.get_loc("delta_q_abs_prev")] = round(d_prev, 2) if np.isfinite(d_prev) else np.nan
+            is_drop = bool(
+                (np.isfinite(d_base) and d_base <= drop_thresh)
+                or (np.isfinite(d_prev) and d_prev <= drop_thresh)
+            )
+            out.iloc[cur, out.columns.get_loc("longitudinal_qc_drop")] = is_drop
+            if X_mat is not None:
+                dx = X_mat[cur] - X_mat[base_pos]
+                if np.all(np.isfinite(dx)):
+                    followup_positions.append(cur)
+                    delta_rows.append(dx)
+
+    if len(delta_rows) >= 8 and feats:
+        D = np.vstack(delta_rows)
+        med, scale = _robust_standardize_fit(D)
+        Zd = _robust_standardize_transform(D, med, scale, clip_z=6.0)
+        lw = LedoitWolf().fit(Zd)
+        d2 = np.maximum(np.sum(Zd * (Zd @ lw.precision_), axis=1), 0.0)
+        pcts = 100.0 * chi2.sf(d2, df=max(Zd.shape[1], 1))
+        col_i = out.columns.get_loc("q_rel_delta_pct")
+        for p_idx, pct in zip(followup_positions, pcts, strict=False):
+            out.iloc[p_idx, col_i] = round(float(pct), 2)
+
+    return out

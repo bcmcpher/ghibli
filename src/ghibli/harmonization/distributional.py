@@ -554,6 +554,62 @@ def _fit_bures_wasserstein_maps(
     return (np.asarray(bary_mean, dtype=np.float64), maps)
 
 
+def _fit_longitudinal_lme_effects(
+    z_tr: np.ndarray,
+    sites_tr: np.ndarray,
+    subjs_tr: np.ndarray,
+    c_tr: np.ndarray | None,
+) -> tuple[np.ndarray, dict[str, int], np.ndarray]:
+    """Fit leakage-free adaptive ridge-BLUP subject random intercepts and covariate slopes on train_df."""
+    uniq_sites = sorted(np.unique(sites_tr).tolist())
+    site_to_idx = {s: i for i, s in enumerate(uniq_sites)}
+    uniq_subjs = sorted(np.unique(subjs_tr).tolist())
+    subj_to_idx = {u: i for i, u in enumerate(uniq_subjs)}
+
+    n_tr, n_p = z_tr.shape
+    s_mat = np.zeros((n_tr, len(uniq_sites)), dtype=np.float64)
+    for i, s in enumerate(sites_tr):
+        s_mat[i, site_to_idx[s]] = 1.0
+
+    u_mat = np.zeros((n_tr, len(uniq_subjs)), dtype=np.float64)
+    for i, u in enumerate(subjs_tr):
+        u_mat[i, subj_to_idx[u]] = 1.0
+
+    n_s = s_mat.shape[1]
+    n_c = c_tr.shape[1] if c_tr is not None else 0
+    n_u = u_mat.shape[1]
+    design = np.hstack([s_mat, c_tr, u_mat]) if c_tr is not None else np.hstack([s_mat, u_mat])
+
+    lambda_u = np.full(n_p, 1.0, dtype=np.float64)
+    gamma_hat = np.zeros((n_s, n_p), dtype=np.float64)
+    beta_hat = np.zeros((n_c, n_p), dtype=np.float64)
+    u_hat = np.zeros((n_u, n_p), dtype=np.float64)
+
+    xtx = design.T @ design
+    xty = design.T @ z_tr
+    for _ in range(2):
+        for j in range(n_p):
+            reg = np.zeros(n_s + n_c + n_u, dtype=np.float64)
+            reg[:n_s] = 1e-4
+            if n_c > 0:
+                reg[n_s : n_s + n_c] = 1e-3
+            reg[n_s + n_c :] = float(np.clip(lambda_u[j], 0.1, 50.0))
+            sol = np.linalg.solve(xtx + np.diag(reg), xty[:, j])
+            gamma_hat[:, j] = sol[:n_s]
+            if n_c > 0:
+                beta_hat[:, j] = sol[n_s : n_s + n_c]
+            u_hat[:, j] = sol[n_s + n_c :]
+        counts_s = np.sum(s_mat, axis=0)[:, None]
+        g_mean = np.sum(gamma_hat * counts_s, axis=0, keepdims=True) / max(float(n_tr), 1.0)
+        gamma_hat = gamma_hat - g_mean
+        resid_tr = z_tr - s_mat @ gamma_hat - u_mat @ u_hat - (c_tr @ beta_hat if c_tr is not None else 0.0)
+        var_e = np.var(resid_tr, axis=0) + 1e-4
+        var_u = np.var(u_hat, axis=0) + 1e-4
+        lambda_u = var_e / var_u
+
+    return (beta_hat, subj_to_idx, u_hat)
+
+
 def fit_transform_bures_wasserstein_ot_split(
     train_df: pd.DataFrame,
     test_df: pd.DataFrame,
@@ -562,6 +618,7 @@ def fit_transform_bures_wasserstein_ot_split(
     covar_cols: list[str] | None = None,
     spline_cols: list[str] | None = None,
     *,
+    subject_col: str | None = None,
     quantile_pre: bool = False,
     n_quantiles: int = 101,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -570,6 +627,11 @@ def fit_transform_bures_wasserstein_ot_split(
     When `quantile_pre=True`, first aligns marginal non-Gaussian site CDFs onto the 1D
     Wasserstein quantile barycenter and then aligns full multivariate covariance via
     Bures-Wasserstein OT (Gaussian-copula OT).
+
+    When `subject_col` is provided (Longitudinal BW-OT / Longitudinal Quantile + BW-OT),
+    estimates Empirical-Bayes shrunk subject random intercepts strictly on `train_df`,
+    transports only the visit-level site residuals, and adds each returning subject's
+    intercept back (unseen test subjects receive zero intercept for strict OOS isolation).
     """
     x_tr = train_df[feature_cols].to_numpy(dtype=np.float64)
     x_te = test_df[feature_cols].to_numpy(dtype=np.float64)
@@ -577,8 +639,34 @@ def fit_transform_bures_wasserstein_ot_split(
     sites_te = test_df[site_col].astype(str).to_numpy()
 
     c_tr, c_te = _extract_covariate_matrix(train_df, test_df, covar_cols, spline_cols=spline_cols)
-    resid_tr, beta = _fit_covariate_effects(x_tr, sites_tr, c_tr)
-    resid_te = x_te - (c_te @ beta if (c_te is not None and beta is not None) else 0.0)
+
+    use_long = subject_col is not None and subject_col in train_df.columns and subject_col in test_df.columns
+    if use_long:
+        assert subject_col is not None
+        subjs_tr = train_df[subject_col].astype(str).to_numpy()
+        subjs_te = test_df[subject_col].astype(str).to_numpy()
+        mu_g = np.mean(x_tr, axis=0)
+        sd_g = np.std(x_tr, axis=0)
+        sd_g = np.where(sd_g > _EPS, sd_g, 1.0)
+        z0_tr = (x_tr - mu_g) / sd_g
+        z0_te = (x_te - mu_g) / sd_g
+
+        beta_lme, subj_to_idx, u_hat = _fit_longitudinal_lme_effects(z0_tr, sites_tr, subjs_tr, c_tr)
+        cov_tr_eff = c_tr @ beta_lme if (c_tr is not None and beta_lme.shape[0] > 0) else np.zeros_like(z0_tr)
+        cov_te_eff = c_te @ beta_lme if (c_te is not None and beta_lme.shape[0] > 0) else np.zeros_like(z0_te)
+        u_tr_eff = np.zeros_like(z0_tr)
+        for i, u in enumerate(subjs_tr):
+            u_tr_eff[i] = u_hat[subj_to_idx[u]]
+        u_te_eff = np.zeros_like(z0_te)
+        for i, u in enumerate(subjs_te):
+            if u in subj_to_idx:
+                u_te_eff[i] = u_hat[subj_to_idx[u]]
+
+        resid_tr = z0_tr - cov_tr_eff - u_tr_eff
+        resid_te = z0_te - cov_te_eff - u_te_eff
+    else:
+        resid_tr, beta = _fit_covariate_effects(x_tr, sites_tr, c_tr)
+        resid_te = x_te - (c_te @ beta if (c_te is not None and beta is not None) else 0.0)
 
     if quantile_pre:
         bary_kn, site_kn = _fit_quantile_maps(resid_tr, sites_tr, n_quantiles=n_quantiles)
@@ -602,10 +690,14 @@ def fit_transform_bures_wasserstein_ot_split(
     harm_tr = _apply_ot(z_tr, sites_tr)
     harm_te = _apply_ot(z_te, sites_te)
 
-    if c_tr is not None and beta is not None:
-        harm_tr = harm_tr + c_tr @ beta
-    if c_te is not None and beta is not None:
-        harm_te = harm_te + c_te @ beta
+    if use_long:
+        harm_tr = (harm_tr + cov_tr_eff + u_tr_eff) * sd_g + mu_g
+        harm_te = (harm_te + cov_te_eff + u_te_eff) * sd_g + mu_g
+    else:
+        if c_tr is not None and beta is not None:
+            harm_tr = harm_tr + c_tr @ beta
+        if c_te is not None and beta is not None:
+            harm_te = harm_te + c_te @ beta
 
     tr_out = train_df.copy()
     te_out = test_df.copy()
@@ -621,9 +713,10 @@ def harmonize_bures_wasserstein_ot(
     covar_cols: list[str] | None = None,
     spline_cols: list[str] | None = None,
     *,
+    subject_col: str | None = None,
     quantile_pre: bool = False,
 ) -> pd.DataFrame:
-    """Pooled Bures-Wasserstein Optimal Transport harmonization."""
+    """Pooled Bures-Wasserstein Optimal Transport harmonization (optional longitudinal + quantile pre-step)."""
     tr_out, _ = fit_transform_bures_wasserstein_ot_split(
         df,
         df,
@@ -631,9 +724,58 @@ def harmonize_bures_wasserstein_ot(
         site_col=site_col,
         covar_cols=covar_cols,
         spline_cols=spline_cols,
+        subject_col=subject_col,
         quantile_pre=quantile_pre,
     )
     return tr_out
+
+
+def fit_transform_longitudinal_bw_ot_split(
+    train_df: pd.DataFrame,
+    test_df: pd.DataFrame,
+    feature_cols: list[str],
+    site_col: str = "site_id",
+    subject_col: str = "subject",
+    covar_cols: list[str] | None = None,
+    spline_cols: list[str] | None = None,
+    *,
+    quantile_pre: bool = False,
+    n_quantiles: int = 101,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Convenience wrapper for Longitudinal Ledoit-Wolf BW-OT (or Longitudinal Quantile + BW-OT)."""
+    return fit_transform_bures_wasserstein_ot_split(
+        train_df,
+        test_df,
+        feature_cols,
+        site_col=site_col,
+        covar_cols=covar_cols,
+        spline_cols=spline_cols,
+        subject_col=subject_col,
+        quantile_pre=quantile_pre,
+        n_quantiles=n_quantiles,
+    )
+
+
+def harmonize_longitudinal_bw_ot(
+    df: pd.DataFrame,
+    feature_cols: list[str],
+    site_col: str = "site_id",
+    subject_col: str = "subject",
+    covar_cols: list[str] | None = None,
+    spline_cols: list[str] | None = None,
+    *,
+    quantile_pre: bool = False,
+) -> pd.DataFrame:
+    """Pooled Longitudinal Ledoit-Wolf BW-OT (or Longitudinal Quantile + BW-OT)."""
+    return harmonize_bures_wasserstein_ot(
+        df,
+        feature_cols,
+        site_col=site_col,
+        covar_cols=covar_cols,
+        spline_cols=spline_cols,
+        subject_col=subject_col,
+        quantile_pre=quantile_pre,
+    )
 
 
 # ---------------------------------------------------------------------------

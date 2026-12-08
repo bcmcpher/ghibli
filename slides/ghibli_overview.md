@@ -193,6 +193,25 @@ Highlight the practical simplicity for end users: Q_abs works immediately on a s
 
 ---
 
+# Act 4: Is This Just `ComBat` at a Different Step?
+
+**No.** Only `Q_rel` is a single-site statistical cousin of `ComBat`/`CovBat`; **`Q_abs` never shifts or centers scans by site.**
+
+| Aspect | `ComBat` / `CovBat` | `Q_rel_pct` *(Local)* | `Q_abs` *(Absolute)* |
+| :--- | :--- | :--- | :--- |
+| **Mechanism** | Post-hoc batch subtraction to pooled grand mean/var | Single-site covariate regression + Ledoit-Wolf Mahalanobis | Fixed **site-invariant projection** learned at training time ($\mathbf{w}^\top\mathbf{\Sigma}_{\text{site}}\mathbf{w}$) |
+| **Needs `site` at test time?** | Yes (multi-site pool) | Yes (`n ≥ 8–15`, 1 site only) | **No** (1 scan, unseen scanner) |
+| **Transient artifact AUC** | `0.861` / `0.866` | **`0.940`** | `0.868` |
+| **Whole-site failure AUC** | **`0.503` / `0.498` (blind)** | **`0.494` (blind)** | **`0.820`** |
+
+- **Analogy:** `ComBat` re-zeros the scale in every room (erasing a broken room). `Q_abs` builds a temperature-invariant scale (**physical floor**), while `Q_rel_pct` acts as the **within-scanner microscope**.
+
+::: notes
+Directly preempt the most common reviewer/audience question: "Isn't this just ComBat normalization on IQMs?" Explain the sharp mathematical distinction: ComBat assumes every site has the same true quality mean and shifts each site to the grand mean—which destroys whole-site hardware failure detection (AUC ~0.50). Q_rel shares ComBat/CovBat's covariate residualization and covariance whitening locally on a single site (beating univariate ComBat on transient artifacts, 0.940 vs 0.861, without needing multi-site pooling), while Q_abs never centers by site at all—it learns a fixed site-invariant direction during training so it retains an absolute physical floor (0.820 on whole-site failure) and works on a single scan from a brand-new scanner.
+:::
+
+---
+
 # Act 4: Non-Circular Empirical Validation & Whole-Site Failure Proof
 
 ![Dual-Index Pareto Audit, Whole-Site Failure Detection, 4-Quadrant Triage, and Injected Artifact Trajectories](../benchmark_output/10f_scanner_invariant_quality_index/fig1_scanner_invariant_quality_index.png)

@@ -56,6 +56,23 @@ Both **Option A (default: `q_abs` vs. `q_rel_pct`, both `[0, 100]`, top-right = 
 | **`whole_site_degradation`** | `q_abs < 50` & `q_rel_pct ≥ 10` | Systemic bad coil, low-SNR, or blurry site protocol (**invisible to harmonized IQMs & `Q_rel` alone**) | Audit site hardware/protocol before pooling |
 | **`subtle_site_outlier`** | `q_abs ≥ 50` & `q_rel_pct < 10` | Mild artifact or protocol drift on a high-end 3T scanner | Inspect `top3_culprits` (e.g., mild bias field / Gibbs) |
 
+### 2.4 How `(Q_abs, Q_rel)` Differs from `ComBat` / `CovBat` Normalization
+
+A frequent conceptual question is whether `(Q_abs, Q_rel)` is simply applying `ComBat`-style batch correction at a different stage of the pipeline. **It is not:** only `Q_rel` is a statistical cousin of `ComBat`/`CovBat`, whereas `Q_abs` operates on a fundamentally different principle—and pairing them closes the blind spot that batch harmonization creates.
+
+| Aspect | **`ComBat` / `CovBat`** | **`Q_rel`** (`SiteRelativeQualityCalibrator`) | **`Q_abs`** (`ScannerInvariantQualityModel`) |
+| :--- | :--- | :--- | :--- |
+| **Core operation** | Post-hoc batch subtraction: shifts & scales each site's IQMs to a pooled grand mean/variance (Empirical Bayes shrinkage across sites) | Single-site covariate regression + Ledoit-Wolf shrunk Mahalanobis distance from *that site's* own norm | **Training-time invariant projection:** maps raw dimensionless Tier-1 IQMs onto a fixed direction $\mathbf{w}$ penalized against clean between-site variance ($\mathbf{w}^\top \mathbf{\Sigma}_{\text{site}} \mathbf{w}$) |
+| **Output** | Full table of "corrected" IQMs | Single within-site anomaly percentile (`q_rel_pct`) + `top3_culprits` (+ optional residualized per-IQM Z-scores) | Single absolute usability score (`q_abs ∈ [0, 100]`) |
+| **Needs `site` label at test time?** | Yes (and multiple sites to pool) | Yes (`n ≥ 8–15` scans from that single site; no multi-site pool needed) | **No** — scores 1 scan from an unseen scanner with zero site centering |
+| **Core assumption about sites** | Every site has the same true underlying quality distribution | Only asks *"is this scan unusual for this scanner?"* | Sites *may* differ in true physical quality; only *clean* scanner offsets are suppressed |
+| **Transient artifact AUC** | `0.861` (`ComBat`) / `0.866` (`CovBat`) | **`0.940`** (multivariate covariance catches cross-IQM physics breaks) | `0.868` |
+| **Whole-site failure AUC** | **`0.503` / `0.498` (blind)** | **`0.494` (blind)** | **`0.820` (catches broken site)** |
+
+- **Why `Q_abs` is not `ComBat`:** `ComBat` *modifies the data per site* after the fact—like re-zeroing a scale in every room so every room's average reads `0`. `Q_abs` never shifts or centers a scan by its site; instead, it learns a fixed projection that collapses clean scanner differences into the nullspace while preserving true image degradation—like building a scale that is insensitive to room temperature in the first place.
+- **Why `Q_rel` is a targeted local cousin of `CovBat`:** Like `ComBat`/`CovBat`, `Q_rel` removes site location/scale and preserves arbitrary biological covariates (`covar_cols`), and its Ledoit-Wolf covariance captures cross-IQM correlations that univariate `ComBat` misses (`AUC 0.940` vs. `0.861` on transient artifacts)—but without requiring multi-site pooling.
+- **Why both axes are required:** Any per-site centering method (`ComBat`, `CovBat`, `BW-OT`, `W-BLR`, or `Q_rel` alone) erases systemic whole-site hardware failure (`AUC ≈ 0.50`). Conversely, `Q_abs` alone faces a real cross-era hardware overlap (`2005 1.5T IXI` clean `53.0` vs. `2022 3T Prisma` severe motion `47.6`). Together, **`Q_abs` enforces the absolute physical floor** while **`Q_rel` acts as the within-scanner microscope**.
+
 ---
 
 ## 3. Design FAQ & Methodological Guidance

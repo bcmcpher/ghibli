@@ -284,6 +284,22 @@ Show how little friction exists for end users: one BIDS command yields single-sc
 
 ---
 
+# Future Direction: Federated Deployment (`QC-Studio` + `Nipoppy` + `FedBioMed`)
+
+`(Q_abs / B_abs)` + `(Q_rel / B_rel)` maps naturally onto federated neuroimaging consortia with **zero raw scans or subject rows leaving any site**:
+
+| Layer | Local `Nipoppy` / `QC-Studio` Node | Central `FedBioMed` Aggregator | Why It Fits |
+| :--- | :--- | :--- | :--- |
+| **`Q_rel` / `B_rel`** | Fits covariate Ridge + Ledoit-Wolf $\hat{\mathbf{\Omega}}_s$ locally (`n ≥ 8–15`) | **0 rounds** (nothing shared) | Instant local outlier triage & `top3_culprits` on each site's scanner norm |
+| **`Q_abs` (QC) & `B_abs` (e.g., Brain-Age)** | Sends only aggregate site moments (`n_s, sum_x, sum_x2, XᵀX, Xᵀy`) or 1-layer gradients | Builds exact $\mathbf{\Sigma}_{\text{site}}$ (`~17×17`) & broadcasts `~2 KB` linear weights | Strictly convex, CPU-only, bit-identical to pooled training (`fit_federated_b_abs`) |
+| **Consortium Gatekeeping** | Scores scans locally on Day 1 (even at `n = 1`) | Monitors per-site aggregate `Q_abs` mean | Flags **whole-site coil/protocol failures** before federated pooling; `ghibli` supplies cold-start training & pipeline stress-tests |
+
+::: notes
+Position this as the natural follow-up roadmap connecting ghibli directly into QC-Studio, Nipoppy, and FedBioMed (beyond the initial methods paper): Q_rel runs 100% locally in 0 rounds; Q_abs/B_abs is a tiny convex ~2 KB linear model trained from aggregate site sufficient statistics with zero subject-level data leaving hospital firewalls; and ghibli both cold-starts initial multi-site weights and stress-tests the federated pipeline offline.
+:::
+
+---
+
 # Summary & Next Steps
 
 1. **Stress-Test First (`Act 1`):** Native 5-modality artifacts (plus missing-modality synthesis from as little as `T1w`), 17 replayable physics operators, and 22×–110× faster blind IQMs grounded in `MRIQC 24.0.2`, `QSIPrep`, `SynthSeg 2.0`, and `FastSurfer`.

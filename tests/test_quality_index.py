@@ -9,8 +9,12 @@ import pandas as pd
 
 from ghibli.iqm.quality_index import (
     ScannerInvariantQualityModel,
+    ScannerInvariantRegressor,
     SiteRelativeQualityCalibrator,
+    aggregate_federated_moments,
     classify_dual_quality,
+    compute_site_moments,
+    fit_federated_b_abs,
     load_default_t1w_q_abs_model,
     plot_dual_quality_quadrants,
     score_quality_table,
@@ -140,3 +144,80 @@ def test_score_quality_table_and_quadrant_plot(tmp_path: Path) -> None:
     assert len(z_comp) == len(df)
     png = plot_dual_quality_quadrants(scored, tmp_path / "quads.png", mode="pct")
     assert png.exists() and png.stat().st_size > 1000
+
+
+def _make_multisite_brain_age_toy(seed: int = 19) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    rows = []
+    # Sites differ in BOTH scanner offset AND mean age (realistic site-age confounding shortcut!)
+    specs = [
+        ("S1", -2.5, 25.0, 50.0),
+        ("S2", -0.8, 35.0, 60.0),
+        ("S3", +1.0, 45.0, 70.0),
+        ("S4", +2.5, 55.0, 80.0),
+    ]
+    for site, off, a_lo, a_hi in specs:
+        for _ in range(45):
+            age = float(rng.uniform(a_lo, a_hi))
+            a_std = (age - 50.0) / 15.0
+            rows.append(
+                {
+                    "site": site,
+                    "age": age,
+                    "roi_bio1": float(-0.9 * a_std + rng.normal(0.0, 0.45)),
+                    "roi_bio2": float(-0.7 * a_std + rng.normal(0.0, 0.45)),
+                    "roi_site1": float(-0.3 * a_std + off + rng.normal(0.0, 0.25)),
+                    "roi_site2": float(-0.3 * a_std + 0.9 * off + rng.normal(0.0, 0.25)),
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def test_scanner_invariant_regressor_b_abs_and_federated_exact_equivalence() -> None:
+    df = _make_multisite_brain_age_toy(seed=19)
+    feats = ["roi_bio1", "roi_bio2", "roi_site1", "roi_site2"]
+    y = df["age"].to_numpy()
+
+    m_raw = ScannerInvariantRegressor(lambda_ridge=0.1, lambda_site=0.0, clip_z=100.0).fit(
+        df, feats, y, site_col="site"
+    )
+    m_inv = ScannerInvariantRegressor(
+        lambda_ridge=0.1, lambda_site=20.0, clip_z=100.0, residualize_target=True
+    ).fit(df, feats, y, site_col="site")
+
+    # Test on an unseen site with reversed scanner offset (-3.5) and broad age span
+    rng = np.random.default_rng(77)
+    ages_unseen = rng.uniform(30.0, 70.0, 40)
+    a_std = (ages_unseen - 50.0) / 15.0
+    unseen = pd.DataFrame(
+        {
+            "roi_bio1": -0.9 * a_std + rng.normal(0.0, 0.45, 40),
+            "roi_bio2": -0.7 * a_std + rng.normal(0.0, 0.45, 40),
+            "roi_site1": -0.3 * a_std - 3.5 + rng.normal(0.0, 0.25, 40),
+            "roi_site2": -0.3 * a_std - 3.15 + rng.normal(0.0, 0.25, 40),
+        }
+    )
+    mae_raw = float(np.mean(np.abs(m_raw.predict_gap(unseen, ages_unseen))))
+    mae_inv = float(np.mean(np.abs(m_inv.predict_gap(unseen, ages_unseen))))
+    assert mae_inv < mae_raw * 0.75
+
+    # Preset JSON serialization round-trip
+    restored = ScannerInvariantRegressor.from_preset_dict(m_inv.to_preset_dict())
+    np.testing.assert_allclose(restored.predict(unseen), m_inv.predict(unseen), atol=1e-3)
+
+    # Exact federated equivalence (zero raw subject rows shared across sites)
+    payloads = [
+        compute_site_moments(grp, feats, site_id=str(s), target_col="age")
+        for s, grp in df.groupby("site")
+    ]
+    agg = aggregate_federated_moments(payloads, residualize_target=True)
+    assert agg["n_sites"] == 4 and agg["n_total"] == len(df)
+    m_fed = fit_federated_b_abs(
+        payloads, lambda_ridge=0.1, lambda_site=20.0, residualize_target=True, clip_z=100.0
+    )
+    assert m_fed.weights_ is not None and m_inv.weights_ is not None
+    assert m_fed.sigma_site_ is not None and m_inv.sigma_site_ is not None
+    np.testing.assert_allclose(m_fed.sigma_site_, m_inv.sigma_site_, atol=1e-6)
+    np.testing.assert_allclose(m_fed.weights_, m_inv.weights_, atol=1e-6)
+    np.testing.assert_allclose(m_fed.bias_, m_inv.bias_, atol=1e-6)
+    np.testing.assert_allclose(m_fed.predict(unseen), m_inv.predict(unseen), atol=1e-6)

@@ -1,0 +1,119 @@
+{
+  "benchmark": "priority2c_image_harmonization",
+  "device": "NVIDIA GeForce RTX 5080",
+  "n_train_pairs": 80,
+  "epochs": 45,
+  "train_elapsed_s": 0.0,
+  "part1_on_harmony_heldout": {
+    "n_subjects": 4,
+    "n_scans": 24,
+    "pixel_fidelity_vs_oxf1pri": {
+      "raw": {
+        "psnr": 15.4731,
+        "ssim": 0.8698,
+        "nrmse": 0.3968
+      },
+      "unet3d": {
+        "psnr": 15.1065,
+        "ssim": 0.6398,
+        "nrmse": 0.4113
+      }
+    },
+    "iqm_site_eta2": {
+      "raw": {
+        "cjv": 0.2296,
+        "cnr": 0.3409,
+        "snr_total": 0.2544,
+        "inu_range": 0.9003,
+        "fwhm_avg": 0.6115,
+        "q_abs": 0.2328,
+        "fwhm_avg_mean": 5.981,
+        "q_abs_mean": 75.6
+      },
+      "unet3d": {
+        "cjv": 0.2241,
+        "cnr": 0.1959,
+        "snr_total": 0.1519,
+        "inu_range": 0.8466,
+        "fwhm_avg": 0.2548,
+        "q_abs": 0.2457,
+        "fwhm_avg_mean": 5.076,
+        "q_abs_mean": 46.71
+      }
+    },
+    "synthseg_99roi_comparison": {
+      "Raw": {
+        "mean_within_subj_cv_pct": 1.018,
+        "rf_site_auc": 0.1385
+      },
+      "UNet3D_Image": {
+        "mean_within_subj_cv_pct": 1.024,
+        "rf_site_auc": 0.15
+      },
+      "Feature_ComBat": {
+        "mean_within_subj_cv_pct": 0.659,
+        "rf_site_auc": 0.125
+      },
+      "Feature_BW_OT": {
+        "mean_within_subj_cv_pct": 0.489,
+        "rf_site_auc": 0.0906
+      },
+      "Feature_Long_BW_OT": {
+        "mean_within_subj_cv_pct": 0.489,
+        "rf_site_auc": 0.0906
+      }
+    }
+  },
+  "part2_unseen_ixi_3vendor": {
+    "n_scans": 18,
+    "iqm_site_eta2": {
+      "raw": {
+        "cjv": 0.4327,
+        "cnr": 0.1906,
+        "fwhm_avg": 0.8288,
+        "q_abs": 0.7956,
+        "q_abs_mean": 54.27,
+        "fwhm_avg_mean": 5.948
+      },
+      "unet3d": {
+        "cjv": 0.2665,
+        "cnr": 0.6437,
+        "fwhm_avg": 0.8604,
+        "q_abs": 0.7621,
+        "q_abs_mean": 46.09,
+        "fwhm_avg_mean": 5.231
+      }
+    },
+    "synthseg_abs_vol_drift_pct": {
+      "ss_cortex_ml": 0.346,
+      "ss_hipp_ml": 0.534,
+      "ss_wm_ml": 0.242,
+      "ss_etiv_ml": 0.31
+    }
+  },
+  "part3_unseen_lesion_preservation": {
+    "n_scans": 8,
+    "by_pathology": {
+      "stroke": {
+        "n_scans": 4,
+        "raw_cnr_median": 2.805,
+        "harm_cnr_median": 0.094,
+        "cnr_retention_ratio_median": 0.0381,
+        "synthseg_cortex_drift_pct": 0.187,
+        "q_abs_raw_mean": 50.85,
+        "q_abs_harm_mean": 11.14
+      },
+      "wmh": {
+        "n_scans": 4,
+        "raw_cnr_median": 1.042,
+        "harm_cnr_median": 0.338,
+        "cnr_retention_ratio_median": 0.3827,
+        "synthseg_cortex_drift_pct": 0.358,
+        "q_abs_raw_mean": 8.95,
+        "q_abs_harm_mean": 24.97
+      }
+    }
+  },
+  "total_elapsed_s": 23.3,
+  "figure": "benchmark_output/11b_priority2c_image_harmonization/fig1_image_harmonization_audit.png"
+}

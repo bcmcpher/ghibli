@@ -611,3 +611,33 @@ uv run --no-sync python benchmarks/10f_scanner_invariant_quality_index.py
 uv run --no-sync python benchmarks/10g_narrative_gap_closure.py --workers 4
 uv run --no-sync python benchmarks/10h_longitudinal_ot_and_qc.py
 ```
+
+---
+
+## Priority 2 — Track 2C Results: GPU Image-Space Deep Learning Competitors (`11a`–`11c`, RTX 5080)
+
+Strictly sequential GPU benchmarks on NVIDIA RTX 5080 (`torch 2.11.0+cu128`, `monai 1.6.2`) auditing end-to-end 3D deep learning baselines against `ghibli`'s physics forward model, Dual-Index `Q_abs` + `Q_rel_pct`, and feature-space Optimal Transport harmonization:
+
+1. **Track 2C-1 — MONAI 3D CNN Automated MRI QC (`11a_priority2c_3d_cnn_qc_benchmark.py` → [`references/priority2c_3d_cnn_qc.json`](references/priority2c_3d_cnn_qc.json), `8,688s` RTX 5080):**
+   - **Exp 1 (`MR-ART n = 436`, 5-fold subject-grouped CV):** Within a single scanner, end-to-end `3D DenseNet121` (`QWK = 0.877`, `Score 1 vs 3 AUC = 0.999`) and `3D ResNet18` (`QWK = 0.859`, `1v3 = 0.997`) match `ghibli` Expanded-31 IQMs (`QWK = 0.869`, `1v3 = 0.988`).
+   - **Exp 2 (Zero-Shot Cross-Site & Lesion Transfer of `MR-ART` 3D CNNs):** Catastrophic collapse on unseen 17-site `ABIDE-I` (`ResNet18 pooled AUC = 0.414`, `85.3%` clean FPR, `Site η² = 0.696`; `DenseNet121 AUC = 0.453`, `82.9%` clean FPR, `η² = 0.655`) and severe false-positive pathology rejection on artifact-free `Stage 3A` lesions (`41.7%` / `33.3%` overall FPR; **`88.9%` resection cavities, `77.8%` tumors**).
+   - **Exp 3 (`ABIDE-I n = 1,101`, 5-fold strictly site-grouped CV across 17 sites):** Even when trained directly on 17-site `ABIDE-I`, `3D ResNet18` (`0.609` pooled AUC, `IXI η² = 0.684`, zero-shot `MR-ART 1v3 = 0.695`) and `3D DenseNet121` (`0.638` pooled AUC, `IXI η² = 0.744`, `MR-ART 1v3 = 0.717`) are **decisively outperformed by 17-weight convex `Q_abs` (`0.760` pooled, `IXI η² = 0.106`, `MR-ART 1v3 = 0.958`) and `Dual-Index` (`0.768`)**.
+   - **Exp 4 (`ghibli` 240-Scan Domain-Randomized `3D CNN TSTR`, `0` real labels):** `3D ResNet18` trained strictly on `ghibli`-synthesized scans reaches zero-shot `MR-ART 1v3 = 0.786` (`IXI` clean FPR `12.7%`)—beating `ABIDE`-trained `3D ResNet18` (`0.695`)—yet remains far behind physics-IQM `TSTR` (`QWK = 0.866`, `AUC = 0.954`).
+
+2. **Track 2C-2 — 3D Residual U-Net Image-Space Harmonization + Official `SynthSeg 2.0` & Lesion Erasure Audit (`11b_priority2c_image_harmonization.py` → [`references/priority2c_image_harmonization.json`](references/priority2c_image_harmonization.json), `100/100` `SynthSeg 2.0` runs):**
+   - Trained a 3D Residual U-Net (`45` epochs, `96³` native-resolution patches) on `80` rigidly co-registered `ON-Harmony` traveling-subject scanner pairs targeting canonical `OXF1PRI` (Siemens 3T Prisma), audited on `4` held-out traveling subjects (`24` scans), `18` unseen 3-vendor `IXI` scans, and `8` unseen real clinical lesion scans (`4` `ARC` stroke + `4` `WMH 2017`).
+   - **Held-Out `ON-Harmony`:** `3D U-Net` reduces `cnr`/`snr`/`fwhm` `Site η²` (`0.341→0.196`, `0.254→0.152`, `0.612→0.255`) but **degrades `Q_abs` (`75.6 → 46.7`) and SSIM (`0.870 → 0.640`)**, and **fails to improve `SynthSeg 2.0` 99-ROI cross-scanner volume CV (`1.018% Raw → 1.024% UNet3D`, `RF AUC 0.150`)**—whereas **feature-space `ComBat` (`0.659%`) and `BW-OT` / `Longitudinal BW-OT` (`0.489%`, `RF AUC 0.091`) cut cross-scanner volume CV >2×** without touching voxels.
+   - **Unseen 3-Vendor `IXI`:** Worsens `cnr η²` (`0.191 → 0.644`) and drops `Q_abs` (`54.3 → 46.1`).
+   - **Zero-Shot Clinical Lesion Erasure:** Applying the healthy-trained `3D U-Net` to unseen clinical pathology **erases `96.2%` of chronic `ARC` stroke CNR (`2.805 → 0.094`, `3.8%` retention, `Q_abs 50.9 → 11.1`)** and **`61.7%` of `WMH 2017` CNR (`1.042 → 0.338`, `38.3%` retention)** while `SynthSeg 2.0` global cortex volume drift appears deceptively tiny (`0.19%–0.36%`).
+
+3. **Track 2C-3 — Genuine `MU-Diff` Multi-Contrast Diffusion-GAN vs. `ghibli` Zero-Training 3D Physics Lesion Synthesis (`11c_priority2c_mudiff_lesion_baseline.py` → [`references/priority2c_mudiff_lesion_baseline.json`](references/priority2c_mudiff_lesion_baseline.json)):**
+   - Benchmarks genuine `MU-Diff` (Hewage et al., *npj Artificial Intelligence* 2025; dual `NCSNpp` + `NCSNpp_adaptive` + `Discriminator_large` 4-step VP-diffusion-GAN, `41.87M` G / `27.74M` D params via pure-PyTorch `utils.op` shim on Blackwell RTX 5080) against zero-training **`ghibli` 3D Physics** (`invert_t1w_to_t2w` + `BIOLOGICAL_PRE` `render_lesion_on_contrast`) and **`ghibli` Monotone PCHIP** (ablation without lesion override) on strictly subject-split **`ds007045_gbm`** (`24` train / `6` test; `[T1ce, T1, T2] → FLAIR`) and 3-scanner **`WMH 2017`** (`48` train / `12` test; `T1w → FLAIR` + zero-shot `GBM → WMH` cross-pathology transfer).
+   - **Complementary Trade-Off Proven Empirically:**
+     - *In-Domain Whole-Brain Tone (`MU-Diff` strength):* Trained in-domain on GPU (`26.9 min` GBM / `39.8 min` WMH), `MU-Diff` achieves higher whole-brain `PSNR / SSIM` (`GBM`: `17.84 dB / 0.858` vs. `ghibli 13.75 dB / 0.783`; `WMH`: `17.99 dB / 0.834` vs. `ghibli 11.88 dB / 0.740`), including capturing `Amsterdam/GE3T`'s extreme `3.55×` FLAIR WMH gain (`3.03×`).
+     - *Within-Lesion Fidelity, Cross-Pathology Generalization & Zero-Training Physics (`ghibli` strength):* On `ds007045_gbm`, zero-training **`ghibli` Physics (`0s` GPU training, `1.59s` CPU, single `T1w` + mask)** beats 3-contrast GPU `MU-Diff` by **`+4.08 dB` within-tumor PSNR (`17.41` vs. `13.33 dB`, `MAE 0.109` vs. `0.182`)** and cuts tumor-to-NAWM contrast error nearly in half (**`1.58` vs. real `1.44`, `err = 0.143`** vs. `MU-Diff 1.19, err = 0.254`; monotone ablation drops to `10.31 dB / 1.16`). On unseen `WMH 2017`, **zero-shot cross-pathology `MU-Diff (GBM → WMH)` completely erases lesions (`Ratio/WM = 1.000`, `Lesion PSNR = 9.72 dB`, `SSIM = 0.717`)**—beaten on every metric by zero-training `ghibli` (`Ratio/WM = 1.373`, `Lesion PSNR = 12.77 dB`, `SSIM = 0.740`, `0.91s` CPU)—and `ghibli` even outperforms in-domain `T1w`-only `MU-Diff` on `Singapore` (`ratio 1.55 vs real 1.47`, `MU-Diff 1.21`) and `Utrecht` (`ratio 1.50 vs real 1.42`, **`Lesion PSNR = 23.81 dB`** vs. `MU-Diff 18.56 dB / ratio 1.10`) while remaining natively 3D and bit-exact replayable via `recipe.json`.
+
+```bash
+uv run --no-sync python benchmarks/11a_priority2c_3d_cnn_qc_benchmark.py --epochs 24 --batch-size 8
+uv run --no-sync python benchmarks/11b_priority2c_image_harmonization.py --epochs 45
+uv run --no-sync python benchmarks/11c_priority2c_mudiff_lesion_baseline.py --epochs-gbm 10 --epochs-wmh 10 --batch-size 4 --image-size 128
+```

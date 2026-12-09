@@ -260,6 +260,32 @@ Walk through the 6 closing validations (10g): (A) 10/11 artifact response direct
 
 ---
 
+# Track 2C: Why Image-Space Deep Learning Doesn't Replace Physics & Dual-Index QC
+
+Auditing three end-to-end GPU image-space competitors on NVIDIA RTX 5080 exposes severe cross-site and clinical-pathology failure modes:
+
+| GPU Image-Space Competitor | Where It Works | Critical Failure Mode Exposed | `ghibli` / Feature-Space Winner |
+| :--- | :--- | :--- | :--- |
+| **MONAI 3D CNN QC** (`ResNet18` / `DenseNet121`, `11a`) | Single-site `MR-ART` (`QWK 0.859 / 0.877`) | Zero-shot `ABIDE` collapse (`0.414 / 0.453`, `83–85%` FPR), `78–89%` tumor/resection FPR; 17-site CV only `0.609 / 0.638` | 17-weight **`Q_abs` (`0.760`, `IXI η² 0.106`)** & **`Dual-Index` (`0.768`)** |
+| **3D Residual U-Net Image Harmonization** (`11b`, `100` `SynthSeg` runs) | Lowers `ON-Harmony` `cnr`/`fwhm` `η²` | Degrades `Q_abs` (`75.6→46.7`), no `SynthSeg` CV gain (`1.024%`), **erases `96.2%` stroke & `61.7%` WMH CNR!** | Feature-space **`BW-OT` / `Long. BW-OT`** (`0.489%` CV, zero voxel erasure) |
+| **`MU-Diff` 4-Step Diffusion-GAN** (`41.87M` params, `11c`) | In-domain whole-brain SSIM (`0.858` GBM / `0.834` WMH, `27–40 min` GPU) | Zero-shot `GBM→WMH` **erases WMH (`Ratio/WM 1.00`, `9.7 dB`)**; under-contrasts GBM (`1.19`) & `Utrecht` WMH (`1.10`) | Zero-train **`ghibli` 3D Physics** (`+4.08 dB` GBM tumor PSNR, `1.50–1.58` contrast, `0s` GPU, bit-exact replay) |
+
+::: notes
+Highlight why physics-based simulation and interpretable feature-space methods are not merely "simpler baselines" to image-space deep learning: 3D CNNs memorize scanner contrast and reject brain tumors/resections as artifacts; healthy-trained 3D U-Net image harmonizers silently erase 96% of chronic stroke and 62% of WMH contrast while SynthSeg global cortex drift looks deceptively small (0.2-0.4%); and MU-Diff shines for in-domain whole-brain appearance when GPU training data and multiple contrasts exist, whereas zero-training ghibli 3D physics excels on within-tumor fidelity (+4.1 dB), unseen pathologies, single-T1w operation, and bit-exact replay.
+:::
+
+---
+
+# Track 2C Visual Audit: `MU-Diff` vs. `ghibli` Zero-Training 3D Physics (`11c`)
+
+![MU-Diff Multi-Contrast Adversarial Diffusion vs. ghibli Zero-Training 3D Physics on ds007045 GBM and WMH 2017](../benchmark_output/11c_priority2c_mudiff_lesion_baseline/fig1_mudiff_vs_ghibli_lesions.png)
+
+::: notes
+Walk through the four panels: (A) On ds007045 GBM, 3-contrast MU-Diff gives smooth global tone (SSIM 0.86) but under-contrasts tumor (1.19 vs real 1.44, 13.3 dB lesion PSNR) and shows 2D slice striping in coronal view, whereas zero-training ghibli Physics matches tumor contrast (1.58, 17.4 dB) with razor-sharp 3D anatomy (and removing BIOLOGICAL_PRE turns the tumor dark at 10.3 dB); (B) Zero-shot GBM-trained MU-Diff completely misses WMH on unseen WMH 2017 (ratio 1.00), while ghibli works zero-shot from T1w + mask; (C-D) Quantitative contrast parity and within-lesion PSNR across both cohorts.
+:::
+
+---
+
 # Using `ghibli` Directly on Any BIDS Dataset (`ghibli qc-index`)
 
 A **standard BIDS directory is sufficient**—scanner fingerprints auto-resolve from BIDS JSON sidecars and covariates auto-join from `participants.tsv`:
@@ -304,10 +330,10 @@ Position this as the natural follow-up roadmap connecting ghibli directly into Q
 
 1. **Stress-Test First (`Act 1`):** Native 5-modality artifacts (plus missing-modality synthesis from as little as `T1w`), 17 replayable physics operators, and 22×–110× faster blind IQMs grounded in `MRIQC 24.0.2`, `QSIPrep`, `SynthSeg 2.0`, and `FastSurfer`.
 2. **Respect Multi-Site Physics (`Act 2`):** Scanner signatures dominate raw IQMs (`56%–100%` raw FPR collapse across unseen scanners).
-3. **Audit Recoverable Signal (`Act 3`):** `Quantile + BW-OT`, `Longitudinal ComBat`, `SHASH HBR`, and lesion-masked / QC-gated pipelines preserve real atrophy & pathology where naive harmonization or `SynthSeg --qc` fail.
-4. **Deploy Dual-Index QC (`Act 4`):** `ghibli qc-index` pairs single-scan `Q_abs` (catches whole-site failures) with small-sample `Q_rel_pct` (catches transient & subtle local outliers).
-- **Upcoming:** Track 2C GPU image-space deep learning baselines on RTX 5080 (`3D CNN QC`, 3D U-Net image-space harmonization, `MU-Diff` multi-contrast lesion synthesis).
+3. **Audit Recoverable Signal (`Act 3`):** `Quantile + BW-OT`, `Longitudinal Quantile + BW-OT`, `SHASH HBR`, and lesion-masked / QC-gated pipelines preserve real atrophy & pathology where naive harmonization, `SynthSeg --qc`, or image-space `3D U-Net` (`96%` stroke / `62%` WMH erasure) fail.
+4. **Deploy Dual-Index QC (`Act 4`):** `ghibli qc-index` pairs single-scan `Q_abs` (catches whole-site failures; beats 17-site `3D CNNs` `0.760` vs. `0.609–0.638`) with small-sample `Q_rel_pct` (catches transient & subtle local outliers) and longitudinal `ΔQ_abs` (`0.840–0.877`).
+5. **Complementary Deep Learning & Federated Roadmap (`Track 2C` + `FedBioMed`):** Track 2C proves zero-training `ghibli` physics + convex `Q_abs` + feature-space `BW-OT` dominate out-of-site generalization and pathology preservation, setting up zero-raw-data `QC-Studio` + `Nipoppy` + `FedBioMed` consortium deployment.
 
 ::: notes
-Wrap up by tying all 4 acts back to the original motivation—stress-testing qc-studio—and pointing to the open-source repo, CLI, and forthcoming Track 2C GPU image-space comparisons.
+Wrap up by tying all 4 acts and the completed Track 2C GPU competitor audits back to the original motivation—stress-testing qc-studio—and pointing to the open-source repo, CLI, and federated Nipoppy/FedBioMed roadmap.
 :::

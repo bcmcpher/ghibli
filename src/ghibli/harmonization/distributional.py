@@ -356,20 +356,40 @@ def _fit_quantile_maps(
     resid_tr: np.ndarray,
     sites_tr: np.ndarray,
     n_quantiles: int = 101,
+    shrinkage_n0: float = 0.0,
 ) -> tuple[np.ndarray, dict[str, np.ndarray]]:
-    """Learn per-site sorted quantile knots and the pooled Wasserstein-1 quantile barycenter."""
+    """Learn per-site sorted quantile knots and the pooled Wasserstein-1 quantile barycenter.
+
+    When `shrinkage_n0 > 0`, shrinks each site's *standardized* nonlinear quantile shape toward
+    the pooled barycenter shape by `w_s = n_s / (n_s + shrinkage_n0)` while retaining site
+    location and scale. As `n_s << shrinkage_n0` the marginal map reduces smoothly to a pure
+    affine shift (eliminating small-N quantile overfitting), while as `n_s >> shrinkage_n0`
+    it converges to full empirical Wasserstein-1 quantile transport.
+    """
     q_grid = np.linspace(0.01, 0.99, n_quantiles, dtype=np.float64)
     uniq_sites = sorted(np.unique(sites_tr).tolist())
     site_knots: dict[str, np.ndarray] = {}
+    site_counts: dict[str, float] = {}
+    site_loc: dict[str, np.ndarray] = {}
+    site_scale: dict[str, np.ndarray] = {}
     weights: list[float] = []
     knot_stack: list[np.ndarray] = []
 
     for s in uniq_sites:
         xs = resid_tr[sites_tr == s]
+        n_s = float(xs.shape[0])
+        site_counts[s] = n_s
         if xs.shape[0] < 3:
             kn = np.quantile(resid_tr, q_grid, axis=0)
+            mu_s = np.mean(xs, axis=0) if xs.shape[0] >= 1 else np.mean(resid_tr, axis=0)
+            sd_s = np.std(resid_tr, axis=0)
         else:
             kn = np.quantile(xs, q_grid, axis=0)  # (Q, P)
+            mu_s = np.mean(xs, axis=0)
+            sd_s = np.std(xs, axis=0)
+        sd_s = np.where(sd_s > _EPS, sd_s, 1.0)
+        site_loc[s] = mu_s
+        site_scale[s] = sd_s
         # Ensure strictly increasing knots for clean monotone interpolation
         for j in range(kn.shape[1]):
             col = kn[:, j]
@@ -377,11 +397,35 @@ def _fit_quantile_maps(
             kn[:, j] = col + np.linspace(0.0, 1e-6 * span, n_quantiles)
         site_knots[s] = kn
         knot_stack.append(kn)
-        weights.append(float(xs.shape[0]))
+        weights.append(n_s)
 
     w_arr = np.array(weights, dtype=np.float64)
     w_arr /= np.sum(w_arr)
     bary_knots = np.tensordot(w_arr, np.stack(knot_stack, axis=0), axes=(0, 0))  # (Q, P)
+
+    if shrinkage_n0 > 0.0:
+        # Standardized barycenter shape (mean 0, unit SD over quantile grid)
+        b_mu = np.mean(bary_knots, axis=0, keepdims=True)
+        b_sd = np.std(bary_knots, axis=0, keepdims=True)
+        b_sd = np.where(b_sd > _EPS, b_sd, 1.0)
+        b_shape = (bary_knots - b_mu) / b_sd
+        for s in uniq_sites:
+            n_s = site_counts[s]
+            w_s = n_s / (n_s + float(shrinkage_n0))
+            kn = site_knots[s]
+            k_mu = np.mean(kn, axis=0, keepdims=True)
+            k_sd = np.std(kn, axis=0, keepdims=True)
+            k_sd = np.where(k_sd > _EPS, k_sd, 1.0)
+            s_shape = (kn - k_mu) / k_sd
+            # Convex combination of two monotone standardized quantile curves is strictly monotone
+            shrunk_shape = w_s * s_shape + (1.0 - w_s) * b_shape
+            kn_new = site_loc[s][None, :] + site_scale[s][None, :] * shrunk_shape
+            for j in range(kn_new.shape[1]):
+                col = kn_new[:, j]
+                span = max(float(col[-1] - col[0]), 1e-6)
+                kn_new[:, j] = col + np.linspace(0.0, 1e-6 * span, n_quantiles)
+            site_knots[s] = kn_new
+
     return (bary_knots, site_knots)
 
 
@@ -498,8 +542,15 @@ def _fit_bures_wasserstein_maps(
     z_tr: np.ndarray,
     sites_tr: np.ndarray,
     n_iter: int = 12,
+    cov_shrinkage: str = "double",
 ) -> tuple[np.ndarray, dict[str, tuple[np.ndarray, np.ndarray]]]:
     """Compute Ledoit-Wolf shrinkage Bures-Wasserstein barycenter and per-site OT linear maps.
+
+    `cov_shrinkage` controls site covariance regularization:
+      - `"double"` (default): Ledoit-Wolf per-site shrinkage blended toward global LW covariance
+        when `n_site < max(2 * P, 12)`.
+      - `"lw"`: Ledoit-Wolf per-site shrinkage only (no global blending).
+      - `"none"`: Empirical sample covariance (+ tiny ridge `1e-4 I` for PSD inversion).
 
     Returns `(bary_mean, {site: (site_mean, A_s)})` where `T_s(z) = bary_mean + (z - site_mean) @ A_s.T`.
     """
@@ -518,11 +569,18 @@ def _fit_bures_wasserstein_maps(
         weights[s] = float(xs.shape[0]) / float(z_tr.shape[0])
         site_means[s] = np.mean(xs, axis=0)
         if xs.shape[0] >= 5:
-            lw = LedoitWolf().fit(xs)
-            cov_s = np.asarray(lw.covariance_, dtype=np.float64) + 1e-4 * np.eye(n_p)
-            # Small-sample shrinkage toward global covariance when n_site < 2 * P
-            alpha = min(1.0, float(xs.shape[0]) / float(max(2 * n_p, 12)))
-            site_covs[s] = alpha * cov_s + (1.0 - alpha) * cov_glob
+            if cov_shrinkage == "none":
+                cov_s = np.atleast_2d(np.cov(xs, rowvar=False)) + 1e-4 * np.eye(n_p)
+                site_covs[s] = cov_s
+            else:
+                lw = LedoitWolf().fit(xs)
+                cov_s = np.asarray(lw.covariance_, dtype=np.float64) + 1e-4 * np.eye(n_p)
+                if cov_shrinkage == "lw":
+                    site_covs[s] = cov_s
+                else:
+                    # Small-sample shrinkage toward global covariance when n_site < 2 * P
+                    alpha = min(1.0, float(xs.shape[0]) / float(max(2 * n_p, 12)))
+                    site_covs[s] = alpha * cov_s + (1.0 - alpha) * cov_glob
         else:
             site_covs[s] = cov_glob.copy()
 
@@ -621,6 +679,8 @@ def fit_transform_bures_wasserstein_ot_split(
     subject_col: str | None = None,
     quantile_pre: bool = False,
     n_quantiles: int = 101,
+    quantile_shrinkage_n0: float = 0.0,
+    cov_shrinkage: str = "double",
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Fit Ledoit-Wolf Bures-Wasserstein Optimal Transport harmonization strictly on train_df.
 
@@ -669,7 +729,12 @@ def fit_transform_bures_wasserstein_ot_split(
         resid_te = x_te - (c_te @ beta if (c_te is not None and beta is not None) else 0.0)
 
     if quantile_pre:
-        bary_kn, site_kn = _fit_quantile_maps(resid_tr, sites_tr, n_quantiles=n_quantiles)
+        bary_kn, site_kn = _fit_quantile_maps(
+            resid_tr,
+            sites_tr,
+            n_quantiles=n_quantiles,
+            shrinkage_n0=quantile_shrinkage_n0,
+        )
         resid_tr = _apply_quantile_maps(resid_tr, sites_tr, bary_kn, site_kn)
         resid_te = _apply_quantile_maps(resid_te, sites_te, bary_kn, site_kn)
 
@@ -677,7 +742,7 @@ def fit_transform_bures_wasserstein_ot_split(
     z_tr = sc.fit_transform(resid_tr)
     z_te = sc.transform(resid_te)
 
-    bary_mu, maps = _fit_bures_wasserstein_maps(z_tr, sites_tr)
+    bary_mu, maps = _fit_bures_wasserstein_maps(z_tr, sites_tr, cov_shrinkage=cov_shrinkage)
 
     def _apply_ot(z_arr: np.ndarray, s_arr: np.ndarray) -> np.ndarray:
         out = z_arr.copy()

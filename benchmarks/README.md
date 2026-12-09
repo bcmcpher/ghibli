@@ -641,3 +641,25 @@ uv run --no-sync python benchmarks/11a_priority2c_3d_cnn_qc_benchmark.py --epoch
 uv run --no-sync python benchmarks/11b_priority2c_image_harmonization.py --epochs 45
 uv run --no-sync python benchmarks/11c_priority2c_mudiff_lesion_baseline.py --epochs-gbm 10 --epochs-wmh 10 --batch-size 4 --image-size 128
 ```
+
+---
+
+## Priority 2 — Official-Tool Harmonization Verification (`11d`) & External `DS030` QC Validation (`11e`)
+
+Closes all five peer-review scrutiny gaps using **official upstream R and Python packages** (zero reimplementation of external baselines via [`docker/Dockerfile.r_harmonizers`](docker/Dockerfile.r_harmonizers), [`docker/run_r_harmonizer.R`](docker/run_r_harmonizer.R), and [`docker/run_py_neuroharmonize.py`](docker/run_py_neuroharmonize.py)):
+
+1. **Official-Tool Harmonization & `BW-OT` Scrutiny Audit (`11d_official_harmonization_and_bwot_audit.py` → [`references/priority2_official_harmonization_bwot_audit.json`](references/priority2_official_harmonization_bwot_audit.json)):**
+   - **Part 1 (`ABIDE-I` FreeSurfer v6, `n = 1,034`, `17` sites, `84` cortical thickness + subcortical ROIs paired 1-to-1 with `12` `ghibli` IQMs):** `Quantile + BW-OT` (`RF = 0.713 [0.697, 0.731]`, `p = 0.005` vs. R `ComBat`) and `Shrink-Quantile + BW-OT` (`RF = 0.726`, `#1 Sex AUC = 0.779`, `Age R² = 0.562`, `6.3 s` CPU) beat official R `ComBat` (`0.735`), `CovBat` (`0.736`), Python `neuroHarmonize` (`0.755`), R `ComBat-GAM` (`0.758`), R `ComBatLS` (`0.762`, `285.3 s`), and IQM-only `BARTharm` (`0.778`, `2,170 s`). Official `DeepComBat` collapsed `Age R²` (`0.595 → 0.229`, `Site η² = 0.443`), while site-ID-free `BARTharm` reduced unseen-site `η²` (`0.188 → 0.155`).
+   - **Part 2 (Balanced `IXI` `SynthSeg 2.0`, `n = 204`, `68/vendor`, `100` ROIs):** `Shrink-Quantile + BW-OT` (`1.8 s`) led `ComBat`/`CovBat`/`ComBatLS` across `RF Site AUC` (`0.545`), `CovFrob` (`15.98`), `Age R²` (`0.716`), and `#1 Sex AUC` (`0.903`), while official `ComBatLS` (`0.0955`) and pure `BW-OT` (`0.0966`) co-led biological scale preservation.
+   - **Part 3 (Official Longitudinal Verification):** On crossed `ON-Harmony T1w`, `Longitudinal Shrink-Quantile + BW-OT` (`RF 0.735, 1-NN 58.8%`) strictly dominated official R `longCombat` (`0.793, 52.1%`) and `ComBatFamily::long_combat` (`0.823, 53.9%`); on nested (`subject ⊂ site`) `OASIS-2` AD atrophy (`n = 373`), it achieved `#1 slope ρ = 0.736` and `2.05×` lower slope MAE (`0.00288` vs. `0.00591`).
+   - **Part 4 (Component Ablation, Small-$N$ Sweep & Null Type-I Error/Power):** On `Sim BOLD`/`DWI` (`n = 72`), official R `CovBat` collapsed (`R² = -2.31 / -4.32`), unregularized `BW-OT` exploded (`-246.6 / -102.0`), LW-only failed (`-0.04 / -0.30`), and **Double-Shrinkage `BW-OT` reached `+0.867 / +0.844`** (beating official `ComBat +0.701 / +0.467`). Across 30 Monte Carlo replicates under `75/25` site-group confounding, `BW-OT` (`FPR 0.018`) and `Shrink-Quantile + BW-OT` (`0.018`) strictly controlled null Type-I error (`< 0.05` vs. `Raw 0.364`) while delivering **`+9–12%` higher true-effect power (`0.484–0.502` vs. `0.380–0.396`)**.
+
+2. **External Zero-Shot Human-Rated Clinical QC on `OpenNeuro DS030` (`11e_ds030_external_qc_validation.py` → [`references/priority2_ds030_external_qc_validation.json`](references/priority2_ds030_external_qc_validation.json), `n = 265`):**
+   - Zero-shot `ABIDE-I → DS030` `ghibli All-43 LR` reaches `AUC = 0.820 [0.748, 0.891]` (Exclude vs. Accept), `0.782` (Exclude vs. All), and `0.695` (Ghosting), beating Official `MRIQC` (`RF 0.756 / 0.752 / 0.672`, `LR 0.693 / 0.695 / 0.610`) at ~`22×` speed.
+   - Frozen `Q_abs` (`0.709 [0.609, 0.803]`) and `Dual-Index` (`0.726 [0.636, 0.821]`, `3×` lower `BMC/CCN η² = 0.0041` vs. `MRIQC RF 0.0122`) calibrate monotonically across unseen human ratings (`Exclude 82.9 < Doubtful 89.2 < Accept 90.1`), and paired 1,000-bootstrap `ABIDE-I` LOSO confirms `Q_abs = 0.7604 [0.7283, 0.7909]` vs. `Raw-43 0.7208 [0.6901, 0.7515]` (`p = 0.006`).
+
+```bash
+docker build -t ghibli-r-harmonizers:latest -f benchmarks/docker/Dockerfile.r_harmonizers benchmarks/docker
+uv run --no-sync python benchmarks/11d_official_harmonization_and_bwot_audit.py
+uv run --no-sync python benchmarks/11e_ds030_external_qc_validation.py --workers 4
+```

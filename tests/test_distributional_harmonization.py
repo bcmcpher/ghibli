@@ -173,3 +173,27 @@ def test_longitudinal_bw_ot_strict_oos_preserves_subject_identity_and_covariance
         tr_full, unseen, cols, subject_col="subject", covar_cols=["age"], quantile_pre=False
     )
     assert np.all(np.isfinite(te_unseen[cols].to_numpy()))
+
+
+def test_shrink_quantile_bw_ot_small_n_and_cov_shrinkage_modes() -> None:
+    df = _make_nongaussian_multisite_df(n_per_site=24, seed=41)
+    cols = ["f0", "f1", "f2", "f3"]
+    tr = df.groupby("site_id", group_keys=False).head(12).reset_index(drop=True)
+    te = df.groupby("site_id", group_keys=False).tail(12).reset_index(drop=True)
+
+    # Exact backward compatibility when quantile_shrinkage_n0 == 0.0
+    tr_a, te_a = fit_transform_bures_wasserstein_ot_split(tr, te, cols, covar_cols=["age"], quantile_pre=True)
+    tr_b, te_b = fit_transform_bures_wasserstein_ot_split(
+        tr, te, cols, covar_cols=["age"], quantile_pre=True, quantile_shrinkage_n0=0.0, cov_shrinkage="double"
+    )
+    np.testing.assert_allclose(tr_a[cols].to_numpy(), tr_b[cols].to_numpy(), atol=1e-12)
+    np.testing.assert_allclose(te_a[cols].to_numpy(), te_b[cols].to_numpy(), atol=1e-12)
+
+    # Shrinkage quantile (n0=25) & all covariance shrinkage modes produce finite, low-site-eta2 outputs
+    for mode in ("none", "lw", "double"):
+        tr_m, te_m = fit_transform_bures_wasserstein_ot_split(
+            tr, te, cols, covar_cols=["age"], quantile_pre=True, quantile_shrinkage_n0=25.0, cov_shrinkage=mode
+        )
+        assert np.all(np.isfinite(tr_m[cols].to_numpy()))
+        assert np.all(np.isfinite(te_m[cols].to_numpy()))
+        assert _site_mean_spread(te_m, cols) < _site_mean_spread(te, cols) * 0.55

@@ -1,0 +1,58 @@
+FROM rocker/r-ver:4.4.2
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV R_REMOTES_NO_ERRORS_FROM_WARNINGS=true
+
+# System libs for compiling R packages (lme4, gamlss, SoftBart/RcppArmadillo, torch, etc.)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    curl \
+    ca-certificates \
+    libcurl4-openssl-dev \
+    libssl-dev \
+    libxml2-dev \
+    libfontconfig1-dev \
+    libharfbuzz-dev \
+    libfribidi-dev \
+    libfreetype6-dev \
+    libpng-dev \
+    libtiff5-dev \
+    libjpeg-dev \
+    liblapack-dev \
+    libblas-dev \
+    gfortran \
+    cmake \
+    && rm -rf /var/lib/apt/lists/*
+
+# Use Posit Public Package Manager binary CRAN repo for Ubuntu Noble (fast installs)
+RUN Rscript -e 'options(repos = c(CRAN = "https://packagemanager.posit.co/cran/__linux__/noble/latest")); \
+    install.packages(c( \
+      "remotes", "jsonlite", "data.table", "dplyr", "matrixStats", \
+      "MCMCpack", "mgcv", "gamlss", "gamlss.dist", "lme4", "pbkrtest", \
+      "Rcpp", "RcppArmadillo", "glmnet", "MASS", "BiocManager", \
+      "coro", "torch" \
+    ), Ncpus = 4)'
+
+# Install R libtorch (CPU backend, deterministic & portable for DeepComBat)
+RUN Rscript -e 'torch::install_torch(type = "cpu")'
+
+# Install Bioconductor BiocParallel + caret + official GitHub harmonization packages
+RUN Rscript -e 'options(repos = c(CRAN = "https://packagemanager.posit.co/cran/__linux__/noble/latest")); \
+    install.packages(c("caret"), Ncpus = 4); \
+    BiocManager::install("BiocParallel", ask = FALSE, update = FALSE); \
+    remotes::install_github("Jfortin1/neuroCombat_Rpackage", dependencies = FALSE, upgrade = "never"); \
+    remotes::install_github("andy1764/ComBatFamily", dependencies = FALSE, upgrade = "never"); \
+    remotes::install_github("jcbeer/longCombat", dependencies = FALSE, upgrade = "never"); \
+    remotes::install_github("theodds/SoftBart", dependencies = FALSE, upgrade = "never"); \
+    remotes::install_github("hufengling/DeepComBat", dependencies = FALSE, upgrade = "never")'
+
+# Clone official BARTharm repository (scripts sourced directly)
+RUN git clone --depth 1 https://github.com/NeuroSML/BARTharm.git /opt/BARTharm
+
+# Install SoftBart dependencies (scales, truncnorm, progress) and SoftBart
+RUN Rscript -e 'options(repos = c(CRAN = "https://packagemanager.posit.co/cran/__linux__/noble/latest")); \
+    install.packages(c("scales", "truncnorm", "progress"), Ncpus = 4); \
+    remotes::install_github("theodds/SoftBart", dependencies = FALSE, upgrade = "never"); \
+    stopifnot(requireNamespace("SoftBart", quietly = TRUE))'
+
+WORKDIR /work

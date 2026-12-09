@@ -12,7 +12,7 @@ date: "2026"
   - Real cohorts rarely provide **continuously graded, known artifact doses** across modalities (`T1w`, `T2w`, `FLAIR`, `BOLD`, `DWI`).
   - When controlled real artifacts exist (`MR-ART`), they come from **one scanner and one contrast** (`3T Prisma T1w`).
   - Manual QC labels are scarce, noisy, and inconsistent across sites and software versions.
-- **Core Goal:** Build a causally ordered physical forward model with known artifacts *and* known biology, fast NiPreps-aligned blind IQMs, and scanner-invariant QC validated across **>4,500 real multi-site scans**.
+- **Core Goal:** Build a causally ordered physical forward model with known artifacts *and* known biology, fast NiPreps-aligned blind IQMs, and scanner-invariant QC validated across **>4,800 real multi-site scans**.
 
 ::: notes
 Open with the practical motivation: this project started because evaluating MRI QC tools requires graded, known ground-truth artifacts that real clinical cohorts almost never provide.
@@ -164,6 +164,35 @@ All 10 methods are strictly fit on training folds only inside 5-fold CV. Highlig
 
 ::: notes
 When repeated subject visits exist, modeling subject intercepts inside BW-OT removes the site-erasure vs. identity trade-off—and tracking within-subject ΔQ_abs turns each patient's baseline into their own personalized QC reference.
+:::
+
+---
+
+# Act 3 Deep Dive: Double-Shrinkage Bures-Wasserstein Optimal Transport (`BW-OT`)
+
+Why does **`BW-OT` / `Shrink-Quantile + BW-OT`** outperform classical harmonizers while staying stable in small samples? Four closed-form, strictly train-fold stages:
+
+1. **Covariate / LME Residualization:** Ridge-regularized biological covariates (linear or cubic B-splines) + optional adaptive ridge-BLUP subject random intercepts (`u_i = 0` for unseen test subjects).
+2. **Optional Empirical-Bayes Shrinkage Quantile Alignment (`n_site ≥ 25`):** Shrinks each site's standardized monotone CDF toward the Wasserstein-1 barycenter by $w_s = n_s / (n_s + n_0)$—aligning skewness/kurtosis at moderate $N$ while reducing smoothly to an affine shift when small.
+3. **Double-Shrinkage Site Covariance:** Blends per-site Ledoit-Wolf shrinkage with global covariance ($\tilde{\Sigma}_s = \alpha_s \hat{\Sigma}_s^{\text{LW}} + (1 - \alpha_s)\hat{\Sigma}_{\text{glob}}^{\text{LW}}$, $\alpha_s = \min(1, n_s/\max(2P,12))$)—eliminating small-$N$ `CovBat` collapse (`+0.867` vs. `-2.31` `Sim BOLD`).
+4. **Unique Minimum-Displacement Monge-Brenier Map:** Computes the Alvarez-Esteban (2016) Bures-Wasserstein barycenter $\mathbf{B}$ and applies $\mathbf{A}_s = \tilde{\Sigma}_s^{-1/2}(\tilde{\Sigma}_s^{1/2}\mathbf{B}\tilde{\Sigma}_s^{1/2})^{1/2}\tilde{\Sigma}_s^{-1/2}$, uniquely minimizing $\mathbb{E}\|\mathbf{Z} - T_s(\mathbf{Z})\|_2^2$—preserving individual biology and lifting statistical power `+10–12%` at nominal Type-I error (`0.018 < 0.05`)!
+
+::: notes
+Walk through the 4 stages of BW-OT so reviewers see there is zero black-box magic: (1) biological/longitudinal residualization, (2) optional shrinkage 1D Wasserstein quantile alignment for n_site >= 25, (3) double covariance shrinkage fixing CovBat's small-N instability, and (4) the unique Monge-Brenier optimal transport map that aligns full site covariance with minimum squared distortion of biological coordinates.
+:::
+
+---
+
+# Act 3: Official-Tool Harmonization Audit (`11d` — Zero Reimplementation)
+
+![Official R and Python Harmonization Benchmark on ABIDE-I FreeSurfer v6 and IXI SynthSeg 2.0](../benchmark_output/11d_official_harmonization_and_bwot_audit/fig1_official_harmonization_bwot_audit.png)
+
+- **Benchmarked Against Official Upstream Packages (`ghibli-r-harmonizers` + `neuroHarmonize`):** `ComBatFamily` (`ComBat`, `ComBat-GAM`, `CovBat`, **`ComBatLS`**), `neuroHarmonize`, `longCombat`, `DeepComBat`, and IQM-driven **`BARTharm`**.
+- **Canonical `ABIDE-I` FreeSurfer v6 (`n = 1,034`, `17` sites, `84` IDPs):** **`Quantile + BW-OT` (`RF 0.713`, `p = 0.005` vs. R `ComBat`)** and **`Shrink-Quantile + BW-OT` (`RF 0.726`, `#1 Sex AUC 0.779`, `Age R² 0.562`, `6.3 s`)** beat official `ComBat` (`0.735`), `CovBat` (`0.736`), `neuroHarmonize` (`0.755`), `ComBat-GAM` (`0.758`), `ComBatLS` (`0.762`, `45×` slower), and `BARTharm` (`0.778`, `345×` slower), while official `DeepComBat` collapsed `Age R²` (`0.595 → 0.229`)!
+- **Balanced `IXI` `SynthSeg 2.0` (`n = 204`, `68/vendor`, `100` ROIs):** `Shrink-Quantile + BW-OT` (`1.8 s`) beat `ComBat`/`CovBat`/`ComBatLS` on `RF AUC` (`0.545`), `CovFrob` (`15.98`), `Age R²` (`0.716`), and **`#1 Sex AUC` (`0.903`)**, while `ComBatLS` (`0.0955`) & pure `BW-OT` (`0.0966`) co-led biological scale preservation (see `S16` for ablation, Type-I error & `longCombat`).
+
+::: notes
+Directly answer the reviewer question: does BW-OT beat official upstream tools on real anatomical IDPs? Yes—tested inside a dedicated R container running official ComBatFamily/ComBatLS, BARTharm, DeepComBat, and longCombat plus official Python neuroHarmonize across 1,034 ABIDE-I FreeSurfer subjects and 204 balanced IXI SynthSeg scans. Highlight the honest regime guide: pure BW-OT for small sites (n_site < 25), Shrink-Quantile + BW-OT for n_site >= 25, ComBatLS when parametric covariate-scale modeling is prioritized, and BARTharm when categorical site IDs are missing or unseen.
 :::
 
 ---
@@ -345,7 +374,7 @@ Every individual benchmark (`01` through `11c`) across **Stages 1–4** and **Pr
 
 - **`S1`–`S5` (Act 1 & Act 2):** `Motion3D` calibration (`02`), `SPINS` DWI vs. `QSIPrep` (`04e`), Mode B `W-BLR` transfer (`04f`), 4-modality MCMC `SHASH HBR` (`04g`), and cross-cohort `TSTR` + `MRIQC 24.0.2` audit (`06`).
 - **`S6`–`S11` (Act 3 Biological & Real Cohorts):** Stage 3B diffeomorphic atrophy & covariates (`07`), Stage 3A 8-cohort lesion audit & mirror twins (`08a`/`08b`), 5-scanner `WMH 2017` masking (`08c`), `IXI` lifespan (`09a`), `OASIS-2` longitudinal AD (`09b`), and `ABIDE-I` 17-site scaling (`09c`).
-- **`S12`–`S15` (Track 2C GPU Deep Learning & Federated `B_abs`):** MONAI `3D CNN` QC (`11a`), `3D U-Net` image harmonization (`11b`), genuine `MU-Diff` lesion synthesis (`11c`), and zero-shot longitudinal `B_abs` Brain-Age velocity (`10h`).
+- **`S12`–`S17` (Track 2C GPU Deep Learning, `BW-OT` Scrutiny, `DS030` External QC & Federated `B_abs`):** MONAI `3D CNN` QC (`11a`), `3D U-Net` image harmonization (`11b`), genuine `MU-Diff` lesion synthesis (`11c`), federated `B_abs` Brain-Age velocity (`10h`), `BW-OT` ablation/Type-I/longitudinal official audit (`11d`), and `DS030` external zero-shot QC validation (`11e`).
 
 ::: notes
 Divider slide for backup material during Q&A.
@@ -546,4 +575,32 @@ Backup slide for Track 2C-3 MU-Diff vs. ghibli zero-training 3D physics multi-co
 
 ::: notes
 Backup slide for the federated B_abs generalization supporting the follow-up QC-Studio + Nipoppy + FedBioMed paper.
+:::
+
+---
+
+# S16 (`BW-OT` Scrutiny): Ablation, Small-$N$ Regime, Type-I Error & Official `longCombat` (`11d`)
+
+![BW-OT Component Ablation, Small-N Sweep, Null Type-I Error/Power, and Official Longitudinal Verification](../benchmark_output/11d_official_harmonization_and_bwot_audit/fig2_bwot_ablation_type1_and_longitudinal.png)
+
+- **Component Ablation (`Sim BOLD/DWI n = 72`, ~`9` train scans/site):** Official R `CovBat` collapses (`R² = -2.31 / -4.32`), unregularized `BW-OT` explodes (`-246.6 / -102.0`), LW-only fails (`-0.04 / -0.30`), whereas **Double-Shrinkage `BW-OT` achieves `+0.867 / +0.844`** (beating official `ComBat +0.701 / +0.467`). Small-$N$ sweep confirms: use pure `BW-OT` for $n_{\text{site}} < 25$ and `Shrink-Quantile + BW-OT` for $n_{\text{site}} \ge 25$.
+- **Nominal Type-I Error & `+10–12%` Higher Power (`75/25` Confounding, 30 MC reps):** `BW-OT` (`FPR 0.018`, `Power 0.502`) and `Shrink-Quantile + BW-OT` (`0.018`, `0.484`) strictly control null false positives (`< 0.05`, vs. `Raw 0.364`) while outperforming official `ComBat`/`CovBat`/`ComBatLS` power (`0.380–0.396`).
+- **Official Longitudinal Dominance:** `Longitudinal Shrink-Quantile + BW-OT` beats official `longCombat` REML & `ComBatFamily::long_combat` on both `ON-Harmony` axes (`RF 0.735, 1-NN 58.8%` vs. `0.793, 52.1%`) and cuts nested `OASIS-2` (`subject ⊂ site`) AD atrophy slope MAE **`2.05×`** (`0.00288` vs. `0.00591`).
+
+::: notes
+Backup slide for the full statistical scrutiny of BW-OT: double-shrinkage component ablation, small-N regime guide, Monte Carlo null Type-I error and statistical power under unbalanced site-group confounding, and crossed + nested longitudinal verification against official R longCombat.
+:::
+
+---
+
+# S17 (Act 4 External): Zero-Shot Human-Rated QC on `OpenNeuro DS030` (`n = 265`, `11e`)
+
+![OpenNeuro DS030 External Zero-Shot Clinical QC Validation vs Official MRIQC](../benchmark_output/11e_ds030_external_qc_validation/fig1_ds030_external_qc_validation.png)
+
+- **Blind `ghibli` IQMs Beat Official `MRIQC` Zero-Shot (`ABIDE-I → DS030`, `n = 265`, 2 UCLA 3T Trio scanners, independent rater):** `ghibli All-43 LR` achieves **`AUC = 0.820 [0.748, 0.891]`** (Exclude vs. Accept), **`0.782`** (Exclude vs. All), and **`0.695`** (Ghosting)—outperforming Official `MRIQC` (`RF 0.756 / 0.752 / 0.672`; `LR 0.693 / 0.695 / 0.610`) at ~`22×` speed.
+- **Frozen `Q_abs` & `Dual-Index` Monotonic Calibration & Honest Tier-1/Tier-2 Trade-Off:** Frozen single-scan `Q_abs` orders unseen human grades cleanly (`Exclude 82.9 < Doubtful 89.2 < Accept 90.1`; `AUC 0.709`, `Dual-Index 0.726` with **`3×` lower `BMC/CCN` scanner `η²` `0.0041` vs. `MRIQC RF 0.0122`**), while `DS030`'s homogeneous Siemens-Trio air ghosting illustrates why `Q_abs` omits Tier-2 background metrics to stay cross-vendor invariant and pairs with `Q_rel_pct` locally.
+- **ABIDE-I Paired Bootstrap CI:** `Q_abs LOSO = 0.7604 [0.7283, 0.7909]` vs. `Raw-43 0.7208 [0.6901, 0.7515]` (`p = 0.006`).
+
+::: notes
+Backup slide showing completely external out-of-cohort human-rated QC validation on OpenNeuro DS030 (Esteban et al., 2017 held-out set) plus paired 1,000-bootstrap 95% CIs on ABIDE-I LOSO.
 :::

@@ -1,0 +1,125 @@
+{
+  "benchmark": "13b_multimodal_and_lesion_qabs_audit",
+  "track": "V1.3 (BOLD & DWI Q_abs presets) + V1.4 (Mask-free clinical lesion-robust T1w Q_abs)",
+  "v13a_bold_q_abs": {
+    "n_srpbs": 405,
+    "n_fail_srpbs": 154,
+    "comparison": {
+      "raw_unconstrained_lam0": {
+        "srpbs_12site_loso_auc": 0.9146,
+        "srpbs_12site_loso_brier": 0.1148,
+        "srpbs_clean_site_eta2": 0.5603,
+        "on_harmony_ext_site_eta2": 0.7074,
+        "on_harmony_median_q_abs": 75.8,
+        "fmriprep_ext_all_auc": 0.375,
+        "fmriprep_ext_motion4d_auc": 0.5833,
+        "fmriprep_ext_ghost_drift_auc": 0.1667,
+        "fmriprep_ext_rho_fd": -0.3444,
+        "spins_ext_site_eta2": 0.3439
+      },
+      "signed_siteinv_lam15": {
+        "srpbs_12site_loso_auc": 0.8677,
+        "srpbs_12site_loso_brier": 0.1541,
+        "srpbs_clean_site_eta2": 0.4019,
+        "on_harmony_ext_site_eta2": 0.3043,
+        "on_harmony_median_q_abs": 77.12,
+        "fmriprep_ext_all_auc": 0.8646,
+        "fmriprep_ext_motion4d_auc": 1.0,
+        "fmriprep_ext_ghost_drift_auc": 0.7292,
+        "fmriprep_ext_rho_fd": -0.5504,
+        "spins_ext_site_eta2": 0.3767
+      }
+    }
+  },
+  "v13b_dwi_q_abs": {
+    "n_on_harmony": 165,
+    "n_spins": 30,
+    "n_spins_flipped": 12,
+    "comparison": {
+      "unconstrained_lam5": {
+        "on_harmony_8site_loso_auc": 0.3142,
+        "on_harmony_clean_site_eta2": 0.2338,
+        "spins_ext_rho_qsiprep_fd": -0.5355,
+        "spins_ext_rho_eddy_sd": -0.2503,
+        "spins_ext_rho_ndc": 0.3869,
+        "spins_ext_bvec_flip_auc": 0.1833,
+        "spins_intact_median_q_abs": 67.64,
+        "spins_flipped_median_q_abs": 79.26
+      },
+      "signed_siteinv_lam1": {
+        "on_harmony_8site_loso_auc": 0.6585,
+        "on_harmony_clean_site_eta2": 0.2487,
+        "spins_ext_rho_qsiprep_fd": -0.7984,
+        "spins_ext_rho_eddy_sd": -0.3597,
+        "spins_ext_rho_ndc": 0.2523,
+        "spins_ext_bvec_flip_auc": 1.0,
+        "spins_intact_median_q_abs": 74.29,
+        "spins_flipped_median_q_abs": 0.28
+      }
+    }
+  },
+  "v14_lesion_robust_t1w_q_abs": {
+    "t1w_standard_signed": {
+      "abide_17site_loso_auc": 0.7715,
+      "ds030_ext_auc_ea": 0.7129,
+      "mrart_1v3_auc": 0.9603,
+      "mrart_1v23_auc": 0.8851,
+      "fastsurfer_euler_pearson_r": 0.9125,
+      "all_lesions_n36_rho_vol": -0.2921,
+      "wmh_5scanner_n170_rho_vol": -0.2786,
+      "by_pathology_n36": {
+        "resection_cavity": {
+          "n": 9,
+          "median_q_abs": 39.03,
+          "rho_vs_lesion_vol": -0.3667
+        },
+        "stroke": {
+          "n": 9,
+          "median_q_abs": 38.42,
+          "rho_vs_lesion_vol": -0.8333
+        },
+        "tumor": {
+          "n": 9,
+          "median_q_abs": 49.77,
+          "rho_vs_lesion_vol": -0.0167
+        },
+        "wmh": {
+          "n": 9,
+          "median_q_abs": 43.88,
+          "rho_vs_lesion_vol": -0.5667
+        }
+      }
+    },
+    "t1w_clinical_lesion_robust": {
+      "abide_17site_loso_auc": 0.7167,
+      "ds030_ext_auc_ea": 0.6939,
+      "mrart_1v3_auc": 0.8874,
+      "mrart_1v23_auc": 0.8054,
+      "fastsurfer_euler_pearson_r": 0.606,
+      "all_lesions_n36_rho_vol": -0.0819,
+      "wmh_5scanner_n170_rho_vol": -0.1295,
+      "by_pathology_n36": {
+        "resection_cavity": {
+          "n": 9,
+          "median_q_abs": 34.67,
+          "rho_vs_lesion_vol": -0.3
+        },
+        "stroke": {
+          "n": 9,
+          "median_q_abs": 42.01,
+          "rho_vs_lesion_vol": -0.45
+        },
+        "tumor": {
+          "n": 9,
+          "median_q_abs": 37.88,
+          "rho_vs_lesion_vol": -0.25
+        },
+        "wmh": {
+          "n": 9,
+          "median_q_abs": 42.56,
+          "rho_vs_lesion_vol": -0.15
+        }
+      }
+    }
+  }
+}

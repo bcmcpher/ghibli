@@ -16,6 +16,9 @@ from ghibli.iqm.quality_index import (
     compute_longitudinal_qc_deltas,
     compute_site_moments,
     fit_federated_b_abs,
+    load_default_bold_q_abs_model,
+    load_default_dwi_q_abs_model,
+    load_default_q_abs_model,
     load_default_t1w_q_abs_model,
     plot_dual_quality_quadrants,
     score_quality_table,
@@ -404,4 +407,53 @@ def test_q_rel_loo_log_t_eliminates_ceiling_pileup_and_small_n_fpr_inflation() -
     fpr_old = float(np.mean(s_te_old["q_rel_pct"].to_numpy() < 10.0))
     assert fpr_new < 0.25
     assert fpr_new < fpr_old
+
+
+def test_multimodal_bold_dwi_clinical_presets_and_auto_dispatch() -> None:
+    # 1. Physics sign constraints enforce ARTIFACT_DIRECTION bounds strictly
+    df = _make_multisite_toy(seed=61)
+    m_signed = ScannerInvariantQualityModel(lambda_ridge=0.5, lambda_site=10.0, sign_constrained=True).fit(
+        df, ["iqm_cjv", "iqm_cat_ncr", "iqm_snr_wm"], df["fail"].to_numpy(), clean_ref_df=df[df["fail"] == 0], clean_site_col="site"
+    )
+    w = m_signed.feature_weights()
+    assert w["cjv"] >= 0.0 and w["cat_ncr"] >= 0.0 and w["snr_wm"] <= 0.0
+
+    # 2. BOLD preset discriminates clean vs high-motion/ghosting run
+    m_bold = load_default_bold_q_abs_model()
+    b_clean = pd.DataFrame([{"fd_mean": 0.06, "fd_max": 0.18, "fd_perc": 0.0, "dvars_std": 1.08, "gsr_y": 0.03, "aqi": 0.006, "aor": 0.001}])
+    b_bad = pd.DataFrame([{"fd_mean": 0.35, "fd_max": 2.0, "fd_perc": 25.0, "dvars_std": 1.45, "gsr_y": 0.16, "aqi": 0.08, "aor": 0.015}])
+    assert float(m_bold.predict_q_abs(b_clean)[0]) > float(m_bold.predict_q_abs(b_bad)[0]) + 30.0
+
+    # 3. DWI preset discriminates clean vs high-motion AND catches flipped .bvec (gradient_table_ratio)
+    m_dwi = load_default_dwi_q_abs_model()
+    d_clean = pd.DataFrame([{"raw_neighbor_corr": 0.90, "raw_num_bad_slices": 0.0, "gradient_table_ratio": 1.0, "mean_fd": 0.25, "max_fd": 0.85, "gsr_y_b0": 0.01}])
+    d_flip = d_clean.assign(gradient_table_ratio=1.83)
+    d_mot = d_clean.assign(mean_fd=1.2, max_fd=4.5, raw_num_bad_slices=18.0)
+    q_d_clean = float(m_dwi.predict_q_abs(d_clean)[0])
+    q_d_flip = float(m_dwi.predict_q_abs(d_flip)[0])
+    q_d_mot = float(m_dwi.predict_q_abs(d_mot)[0])
+    assert q_d_clean > q_d_flip + 35.0
+    assert q_d_clean > q_d_mot + 20.0
+
+    # 4. Mask-free clinical T1w preset ignores rpve_wm / cjv lesion inflation while still flagging blur/contrast loss
+    m_clin = load_default_t1w_q_abs_model(clinical_lesion_robust=True)
+    assert "rpve_wm" not in m_clin.feature_weights() and "cjv" not in m_clin.feature_weights()
+    t1_clean = pd.DataFrame([{"cnr": 2.4, "wm2max": 0.55, "laplacian_var": 0.14, "gibbs_ringing_index": 1.15}])
+    t1_deg = pd.DataFrame([{"cnr": 1.1, "wm2max": 0.30, "laplacian_var": 0.04, "gibbs_ringing_index": 1.90}])
+    assert float(m_clin.predict_q_abs(t1_clean)[0]) > float(m_clin.predict_q_abs(t1_deg)[0]) + 25.0
+
+    # 5. Automatic modality dispatch inside score_quality_table (T1w + bold + dwi in one table!)
+    assert load_default_q_abs_model("bold").feature_cols == m_bold.feature_cols
+    assert load_default_q_abs_model("dwi").feature_cols == m_dwi.feature_cols
+    mixed = pd.DataFrame(
+        [
+            {"subject": "01", "modality": "T1w", "site": "S1", "iqm_cjv": 0.48, "iqm_cnr": 2.4, "iqm_rpve_wm": 0.35, "iqm_wm2max": 0.55},
+            {"subject": "01", "modality": "bold", "site": "S1", "iqm_fd_mean": 0.06, "iqm_fd_max": 0.18, "iqm_dvars_std": 1.08, "iqm_gsr_y": 0.03},
+            {"subject": "01", "modality": "dwi", "site": "S1", "iqm_raw_neighbor_corr": 0.90, "iqm_gradient_table_ratio": 1.0, "iqm_mean_fd": 0.25, "iqm_max_fd": 0.85},
+        ]
+    )
+    scored_mix, _ = score_quality_table(mixed, site_col="site", min_site_n=8)
+    assert scored_mix["q_abs"].notna().all()
+    assert (scored_mix["q_abs"] > 50.0).all()
+
 

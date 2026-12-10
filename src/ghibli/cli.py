@@ -342,12 +342,17 @@ def qc_index_cmd(
         None, "--covar-cols", help="Comma-separated arbitrary covariate columns for Q_rel adjustment (e.g. 'age,sex')."
     ),
     preset_json: Optional[Path] = typer.Option(
-        None, "--preset-json", exists=True, help="Optional custom Q_abs preset JSON (defaults to built-in ABIDE-I 17-site T1w preset)."
+        None, "--preset-json", exists=True, help="Optional custom Q_abs preset JSON (defaults to built-in modality-dispatched T1w/BOLD/DWI presets)."
+    ),
+    clinical_lesion_robust: bool = typer.Option(
+        False,
+        "--clinical-lesion-robust",
+        help="Use mask-free clinical pathology-tolerant T1w Q_abs preset (excludes tissue-PVE/CJV features confounded by large strokes/WMH/resections).",
     ),
     min_site_n: int = typer.Option(8, "--min-site-n", min=3, help="Minimum scans per site required to calibrate Q_rel."),
     q_abs_thresh: float = typer.Option(50.0, "--q-abs-thresh", help="Q_abs pass cutoff in [0, 100] (Option A default: 50.0)."),
     q_rel_pct_thresh: float = typer.Option(
-        10.0, "--q-rel-pct-thresh", help="Q_rel chi2 survival percentile cutoff in [0, 100] (Option A default: 10.0)."
+        10.0, "--q-rel-pct-thresh", help="Q_rel survival percentile cutoff in [0, 100] (Option A default: 10.0)."
     ),
     out_components: Optional[Path] = typer.Option(
         None, "--out-components", help="Optional TSV path for per-IQM site-residualized Z-scores."
@@ -380,6 +385,7 @@ def qc_index_cmd(
             site_col=site_col,
             covar_cols=cov_list,
             preset_json=preset_json,
+            clinical_lesion_robust=clinical_lesion_robust,
             min_site_n=min_site_n,
             q_abs_thresh=q_abs_thresh,
             q_rel_pct_thresh=q_rel_pct_thresh,
@@ -403,6 +409,7 @@ def qc_index_cmd(
             site_col=site_col,
             covar_cols=cov_list,
             q_abs_model=custom_mod,
+            clinical_lesion_robust=clinical_lesion_robust,
             min_site_n=min_site_n,
             q_abs_thresh=q_abs_thresh,
             q_rel_pct_thresh=q_rel_pct_thresh,

@@ -34,7 +34,11 @@ Two empirical facts dictate the dual-index architecture:
 - **Outputs:**
   - **`q_abs` $\in [0, 100]$ (Option A default, higher = cleaner):** Calibrated usability probability $100\cdot(1 - P_{\text{fail}})$.
   - **`z_abs` $\in \mathbb{R}$ (Option B):** Signed usability score anchored so `0` is the exact `50%` boundary (`z_abs >= 0 <=> q_abs >= 50`, positive = cleaner, negative = degraded).
-- **Built-in T1w Presets:** `load_default_t1w_q_abs_model(link="cloglog" | "logit")` ships the 17-feature weights empirically learned on 17-site `ABIDE-I` (`n = 1,101`, Esteban et al. 2017 expert ratings, $\lambda_{\text{ridge}} = 1.0, \lambda_{\text{site}} = 5.0$). Inspect all weights via `model.feature_weights()`.
+- **Built-in Multimodal & Clinical Presets (`load_default_q_abs_model`):** `ghibli qc-index` automatically dispatches physics-sign-constrained (`sign_constrained=True`) `cloglog` `Q_abs` presets by modality:
+  - **T1w / structural (`DEFAULT_T1W_Q_ABS_PRESET`):** 17-site `ABIDE-I` (`n = 1,101`, `LOSO AUC = 0.7715`, `FastSurfer` Euler `r = 0.913`, `MR-ART 1v3 = 0.9603`; legacy `logit` available via `load_default_t1w_q_abs_model(link="logit")`).
+  - **Clinical mask-free T1w (`DEFAULT_T1W_CLINICAL_Q_ABS_PRESET`, `--clinical-lesion-robust`):** Excludes tissue-PVE/CJV features confounded by strokes/WMH/resections (`3.6×` lower all-lesion bias, `3.8×` lower WMH bias, `ABIDE LOSO = 0.7167`, `MR-ART 1v3 = 0.8874`, zero lesion scans in training).
+  - **BOLD (`DEFAULT_BOLD_Q_ABS_PRESET`):** 12-scanner `SRPBS` (`n = 405`, `LOSO AUC = 0.8677`, external `fMRIPrep` `AUC = 0.8646` / `Motion4D = 1.000`, `2.3×` lower unseen `ON-Harmony` `Site η²`).
+  - **DWI (`DEFAULT_DWI_Q_ABS_PRESET`):** 8-scanner `ON-Harmony` FSL `eddy_qc` (`n = 165`) + deterministic `.bvec` flip invariant (external `SPINS QSIPrep mean_fd ρ = -0.798`, `12/12` flipped `.bvec` `AUC = 1.000`).
 
 ### 2.2 `Q_rel` — Site- & Covariate-Calibrated Anomaly Index (`SiteRelativeQualityCalibrator`)
 - **Purpose:** Answers *"Is this scan anomalous relative to clean scans acquired on this exact scanner/sequence (after accounting for arbitrary biological covariates)?"*

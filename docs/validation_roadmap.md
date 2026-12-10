@@ -9,7 +9,7 @@
 
 | Priority | Track | Goal | Data Readiness |
 | :---: | :--- | :--- | :--- |
-| **1 (Start here)** | **Track V1 — Dual-Index Calibration & Core Gaps** | Fix `Q_rel_pct` ceiling/small-$N$ miscalibration, account for `Q_abs` upper-tail skew, add `BOLD`/`DWI` `Q_abs` presets, and validate lesion-robust `Q_abs` | Ready now (local staged cohorts) |
+| **1 (Completed)** | **Track V1 — Dual-Index Calibration & Core Gaps** | Fix `Q_rel_pct` ceiling/small-$N$ miscalibration, account for `Q_abs` upper-tail skew, add `BOLD`/`DWI` `Q_abs` presets, and validate lesion-robust `Q_abs` | **Completed (`13a` + `13b`)** |
 | **2** | **Track V2 — External Multi-Site Human-Rated QC** | Zero-shot multi-vendor human-rated external validation + probability calibration (`HBN-POD2`, `CoRR`/`QAP`, `ADNI`/`ABCD`) | Requires dataset fetch |
 | **3** | **Track V3 — Blinded Human-Rater Realism & Triage Audit** | Blinded human QC rater study on mixed real + `ghibli` scans (Turing check, severity monotonicity, 4-quadrant agreement) | Uses existing `MR-ART`/`DS030`/lesions + `ghibli` |
 | **4** | **Track V4 — Expanded Downstream & Compound Artifacts** | Close DWI downstream loop (`QSIPrep` → DTI/tractography), scale `FastSurfer` (`n ≥ 100`), test non-motion & compound artifacts | Containerized pipelines ready locally |
@@ -37,18 +37,22 @@
   - *External zero-shot `DS030` (`n=265`):* Exclude-vs-Accept AUC `0.7093 → 0.7135`, Exclude-vs-All `0.6758 → 0.6813`, ECE `0.1589 → 0.1176` (`-26%`), `>90%` ceiling rate **`50.9% → 7.5%`**.
   - *`FastSurfer` (`n=30`) downstream linearity:* Pearson `r` with `mean_euler` improves **`0.835 → 0.882`** (`ρ: 0.823 → 0.827`); `MR-ART` 1v3 AUC remains `0.9578`.
 
-### V1.3 — Validated Multimodal `Q_abs` Presets (`BOLD`, `DWI`, `T2w`/`FLAIR`)
-- **Gap:** `src/ghibli/iqm/quality_index.py` currently ships only `DEFAULT_T1W_Q_ABS_PRESET`.
-- **Deliverables:**
-  - Train and cross-cohort validate a built-in **`BOLD` `Q_abs` preset** (cross-validated across `SRPBS` 12 scanners, `ON-Harmony`, `SPINS`, and `DS030` / `ABIDE` BOLD with `fMRIPrep` + consensus fail targets).
-  - Train and validate a built-in **`DWI` `Q_abs` preset** (`ON-Harmony` 8 scanners + `SPINS` 3 upgrades + physics-injected `TSTR` + external multi-site DWI cohort).
-  - Wire modality-aware preset dispatch into `score_quality_table()` and `ghibli qc-index`.
+### V1.3 — Validated Multimodal `Q_abs` Presets (`BOLD` & `DWI`) & Auto-Dispatch — *Completed*
+- **Implemented (`src/ghibli/iqm/quality_index.py`, `src/ghibli/iqm/__init__.py`):**
+  - Added convex physics-sign bounds (`sign_constrained=True` via `L-BFGS-B` box constraints from `ARTIFACT_DIRECTION`) and updated `DWI_TIER1_SELF_NORMALIZED` + `ARTIFACT_DIRECTION` to match every real `extract_diffusion_iqms` column (`wm2max = -1`, `mean_fd`, `max_fd`, `b0_drift_pct`, `gsr_x/y_b0`, `spikes_ppm`, `interleaved_slice_ratio`, `mppca_rank_ratio`).
+  - Shipped **`DEFAULT_BOLD_Q_ABS_PRESET`** (`SRPBS` 12 scanners, `n=405`, `lambda_site=15.0`, `sign_constrained=True`) and **`DEFAULT_DWI_Q_ABS_PRESET`** (`ON-Harmony` 8 scanners, `n=165`, FSL `eddy_qc` targets, `lambda_site=1.0`, `sign_constrained=True` + deterministic physical `.bvec` `gradient_table_ratio` invariant).
+  - Wired unified `load_default_q_abs_model(modality=...)` automatic modality dispatch (`T1w`/`T2w`/`FLAIR`, `bold`, `dwi`) into `score_quality_table()` and `ghibli qc-index`.
+- **Verified results (`benchmarks/13b_multimodal_and_lesion_qabs_audit.py` → [`validation_v1_multimodal_and_lesion_qabs.json`](../benchmarks/references/validation_v1_multimodal_and_lesion_qabs.json)):**
+  - *`BOLD Q_abs`:* `SRPBS` 12-scanner LOSO `AUC = 0.8677`; cuts unseen `ON-Harmony` 6-scanner `Site η²` `0.707 → 0.304` (`2.3×`); external zero-shot `fMRIPrep 24.1.1 + XCP-D` corrupted-run `AUC = 0.8646` (vs. unconstrained `0.375`, `Motion4D = 1.000`, `Ghost+Drift = 0.729`, `ρ(FD) = -0.550`).
+  - *`DWI Q_abs`:* `ON-Harmony` 8-scanner LOSO `AUC = 0.6585` (vs. unconstrained `0.314`); external zero-shot `SPINS` `QSIPrep 1.0.1 + FSL eddy` **`ρ(mean_fd) = -0.798`**, `ρ(eddy_sd) = -0.360`, and **`12/12` flipped `.bvec` `AUC = 1.000`** (`median 74.3 → 0.28`).
 
-### V1.4 — Lesion-Robust `Q_abs` (With `exclude_mask` & Mask-Free Clinical Fallback)
-- **Gap:** Unmasked `Q_abs` is depressed by large strokes (`ρ = -0.783`) and WMH (`-0.667`), whereas lesion masks rarely exist prior to QC.
-- **Deliverables:**
-  - Benchmark `Q_abs` with `exclude_mask` across `Stage 3A` (`n = 145`) and `WMH 2017` (`n = 170`).
-  - Prototype and evaluate a **mask-free clinical fallback** (e.g., automated hemispheric-asymmetry / intensity-outlier exclusion mask or `top3_culprits` pathology-vs-artifact classifier).
+### V1.4 — Lesion-Robust `Q_abs` (`exclude_mask` & Mask-Free Clinical Preset) — *Completed*
+- **Implemented (`src/ghibli/iqm/quality_index.py`, `src/ghibli/cli.py`):**
+  - Upgraded `DEFAULT_T1W_Q_ABS_PRESET` with `sign_constrained=True` (`ABIDE-I` 17-site LOSO `0.7630 → 0.7715`, `MR-ART 1v3 = 0.9603`, `FastSurfer` Euler Pearson `r: 0.882 → 0.913`, `tumor ρ(vol): -0.200 → -0.017`).
+  - Added mask-free clinical pathology-tolerant **`DEFAULT_T1W_CLINICAL_Q_ABS_PRESET`** (`load_default_t1w_q_abs_model(clinical_lesion_robust=True)` & CLI `ghibli qc-index --clinical-lesion-robust`), trained strictly on `ABIDE-I` (zero lesion scans in training) excluding tissue-PVE/CJV features (`rpve_*`, `cjv`) violated by large focal strokes, WMH, and surgical cavities.
+  - Benchmarked oracle `exclude_mask` (boosts full-43 `stroke` `Q_abs` median `43.0 → 60.4`, halves `tumor ρ -0.217 → -0.117`) and documented an honest negative control for un-aligned raw voxel midsagittal flipping (`Dice = 0.03` on tilted clinical stroke scans despite `0.00 cm³` healthy FPR).
+- **Verified results (`benchmarks/13b_multimodal_and_lesion_qabs_audit.py` → [`validation_v1_multimodal_and_lesion_qabs.json`](../benchmarks/references/validation_v1_multimodal_and_lesion_qabs.json)):**
+  - Mask-free `t1w_clinical` cuts all-pathology lesion confounding (`n=36`) **`3.6×`** (`ρ: -0.292 → -0.082`), cuts `WMH` **`3.8×`** (`-0.567 → -0.150`; 5-scanner `WMH n=170` `-0.279 → -0.130`), and halves `stroke` (`-0.833 → -0.450`) while retaining strong zero-shot QC (`ABIDE-I LOSO = 0.7167`, `DS030 = 0.6939`, `MR-ART 1v3 = 0.8874`).
 
 ---
 

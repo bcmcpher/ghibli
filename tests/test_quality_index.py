@@ -327,3 +327,81 @@ def test_longitudinal_q_rel_subject_clustering_and_delta_qc_and_velocity() -> No
     v_norm = float(vel_out.loc[2, "b_abs_velocity"])
     v_accel = float(vel_out.loc[5, "b_abs_velocity"])
     assert v_accel > v_norm * 1.8
+
+
+def test_cloglog_link_boundary_alignment_and_legacy_preset_compat() -> None:
+    df = _make_multisite_toy(seed=31)
+    feats = ["iqm_cjv", "iqm_cat_ncr"]
+    y = df["fail"].to_numpy()
+    clean = df[df["fail"] == 0]
+
+    m_cl = ScannerInvariantQualityModel(lambda_ridge=0.5, lambda_site=10.0, link="cloglog").fit(
+        df, feats, y, clean_ref_df=clean, clean_site_col="site"
+    )
+    m_lg = ScannerInvariantQualityModel(lambda_ridge=0.5, lambda_site=10.0, link="logit").fit(
+        df, feats, y, clean_ref_df=clean, clean_site_col="site"
+    )
+
+    # Option A (Q_abs >= 50) and Option B (z_abs >= 0) stay strictly aligned for both links
+    for mod in (m_cl, m_lg):
+        q = mod.predict_q_abs(df)
+        z = mod.predict_z_abs(df)
+        p_fail = mod.predict_fail_prob(df)
+        np.testing.assert_allclose(q / 100.0 + p_fail, 1.0, atol=1e-6)
+        assert np.array_equal(q >= 50.0, z >= 0.0)
+        restored = ScannerInvariantQualityModel.from_preset_dict(mod.to_preset_dict())
+        assert restored.link == mod.link
+        np.testing.assert_allclose(restored.predict_q_abs(df), q, atol=1e-3)
+        np.testing.assert_allclose(restored.predict_z_abs(df), z, atol=1e-3)
+
+    # Legacy preset dicts omitting "link" default to "logit" for exact backward compatibility
+    legacy_dict = m_lg.to_preset_dict()
+    legacy_dict.pop("link", None)
+    restored_legacy = ScannerInvariantQualityModel.from_preset_dict(legacy_dict)
+    assert restored_legacy.link == "logit"
+    np.testing.assert_allclose(restored_legacy.predict_q_abs(df), m_lg.predict_q_abs(df), atol=1e-3)
+
+    # Both default cloglog and legacy logit presets work for single-scan inference
+    m_def_cl = load_default_t1w_q_abs_model(link="cloglog")
+    m_def_lg = load_default_t1w_q_abs_model(link="logit")
+    assert m_def_cl.link == "cloglog" and m_def_lg.link == "logit"
+
+
+def test_q_rel_loo_log_t_eliminates_ceiling_pileup_and_small_n_fpr_inflation() -> None:
+    rng = np.random.default_rng(101)
+    # Heavy-tailed t(df=3) synthetic IQMs (p=24): legacy chi2 piles near 100 at large N
+    # and inflates FPR at small N, whereas loo_log_t stays calibrated in both regimes.
+    n_large, p = 180, 24
+    X_large = rng.standard_t(df=3.0, size=(n_large, p))
+    cols = [f"iqm_f{j:02d}" for j in range(p)]
+    df_large = pd.DataFrame(X_large, columns=cols)
+    df_large["site"] = "S1"
+
+    cal_new = SiteRelativeQualityCalibrator(min_site_n=8, calibration_mode="loo_log_t")
+    s_new = cal_new.fit_transform(df_large, cols, site_col="site")
+    assert isinstance(s_new, pd.DataFrame)
+    v_new = s_new["q_rel_pct"].to_numpy()
+    assert 35.0 <= float(np.median(v_new)) <= 65.0
+    assert float(np.mean(v_new > 98.0)) < 0.08
+    assert float(np.mean(v_new < 10.0)) < 0.18
+
+    # Small-N OOS check (n_tr = 10, p = 24): legacy chi2 over-flags, loo_log_t stays controlled
+    X_tr = rng.standard_t(df=3.0, size=(10, p))
+    X_te = rng.standard_t(df=3.0, size=(80, p))
+    df_tr = pd.DataFrame(X_tr, columns=cols).assign(site="S_SMALL")
+    df_te = pd.DataFrame(X_te, columns=cols).assign(site="S_SMALL")
+
+    cal_small_new = SiteRelativeQualityCalibrator(min_site_n=8, calibration_mode="loo_log_t").fit(
+        df_tr, cols, site_col="site"
+    )
+    cal_small_old = SiteRelativeQualityCalibrator(min_site_n=8, calibration_mode="chi2").fit(
+        df_tr, cols, site_col="site"
+    )
+    s_te_new = cal_small_new.transform(df_te, site_col="site")
+    s_te_old = cal_small_old.transform(df_te, site_col="site")
+    assert isinstance(s_te_new, pd.DataFrame) and isinstance(s_te_old, pd.DataFrame)
+    fpr_new = float(np.mean(s_te_new["q_rel_pct"].to_numpy() < 10.0))
+    fpr_old = float(np.mean(s_te_old["q_rel_pct"].to_numpy() < 10.0))
+    assert fpr_new < 0.25
+    assert fpr_new < fpr_old
+

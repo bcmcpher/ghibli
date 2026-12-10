@@ -44,8 +44,11 @@ import pandas as pd
 from scipy.optimize import minimize
 from scipy.special import expit
 from scipy.stats import chi2
+from scipy.stats import t as t_dist
 from sklearn.covariance import LedoitWolf
 from sklearn.linear_model import Ridge
+
+_LOG_LN2: float = float(np.log(np.log(2.0)))
 
 # Physics-informed Tier-1 self-normalized / dimensionless IQMs per modality
 T1W_TIER1_SELF_NORMALIZED: tuple[str, ...] = (
@@ -276,17 +279,27 @@ def compute_covariate_covariance(Z: np.ndarray, covars: np.ndarray) -> np.ndarra
 class ScannerInvariantQualityModel:
     """Convex site-invariant absolute usability index `Q_abs` in [0, 100] (and signed `z_abs`).
 
-    Minimizes class-balanced logistic loss predicting scan failure (`y = 1`) plus:
+    Minimizes class-balanced negative log-likelihood predicting scan failure (`y = 1`) plus:
       - L2 ridge regularization: `0.5 * lambda_ridge * ||w||^2`
       - Clean between-site variance penalty: `0.5 * lambda_site * w^T Sigma_site w`
       - Optional biological covariate penalty: `0.5 * lambda_bio * w^T Sigma_bio w`
 
-    Higher `Q_abs` (and more positive `z_abs`) indicate cleaner, more usable scans.
+    Supports two convex link functions:
+      - `link="cloglog"` *(default)*: Complementary log-log link on failure risk
+        `P(fail) = 1 - exp(-exp(eta))`, `Q_abs = 100 * exp(-exp(eta))`. Explicitly models
+        console-screened left-skewed MRI quality distributions (most scans pass, rare
+        artifacts fail), reducing upper-tail ceiling compression on modern 3T cohorts and
+        improving linearity against downstream cortical quality while remaining strictly convex.
+      - `link="logit"`: Symmetric logistic link `Q_abs = 100 * expit(-eta)`.
+
+    In both modes, `z_abs` is anchored so `z_abs == 0.0` corresponds to `Q_abs == 50.0`
+    (higher `Q_abs` and more positive `z_abs` indicate cleaner, more usable scans).
     """
 
     lambda_ridge: float = 1.0
     lambda_site: float = 5.0
     lambda_bio: float = 0.0
+    link: Literal["cloglog", "logit"] = "cloglog"
     class_balanced: bool = True
     recalibrate_logits: bool = True
     clip_z: float = 6.0
@@ -296,6 +309,22 @@ class ScannerInvariantQualityModel:
     weights_: np.ndarray | None = None
     bias_: float = 0.0
     sigma_site_: np.ndarray | None = None
+
+    @staticmethod
+    def _nll_and_grad(eta: np.ndarray, y: np.ndarray, link: str) -> tuple[np.ndarray, np.ndarray]:
+        if link == "cloglog":
+            eta_c = np.clip(eta, -15.0, 5.0)
+            e_eta = np.exp(eta_c)
+            p_pass = np.exp(-e_eta)
+            p_fail = np.maximum(1.0 - p_pass, 1e-12)
+            nll = np.where(y > 0.5, -np.log(p_fail), e_eta)
+            dnll = np.where(y > 0.5, -e_eta * p_pass / p_fail, e_eta)
+            return nll, dnll
+        eta_c = np.clip(eta, -30.0, 30.0)
+        probs = expit(eta_c)
+        nll = np.logaddexp(0.0, eta_c) - y * eta_c
+        dnll = probs - y
+        return nll, dnll
 
     def fit(
         self,
@@ -308,6 +337,8 @@ class ScannerInvariantQualityModel:
         bio_covar_cols: list[str] | None = None,
     ) -> ScannerInvariantQualityModel:
         """Fit `Q_abs` on labeled pass/fail scans with optional multi-site invariance penalty."""
+        if self.link not in {"cloglog", "logit"}:
+            raise ValueError(f"Unsupported link '{self.link}'; expected 'cloglog' or 'logit'.")
         self.feature_cols = list(feature_cols)
         X = df[self.feature_cols].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=np.float64)
         y = np.asarray(y_fail, dtype=np.float64).ravel()
@@ -359,12 +390,11 @@ class ScannerInvariantQualityModel:
         def _obj_and_grad(theta: np.ndarray) -> tuple[float, np.ndarray]:
             w = theta[:p]
             b = theta[p]
-            logits = np.clip(Z @ w + b, -30.0, 30.0)
-            probs = expit(logits)
-            bce = np.logaddexp(0.0, logits) - y * logits
-            loss = float(np.mean(sw * bce) + 0.5 * (w @ P_reg @ w))
+            eta = Z @ w + b
+            nll, dnll = self._nll_and_grad(eta, y, self.link)
+            loss = float(np.mean(sw * nll) + 0.5 * (w @ P_reg @ w))
 
-            diff = sw * (probs - y) / float(n)
+            diff = sw * dnll / float(n)
             grad_w = Z.T @ diff + P_reg @ w
             grad_b = float(np.sum(diff))
             return loss, np.concatenate([grad_w, [grad_b]])
@@ -381,11 +411,10 @@ class ScannerInvariantQualityModel:
 
             def _platt_obj(ab: np.ndarray) -> tuple[float, np.ndarray]:
                 a, b = float(ab[0]), float(ab[1])
-                lg = np.clip(a * s_norm + b, -30.0, 30.0)
-                pr = expit(lg)
-                bce = np.logaddexp(0.0, lg) - y * lg
-                loss = float(np.mean(sw * bce) + 1e-3 * a * a)
-                diff = sw * (pr - y) / float(n)
+                eta = a * s_norm + b
+                nll, dnll = self._nll_and_grad(eta, y, self.link)
+                loss = float(np.mean(sw * nll) + 1e-3 * a * a)
+                diff = sw * dnll / float(n)
                 ga = float(np.dot(diff, s_norm) + 2e-3 * a)
                 gb = float(np.sum(diff))
                 return loss, np.array([ga, gb], dtype=np.float64)
@@ -414,22 +443,33 @@ class ScannerInvariantQualityModel:
                 cols_resolved.append(np.full(len(df), np.nan, dtype=np.float64))
         return np.column_stack(cols_resolved)
 
-    def predict_z_abs(self, df: pd.DataFrame) -> np.ndarray:
-        """Predict signed usability log-odds `z_abs` (Option B: positive = cleaner, 0 = 50% boundary)."""
+    def _predict_eta(self, df: pd.DataFrame) -> np.ndarray:
         if self.weights_ is None or self.med_ is None or self.scale_ is None:
             raise RuntimeError("Model must be fitted before prediction.")
         X = self._resolve_matrix(df)
         Z = _robust_standardize_transform(X, self.med_, self.scale_, clip_z=self.clip_z)
-        fail_logits = np.clip(Z @ self.weights_ + self.bias_, -30.0, 30.0)
-        return np.asarray(-fail_logits, dtype=np.float64)
+        return np.asarray(Z @ self.weights_ + self.bias_, dtype=np.float64)
+
+    def predict_z_abs(self, df: pd.DataFrame) -> np.ndarray:
+        """Predict signed usability score `z_abs` (Option B: positive = cleaner, 0 = 50% boundary)."""
+        eta = self._predict_eta(df)
+        if self.link == "cloglog":
+            return np.asarray(-(np.clip(eta, -15.0, 15.0) - _LOG_LN2), dtype=np.float64)
+        return np.asarray(-np.clip(eta, -30.0, 30.0), dtype=np.float64)
 
     def predict_fail_prob(self, df: pd.DataFrame) -> np.ndarray:
         """Predict calibrated failure probability in [0, 1]."""
-        return np.asarray(expit(-self.predict_z_abs(df)), dtype=np.float64)
+        eta = self._predict_eta(df)
+        if self.link == "cloglog":
+            return np.asarray(1.0 - np.exp(-np.exp(np.clip(eta, -15.0, 5.0))), dtype=np.float64)
+        return np.asarray(expit(np.clip(eta, -30.0, 30.0)), dtype=np.float64)
 
     def predict_q_abs(self, df: pd.DataFrame) -> np.ndarray:
         """Predict scanner-invariant usability score `Q_abs` in [0, 100] (Option A default, higher = cleaner)."""
-        return np.asarray(100.0 * expit(self.predict_z_abs(df)), dtype=np.float64)
+        eta = self._predict_eta(df)
+        if self.link == "cloglog":
+            return np.asarray(100.0 * np.exp(-np.exp(np.clip(eta, -15.0, 5.0))), dtype=np.float64)
+        return np.asarray(100.0 * expit(-np.clip(eta, -30.0, 30.0)), dtype=np.float64)
 
     def feature_weights(self) -> dict[str, float]:
         """Return learned feature weights (positive weight increases fail risk / lowers Q_abs)."""
@@ -447,6 +487,7 @@ class ScannerInvariantQualityModel:
             "scale": [round(float(v), 6) for v in self.scale_],
             "weights": [round(float(v), 6) for v in self.weights_],
             "bias": round(float(self.bias_), 6),
+            "link": str(self.link),
             "clip_z": float(self.clip_z),
             "lambda_ridge": float(self.lambda_ridge),
             "lambda_site": float(self.lambda_site),
@@ -455,11 +496,17 @@ class ScannerInvariantQualityModel:
 
     @classmethod
     def from_preset_dict(cls, preset: dict[str, Any]) -> ScannerInvariantQualityModel:
-        """Reconstruct a ready-to-predict `ScannerInvariantQualityModel` from a preset dict."""
+        """Reconstruct a ready-to-predict `ScannerInvariantQualityModel` from a preset dict.
+
+        Legacy preset dicts omitting `"link"` default to `"logit"` for exact backward compatibility.
+        """
+        link_val = str(preset.get("link", "logit"))
+        link_typed: Literal["cloglog", "logit"] = "cloglog" if link_val == "cloglog" else "logit"
         mod = cls(
             lambda_ridge=float(preset.get("lambda_ridge", 1.0)),
             lambda_site=float(preset.get("lambda_site", 5.0)),
             lambda_bio=float(preset.get("lambda_bio", 0.0)),
+            link=link_typed,
             clip_z=float(preset.get("clip_z", 6.0)),
         )
         mod.feature_cols = list(preset["feature_names"])
@@ -470,6 +517,27 @@ class ScannerInvariantQualityModel:
         return mod
 
 
+def _fit_log_t_null(d2_ref: np.ndarray, n_ref: int) -> tuple[float, float, float, int]:
+    """Fit a robust predictive log-Student-t null on LOO/CV Mahalanobis D^2 values."""
+    log_ref = np.log(np.maximum(d2_ref[np.isfinite(d2_ref)], 1e-9))
+    if len(log_ref) < 3:
+        return 0.0, 1.0, 3.0, max(n_ref, 3)
+    loc = float(np.median(log_ref))
+    mad = float(np.median(np.abs(log_ref - loc))) * 1.4826
+    iqr = float(np.percentile(log_ref, 75) - np.percentile(log_ref, 25)) / 1.3489795
+    std = float(np.std(log_ref, ddof=1)) if len(log_ref) > 1 else 1.0
+    scale = max(0.5 * (mad + iqr), 0.5 * std, 1e-6)
+    df = float(max(n_ref - 1, 3))
+    return loc, scale, df, max(n_ref, 2)
+
+
+def _score_log_t_survival(d2: np.ndarray, log_loc: float, log_scale: float, df: float, n_ref: int) -> np.ndarray:
+    """Compute finite-sample predictive survival percentile in [0, 100] from log-t null."""
+    pred_scale = log_scale * float(np.sqrt(1.0 + 1.0 / max(n_ref, 2)))
+    z_log = (np.log(np.maximum(d2, 1e-9)) - log_loc) / max(pred_scale, 1e-9)
+    return np.asarray(100.0 * t_dist.sf(z_log, df=df), dtype=np.float64)
+
+
 @dataclass
 class SiteRelativeQualityCalibrator:
     """Within-site & arbitrary-covariate-calibrated anomaly index `Q_rel`.
@@ -477,9 +545,15 @@ class SiteRelativeQualityCalibrator:
     For each site with >= `min_site_n` reference scans:
       1. Optionally removes linear trends of any user-supplied `covar_cols` via Ridge.
       2. Computes site- & covariate-residualized per-IQM Z-scores `Zr`.
-      3. Computes Ledoit-Wolf Mahalanobis distance `D^2` and statistically native outputs:
-           - `q_rel_pct` in [0, 100] (Option A default): exact chi2_p survival percentile
-             `100 * (1 - F_{chi2_p}(D^2))` (higher = more typical; `< 5` = 95th-pct outlier).
+      3. Computes Ledoit-Wolf Mahalanobis distance `D^2` and statistically calibrated outputs:
+           - `q_rel_pct` in [0, 100] (Option A default):
+               * `calibration_mode="loo_log_t"` *(default)*: predictive Student-t survival
+                 percentile on `log(D^2)` calibrated from exact LOO (`n <= 60`) or deterministic
+                 10-fold CV (`n > 60`) reference distances. Eliminates both large-N ceiling
+                 pile-up caused by heavy-tailed IQMs / Ledoit-Wolf shrinkage and small-N
+                 (`n = 8..20`) chi-squared FPR inflation while preserving exact linear
+                 `top3_culprits` decomposition.
+               * `calibration_mode="chi2"`: legacy unadjusted `100 * chi2.sf(D^2, df=p)`.
            - `z_rel` (Option B): signed directional within-site quality Z-score
              (`0` = site median, negative = degraded relative to site norm, positive = cleaner).
            - `q_rel_mag`: normalized radial distance `sqrt(D^2 / p)`.
@@ -489,12 +563,13 @@ class SiteRelativeQualityCalibrator:
 
     min_site_n: int = 8
     clip_z: float = 6.0
+    calibration_mode: Literal["loo_log_t", "chi2"] = "loo_log_t"
     feature_cols: list[str] = field(default_factory=list)
     covar_cols: list[str] = field(default_factory=list)
     site_params_: dict[str, dict[str, Any]] = field(default_factory=dict)
     global_params_: dict[str, Any] = field(default_factory=dict)
 
-    def _fit_group(self, X: np.ndarray, C: np.ndarray | None) -> dict[str, Any]:
+    def _fit_core(self, X: np.ndarray, C: np.ndarray | None) -> dict[str, Any]:
         med, scale = _robust_standardize_fit(X)
         Z = _robust_standardize_transform(X, med, scale, clip_z=self.clip_z)
         reg = None
@@ -508,7 +583,12 @@ class SiteRelativeQualityCalibrator:
             Z = Z - reg.predict(Cz)
         res_med, res_scale = _robust_standardize_fit(Z)
         Zr = _robust_standardize_transform(Z, res_med, res_scale, clip_z=self.clip_z)
-        lw = LedoitWolf().fit(Zr)
+        if self.calibration_mode == "loo_log_t":
+            mu = np.mean(Zr, axis=0)
+            lw = LedoitWolf(assume_centered=True).fit(Zr - mu)
+        else:
+            mu = np.zeros(Zr.shape[1], dtype=np.float64)
+            lw = LedoitWolf().fit(Zr)
         return {
             "med": med,
             "scale": scale,
@@ -517,26 +597,74 @@ class SiteRelativeQualityCalibrator:
             "c_scale": c_scale,
             "res_med": res_med,
             "res_scale": res_scale,
+            "mu": mu,
             "prec": lw.precision_,
         }
 
-    def _score_group(
+    def _eval_core(
         self, X: np.ndarray, C: np.ndarray | None, params: dict[str, Any]
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         Z = _robust_standardize_transform(X, params["med"], params["scale"], clip_z=self.clip_z)
         if params["reg"] is not None and C is not None:
             Cz = _robust_standardize_transform(C, params["c_med"], params["c_scale"], clip_z=self.clip_z)
             Z = Z - params["reg"].predict(Cz)
         Zr = _robust_standardize_transform(Z, params["res_med"], params["res_scale"], clip_z=self.clip_z)
-        p = max(Zr.shape[1], 1)
-
-        # Exact per-feature Mahalanobis contributions: sum_j contrib_{ij} == D_i^2
-        prec_z = Zr @ params["prec"]
-        maha_contrib = Zr * prec_z
+        diff = Zr - params["mu"]
+        prec_z = diff @ params["prec"]
+        maha_contrib = diff * prec_z
         d2 = np.maximum(np.sum(maha_contrib, axis=1), 0.0)
+        return d2, Zr, maha_contrib
+
+    def _fit_group(self, X: np.ndarray, C: np.ndarray | None) -> dict[str, Any]:
+        params = self._fit_core(X, C)
+        n = len(X)
+        if self.calibration_mode == "loo_log_t" and n >= 4:
+            d2_loo = np.zeros(n, dtype=np.float64)
+            if n <= 60:
+                for i in range(n):
+                    m = np.ones(n, dtype=bool)
+                    m[i] = False
+                    Ci = C[m] if C is not None else None
+                    Cev = C[i : i + 1] if C is not None else None
+                    d2_i, _, _ = self._eval_core(X[i : i + 1], Cev, self._fit_core(X[m], Ci))
+                    d2_loo[i] = float(d2_i[0])
+            else:
+                n_folds = 10
+                fold_ids = np.arange(n) % n_folds
+                for k in range(n_folds):
+                    m = fold_ids != k
+                    te = ~m
+                    Ci = C[m] if C is not None else None
+                    Cev = C[te] if C is not None else None
+                    d2_k, _, _ = self._eval_core(X[te], Cev, self._fit_core(X[m], Ci))
+                    d2_loo[te] = d2_k
+            log_loc, log_scale, df, n_ref = _fit_log_t_null(d2_loo, n)
+            params["log_loc"] = log_loc
+            params["log_scale"] = log_scale
+            params["log_df"] = df
+            params["n_ref"] = n_ref
+            params["_d2_loo"] = d2_loo
+        return params
+
+    def _summarize_from_d2(
+        self,
+        d2: np.ndarray,
+        Zr: np.ndarray,
+        maha_contrib: np.ndarray,
+        params: dict[str, Any],
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        p = max(Zr.shape[1], 1)
         q_rel_mag = np.sqrt(d2 / float(p))
-        # Exact chi-squared survival percentile (Option A default: 0-100, higher = more typical)
-        q_rel_pct = np.asarray(100.0 * chi2.sf(d2, df=p), dtype=np.float64)
+        if self.calibration_mode == "loo_log_t" and "log_loc" in params:
+            q_rel_pct = _score_log_t_survival(
+                d2,
+                float(params["log_loc"]),
+                float(params["log_scale"]),
+                float(params["log_df"]),
+                int(params["n_ref"]),
+            )
+        else:
+            q_rel_pct = np.asarray(100.0 * chi2.sf(d2, df=p), dtype=np.float64)
 
         dirs = np.array([ARTIFACT_DIRECTION.get(strip_iqm_prefix(c), 0) for c in self.feature_cols], dtype=np.float64)
         active = dirs != 0
@@ -545,6 +673,12 @@ class SiteRelativeQualityCalibrator:
         else:
             q_rel_dir = np.mean(np.abs(Zr), axis=1)
         return q_rel_pct, q_rel_mag, q_rel_dir, Zr, maha_contrib
+
+    def _score_group(
+        self, X: np.ndarray, C: np.ndarray | None, params: dict[str, Any]
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        d2, Zr, maha_contrib = self._eval_core(X, C, params)
+        return self._summarize_from_d2(d2, Zr, maha_contrib, params)
 
     def fit(
         self,
@@ -564,6 +698,8 @@ class SiteRelativeQualityCalibrator:
         artificially shrink between-subject variance and inflate false-positive rates on
         new subjects.
         """
+        if self.calibration_mode not in {"loo_log_t", "chi2"}:
+            raise ValueError(f"Unsupported calibration_mode '{self.calibration_mode}'; expected 'loo_log_t' or 'chi2'.")
         self.feature_cols = list(feature_cols)
         self.covar_cols = [c for c in (covar_cols or []) if c in df.columns]
 
@@ -589,6 +725,43 @@ class SiteRelativeQualityCalibrator:
                 Cs = C_all[m] if C_all is not None else None
                 self.site_params_[str(s)] = self._fit_group(X_all[m], Cs)
         return self
+
+    def _pack_outputs(
+        self,
+        df: pd.DataFrame,
+        q_pct: np.ndarray,
+        q_mag: np.ndarray,
+        q_dir: np.ndarray,
+        z_mat: np.ndarray,
+        c_mat: np.ndarray,
+        return_components: bool,
+    ) -> pd.DataFrame | tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+        n = len(df)
+        p = len(self.feature_cols)
+        bare_names = [strip_iqm_prefix(c) for c in self.feature_cols]
+        top3_list: list[str] = []
+        k_top = min(3, p)
+        for i in range(n):
+            idx_top = np.argsort(-c_mat[i])[:k_top]
+            parts = [f"{bare_names[j]}({z_mat[i, j]:+.1f}σ)" for j in idx_top]
+            top3_list.append(", ".join(parts))
+
+        summary = pd.DataFrame(
+            {
+                "q_rel_pct": q_pct,
+                "z_rel": -q_dir,
+                "q_rel_mag": q_mag,
+                "q_rel_dir_z": q_dir,
+                "top3_culprits": top3_list,
+            },
+            index=df.index,
+        )
+        if not return_components:
+            return summary
+
+        z_df = pd.DataFrame(z_mat, columns=[f"z_{b}" for b in bare_names], index=df.index)
+        c_df = pd.DataFrame(c_mat, columns=[f"maha_{b}" for b in bare_names], index=df.index)
+        return summary, z_df, c_df
 
     def transform(
         self,
@@ -619,30 +792,62 @@ class SiteRelativeQualityCalibrator:
             Cs = C_all[m] if C_all is not None else None
             q_pct[m], q_mag[m], q_dir[m], z_mat[m], c_mat[m] = self._score_group(X_all[m], Cs, params)
 
-        bare_names = [strip_iqm_prefix(c) for c in self.feature_cols]
-        top3_list: list[str] = []
-        k_top = min(3, p)
-        for i in range(n):
-            idx_top = np.argsort(-c_mat[i])[:k_top]
-            parts = [f"{bare_names[j]}({z_mat[i, j]:+.1f}σ)" for j in idx_top]
-            top3_list.append(", ".join(parts))
+        return self._pack_outputs(df, q_pct, q_mag, q_dir, z_mat, c_mat, return_components)
 
-        summary = pd.DataFrame(
-            {
-                "q_rel_pct": q_pct,
-                "z_rel": -q_dir,
-                "q_rel_mag": q_mag,
-                "q_rel_dir_z": q_dir,
-                "top3_culprits": top3_list,
-            },
-            index=df.index,
+    def fit_transform(
+        self,
+        df: pd.DataFrame,
+        feature_cols: list[str],
+        site_col: str,
+        covar_cols: list[str] | None = None,
+        *,
+        subject_col: str | None = None,
+        time_col: str | None = None,
+        return_components: bool = False,
+    ) -> pd.DataFrame | tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+        """Fit on `df` and score it using cross-fitted LOO/CV distances (zero self-leverage).
+
+        When `calibration_mode="loo_log_t"` and `df` is cross-sectional (no subject deduplication),
+        uses the cross-fitted LOO/CV `D^2` computed during `fit()` so clean in-sample scans follow
+        a uniform `[0, 100]` distribution and outliers cannot mask themselves in their own site
+        covariance. Falls back to `transform()` when subject deduplication or `chi2` mode is active.
+        """
+        self.fit(
+            df,
+            feature_cols,
+            site_col=site_col,
+            covar_cols=covar_cols,
+            subject_col=subject_col,
+            time_col=time_col,
         )
-        if not return_components:
-            return summary
+        deduped = subject_col is not None and subject_col in df.columns and bool(df[subject_col].duplicated().any())
+        if self.calibration_mode != "loo_log_t" or deduped:
+            return self.transform(df, site_col=site_col, return_components=return_components)
 
-        z_df = pd.DataFrame(z_mat, columns=[f"z_{b}" for b in bare_names], index=df.index)
-        c_df = pd.DataFrame(c_mat, columns=[f"maha_{b}" for b in bare_names], index=df.index)
-        return summary, z_df, c_df
+        n = len(df)
+        p = len(self.feature_cols)
+        q_pct = np.zeros(n, dtype=np.float64)
+        q_mag = np.zeros(n, dtype=np.float64)
+        q_dir = np.zeros(n, dtype=np.float64)
+        z_mat = np.zeros((n, p), dtype=np.float64)
+        c_mat = np.zeros((n, p), dtype=np.float64)
+
+        X_all = df[self.feature_cols].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=np.float64)
+        C_all = (
+            df[self.covar_cols].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=np.float64)
+            if self.covar_cols
+            else None
+        )
+        sites = df[site_col].astype(str).to_numpy()
+        for s in np.unique(sites):
+            m = sites == s
+            params = self.site_params_.get(str(s), self.global_params_)
+            Cs = C_all[m] if C_all is not None else None
+            d2_in, Zr, maha_contrib = self._eval_core(X_all[m], Cs, params)
+            d2_use = params["_d2_loo"] if (str(s) in self.site_params_ and len(params.get("_d2_loo", ())) == int(m.sum())) else d2_in
+            q_pct[m], q_mag[m], q_dir[m], z_mat[m], c_mat[m] = self._summarize_from_d2(d2_use, Zr, maha_contrib, params)
+
+        return self._pack_outputs(df, q_pct, q_mag, q_dir, z_mat, c_mat, return_components)
 
 
 def classify_dual_quality(
@@ -689,9 +894,10 @@ def classify_dual_quality(
     return labels
 
 
-# Pre-fitted T1w site-invariant Q_abs preset trained on 17-site ABIDE-I (n = 1,101,
+# Pre-fitted T1w site-invariant Q_abs presets trained on 17-site ABIDE-I (n = 1,101,
 # Esteban et al. 2017 expert human QC ratings, lambda_ridge=1.0, lambda_site=5.0).
-# Enables single-scan zero-shot Q_abs inference with zero target-site data.
+# Default uses the skew-aware complementary log-log link (`cloglog`), eliminating
+# upper-tail ceiling compression on modern 3T cohorts while remaining strictly convex.
 DEFAULT_T1W_Q_ABS_PRESET: dict[str, Any] = {
     "feature_names": [
         "cnr",
@@ -751,6 +957,38 @@ DEFAULT_T1W_Q_ABS_PRESET: dict[str, Any] = {
         25.377812,
     ],
     "weights": [
+        0.037095,
+        0.23294,
+        -0.206111,
+        0.023026,
+        0.035963,
+        0.440056,
+        0.066555,
+        0.05699,
+        -0.163202,
+        -0.048127,
+        -0.08245,
+        -0.096556,
+        0.183818,
+        0.058645,
+        0.0,
+        -0.015399,
+        0.044412,
+    ],
+    "bias": -1.063604,
+    "link": "cloglog",
+    "clip_z": 6.0,
+    "lambda_ridge": 1.0,
+    "lambda_site": 5.0,
+    "lambda_bio": 0.0,
+}
+
+# Legacy symmetric logistic (`logit`) ABIDE-I preset preserved for exact reproducibility.
+LEGACY_T1W_Q_ABS_PRESET_LOGIT: dict[str, Any] = {
+    "feature_names": DEFAULT_T1W_Q_ABS_PRESET["feature_names"],
+    "med": DEFAULT_T1W_Q_ABS_PRESET["med"],
+    "scale": DEFAULT_T1W_Q_ABS_PRESET["scale"],
+    "weights": [
         0.047183,
         0.372265,
         -0.316464,
@@ -770,6 +1008,7 @@ DEFAULT_T1W_Q_ABS_PRESET: dict[str, Any] = {
         0.085419,
     ],
     "bias": -0.989856,
+    "link": "logit",
     "clip_z": 6.0,
     "lambda_ridge": 1.0,
     "lambda_site": 5.0,
@@ -777,9 +1016,10 @@ DEFAULT_T1W_Q_ABS_PRESET: dict[str, Any] = {
 }
 
 
-def load_default_t1w_q_abs_model() -> ScannerInvariantQualityModel:
+def load_default_t1w_q_abs_model(link: Literal["cloglog", "logit"] = "cloglog") -> ScannerInvariantQualityModel:
     """Return the built-in ABIDE-I 17-site pre-fitted T1w `Q_abs` model for single-scan inference."""
-    return ScannerInvariantQualityModel.from_preset_dict(DEFAULT_T1W_Q_ABS_PRESET)
+    preset = DEFAULT_T1W_Q_ABS_PRESET if link == "cloglog" else LEGACY_T1W_Q_ABS_PRESET_LOGIT
+    return ScannerInvariantQualityModel.from_preset_dict(preset)
 
 
 def infer_bids_site_labels(
@@ -892,7 +1132,7 @@ def plot_dual_quality_quadrants(
         ax.set_xlim(-2, 102)
         ax.set_ylim(-3, 103)
         ax.set_xlabel("Absolute Usability Q_abs (0–100, ↑ cleaner)")
-        ax.set_ylabel("Site-Relative χ² Survival Percentile Q_rel_pct (0–100, ↑ typical)")
+        ax.set_ylabel("Site-Relative Survival Percentile Q_rel_pct (0–100, ↑ typical)")
     else:
         ax.set_xlabel("Absolute Usability Log-Odds z_abs (↑ cleaner)")
         ax.set_ylabel("Site-Relative Directional Quality z_rel (↑ cleaner)")
@@ -1005,15 +1245,16 @@ def score_quality_table(
             continue
         elig_mask = sub_df["site"].isin(eligible_sites)
         elig_df = sub_df.loc[elig_mask]
-        cal = SiteRelativeQualityCalibrator(min_site_n=min_site_n).fit(
+        cal = SiteRelativeQualityCalibrator(min_site_n=min_site_n)
+        rel_out = cal.fit_transform(
             elig_df,
             mod_iqms,
             site_col="site",
             covar_cols=eff_covars or None,
             subject_col=subject_col,
             time_col=time_col,
+            return_components=True,
         )
-        rel_out = cal.transform(elig_df, site_col="site", return_components=True)
         assert isinstance(rel_out, tuple)
         sum_df, z_df, _ = rel_out
         e_idx = elig_df.index
@@ -1489,6 +1730,7 @@ def compute_longitudinal_qc_deltas(
     feature_cols: list[str] | None = None,
     q_abs_col: str = "q_abs",
     drop_thresh: float = -10.0,
+    calibration_mode: Literal["loo_log_t", "chi2"] = "loo_log_t",
 ) -> pd.DataFrame:
     """Compute within-subject longitudinal QC deltas (`delta_q_abs_base`, `delta_q_abs_prev`, `q_rel_delta_pct`).
 
@@ -1567,11 +1809,40 @@ def compute_longitudinal_qc_deltas(
 
     if len(delta_rows) >= 8 and feats:
         D = np.vstack(delta_rows)
-        med, scale = _robust_standardize_fit(D)
-        Zd = _robust_standardize_transform(D, med, scale, clip_z=6.0)
-        lw = LedoitWolf().fit(Zd)
-        d2 = np.maximum(np.sum(Zd * (Zd @ lw.precision_), axis=1), 0.0)
-        pcts = 100.0 * chi2.sf(d2, df=max(Zd.shape[1], 1))
+        n_d = len(D)
+        if calibration_mode == "loo_log_t":
+            d2_loo = np.zeros(n_d, dtype=np.float64)
+            if n_d <= 60:
+                for i in range(n_d):
+                    m = np.ones(n_d, dtype=bool)
+                    m[i] = False
+                    med_i, sc_i = _robust_standardize_fit(D[m])
+                    Z_tr = _robust_standardize_transform(D[m], med_i, sc_i, clip_z=6.0)
+                    z_ev = _robust_standardize_transform(D[i : i + 1], med_i, sc_i, clip_z=6.0)
+                    mu_i = np.mean(Z_tr, axis=0)
+                    lw_i = LedoitWolf(assume_centered=True).fit(Z_tr - mu_i)
+                    diff_i = z_ev - mu_i
+                    d2_loo[i] = float(max(np.sum((diff_i @ lw_i.precision_) * diff_i), 0.0))
+            else:
+                fold_ids = np.arange(n_d) % 10
+                for k in range(10):
+                    m = fold_ids != k
+                    te = ~m
+                    med_k, sc_k = _robust_standardize_fit(D[m])
+                    Z_tr = _robust_standardize_transform(D[m], med_k, sc_k, clip_z=6.0)
+                    Z_ev = _robust_standardize_transform(D[te], med_k, sc_k, clip_z=6.0)
+                    mu_k = np.mean(Z_tr, axis=0)
+                    lw_k = LedoitWolf(assume_centered=True).fit(Z_tr - mu_k)
+                    diff_k = Z_ev - mu_k
+                    d2_loo[te] = np.maximum(np.sum((diff_k @ lw_k.precision_) * diff_k, axis=1), 0.0)
+            log_loc, log_scale, df_t, n_ref = _fit_log_t_null(d2_loo, n_d)
+            pcts = _score_log_t_survival(d2_loo, log_loc, log_scale, df_t, n_ref)
+        else:
+            med, scale = _robust_standardize_fit(D)
+            Zd = _robust_standardize_transform(D, med, scale, clip_z=6.0)
+            lw = LedoitWolf().fit(Zd)
+            d2 = np.maximum(np.sum(Zd * (Zd @ lw.precision_), axis=1), 0.0)
+            pcts = 100.0 * chi2.sf(d2, df=max(Zd.shape[1], 1))
         col_i = out.columns.get_loc("q_rel_delta_pct")
         for p_idx, pct in zip(followup_positions, pcts, strict=False):
             out.iloc[p_idx, col_i] = round(float(pct), 2)

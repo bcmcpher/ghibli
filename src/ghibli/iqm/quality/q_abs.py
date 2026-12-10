@@ -82,6 +82,7 @@ class ScannerInvariantQualityModel:
         clean_ref_df: pd.DataFrame | None = None,
         clean_site_col: str | None = None,
         bio_covar_cols: list[str] | None = None,
+        bio_ref_df: pd.DataFrame | None = None,
     ) -> ScannerInvariantQualityModel:
         """Fit `Q_abs` on labeled pass/fail scans with optional multi-site invariance penalty."""
         if self.link not in {"cloglog", "logit"}:
@@ -120,10 +121,14 @@ class ScannerInvariantQualityModel:
 
         sigma_bio = np.zeros((p, p), dtype=np.float64)
         if self.lambda_bio > 0.0 and bio_covar_cols:
-            ref_bio = clean_ref_df if clean_ref_df is not None else df.loc[y <= 0.5]
+            ref_bio = (
+                bio_ref_df
+                if bio_ref_df is not None
+                else (clean_ref_df if clean_ref_df is not None else df.loc[y <= 0.5])
+            )
             present_bio = [c for c in bio_covar_cols if c in ref_bio.columns]
             if present_bio and len(ref_bio) >= 10:
-                X_b = ref_bio[self.feature_cols].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=np.float64)
+                X_b = self._resolve_matrix(ref_bio)
                 Z_b = _robust_standardize_transform(X_b, self.med_, self.scale_, clip_z=self.clip_z)
                 C_b = ref_bio[present_bio].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=np.float64)
                 sigma_bio = compute_covariate_covariance(Z_b, C_b)

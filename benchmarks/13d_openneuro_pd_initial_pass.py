@@ -64,10 +64,25 @@ def _extract_cohort_sharded(ds: str, workers: int, num_shards: int = 2) -> pd.Da
         shard_paths.append(sp)
     merged_p = OUT_DIR / f"{ds}_iqms.tsv"
     df = merge_iqm_shards(shard_paths, out_tsv=merged_p, deduplicate=True)
-    df["cohort"] = ds
     # Fallback site label = cohort when OpenNeuro JSON omits Manufacturer/Model/Serial
-    sc = df["sidecar_site"].fillna("").astype(str).str.strip() if "sidecar_site" in df.columns else pd.Series([""] * len(df))
-    df["cohort_site"] = np.where(sc != "", ds + "_" + sc, ds)
+    if "sidecar_site" in df.columns:
+        sc = df["sidecar_site"].astype(object).fillna("").astype(str).str.strip()
+        sc = sc.replace({"nan": "", "None": ""})
+    else:
+        sc = pd.Series([""] * len(df), index=df.index)
+    df = pd.concat(
+        [
+            df,
+            pd.DataFrame(
+                {
+                    "cohort": ds,
+                    "cohort_site": np.where(sc != "", ds + "_" + sc, ds),
+                },
+                index=df.index,
+            ),
+        ],
+        axis=1,
+    )
     return df
 
 
@@ -78,15 +93,16 @@ def _attach_metadata(df: pd.DataFrame) -> pd.DataFrame:
     out["pd_group"] = "unknown"
     out["mmse"] = np.nan
 
-    # ds004392 metadata (age, sex)
+    # ds004392 metadata (age, sex) — normalize leading zeros so '0202' matches '202'
     p4392 = PD_ROOT / "ds004392" / "participants.tsv"
     if p4392.exists():
         m = pd.read_csv(p4392, sep="\t")
-        m["_sub"] = m["participant_id"].astype(str).str.replace(r"^sub-", "", regex=True)
+        m["_sub"] = m["participant_id"].astype(str).str.replace(r"^sub-", "", regex=True).str.lstrip("0")
         lut = m.set_index("_sub")
         mask = out["cohort"] == "ds004392"
-        out.loc[mask, "age"] = out.loc[mask, "subject"].astype(str).map(lut["age"]).to_numpy()
-        out.loc[mask, "sex"] = out.loc[mask, "subject"].astype(str).map(lut["sex"]).astype(str).to_numpy()
+        subs43 = out.loc[mask, "subject"].astype(str).str.lstrip("0")
+        out.loc[mask, "age"] = subs43.map(lut["age"]).to_numpy()
+        out.loc[mask, "sex"] = subs43.map(lut["sex"]).astype(str).to_numpy()
         out.loc[mask, "pd_group"] = "PD_spectrum"
 
     # ds000245 metadata (Age, Gender, MMSE, subject prefix CTL / NDP / ODP)

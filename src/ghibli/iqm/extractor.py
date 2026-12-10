@@ -243,7 +243,11 @@ def merge_iqm_shards(
     for p in sorted(Path(x) for x in shard_paths):
         if not p.exists() or p.stat().st_size == 0:
             continue
-        part = pd.read_csv(p, sep="\t")
+        part = pd.read_csv(
+            p,
+            sep="\t",
+            dtype={"subject": str, "session": str, "scan_id": str, "sidecar_site": str},
+        )
         if len(part) > 0:
             frames.append(part)
     if not frames:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Literal, Optional, cast
+from typing import Any, Literal, Optional, cast
 
 import nibabel as nib
 import numpy as np
@@ -26,7 +26,9 @@ from ghibli.harmonization.audit import run_harmonization_audit
 from ghibli.io.orientation import canonicalize_to_ras
 from ghibli.iqm.extractor import extract_iqms_for_bids_dir, merge_iqm_shards
 from ghibli.iqm.quality_index import (
+    Q_ABS_PRESET_REGISTRY,
     ScannerInvariantQualityModel,
+    list_q_abs_presets,
     plot_dual_quality_quadrants,
     score_bids_quality,
     score_quality_table,
@@ -45,10 +47,19 @@ app = typer.Typer(
 console = Console()
 
 
+_STR_ID_DTYPES: dict[str, Any] = {
+    "subject": str,
+    "session": str,
+    "participant_id": str,
+    "scan_id": str,
+    "sidecar_site": str,
+}
+
+
 def _load_tsv(path: Path) -> pd.DataFrame:
     if path.suffix == ".csv":
-        return pd.read_csv(path)
-    return pd.read_csv(path, sep="\t")
+        return pd.read_csv(path, dtype=_STR_ID_DTYPES)
+    return pd.read_csv(path, sep="\t", dtype=_STR_ID_DTYPES)
 
 
 @app.command("init-phantom")
@@ -393,13 +404,18 @@ def qc_index_cmd(
     time_col: Optional[str] = typer.Option(
         None, "--time-col", help="Optional visit/session ordering column for longitudinal QC deltas."
     ),
+    preset: Optional[str] = typer.Option(
+        None,
+        "--preset",
+        help="Optional built-in Q_abs preset name (run `ghibli list-presets` to inspect options and build cohorts).",
+    ),
     preset_json: Optional[Path] = typer.Option(
-        None, "--preset-json", exists=True, help="Optional custom Q_abs preset JSON (defaults to built-in modality-dispatched T1w/BOLD/DWI presets)."
+        None, "--preset-json", exists=True, help="Optional custom Q_abs preset JSON (overrides built-in presets)."
     ),
     clinical_lesion_robust: bool = typer.Option(
         False,
         "--clinical-lesion-robust",
-        help="Use mask-free clinical pathology-tolerant T1w Q_abs preset (excludes tissue-PVE/CJV features confounded by large strokes/WMH/resections).",
+        help="Use mask-free clinical & aging-invariant T1w Q_abs preset (`t1w_clinical`; excludes tissue-PVE/CJV features).",
     ),
     link: str = typer.Option(
         "cloglog", "--link", help="Q_abs link function for built-in T1w preset: cloglog (default, anti-ceiling) | logit (legacy)."
@@ -435,6 +451,9 @@ def qc_index_cmd(
         raise typer.BadParameter("Expected --link to be 'cloglog' or 'logit'.")
     if calibration_mode not in ("loo_log_t", "chi2"):
         raise typer.BadParameter("Expected --calibration-mode to be 'loo_log_t' or 'chi2'.")
+    if preset is not None and preset.strip().lower() not in Q_ABS_PRESET_REGISTRY:
+        valid_p = ", ".join(sorted(Q_ABS_PRESET_REGISTRY))
+        raise typer.BadParameter(f"Unknown --preset '{preset}'. Valid presets: {valid_p}")
     link_lit = cast(Literal["cloglog", "logit"], link)
     cal_lit = cast(Literal["loo_log_t", "chi2"], calibration_mode)
 
@@ -458,6 +477,7 @@ def qc_index_cmd(
             subject_col=subject_col,
             time_col=time_col,
             preset_json=preset_json,
+            preset_name=preset,
             clinical_lesion_robust=clinical_lesion_robust,
             link=link_lit,
             calibration_mode=cal_lit,
@@ -488,6 +508,7 @@ def qc_index_cmd(
             subject_col=subject_col,
             time_col=time_col,
             q_abs_model=custom_mod,
+            preset_name=preset,
             clinical_lesion_robust=clinical_lesion_robust,
             link=link_lit,
             calibration_mode=cal_lit,
@@ -513,6 +534,37 @@ def qc_index_cmd(
     counts = scored["quadrant"].value_counts().to_dict()
     console.print(f"[green]Computed dual-index quality scores for {len(scored)} scans ->[/green] {out}")
     console.print(f"Quadrant counts: {counts}")
+
+
+@app.command("list-presets")
+def list_presets_cmd(
+    json_out: bool = typer.Option(False, "--json", help="Print preset catalog as JSON."),
+) -> None:
+    """List built-in `Q_abs` presets with training/reference cohort provenance and target use cases."""
+    rows = list_q_abs_presets()
+    if json_out:
+        console.print_json(json.dumps(rows))
+        return
+    tbl = Table(title="GHIBLI Built-in Q_abs Presets")
+    tbl.add_column("Preset", style="cyan", no_wrap=True)
+    tbl.add_column("Modality", no_wrap=True)
+    tbl.add_column("Feats", justify="right")
+    tbl.add_column("λ_site/bio", justify="right", no_wrap=True)
+    tbl.add_column("Build & Bio-Ref Cohorts")
+    tbl.add_column("Target Use Case")
+    for r in rows:
+        cohorts = r["training_cohorts"]
+        if r["bio_ref_cohorts"] and not r["bio_ref_cohorts"].startswith("None"):
+            cohorts = f"{cohorts} + {r['bio_ref_cohorts']}"
+        tbl.add_row(
+            r["name"],
+            r["modality"],
+            str(r["n_features"]),
+            f"{r['lambda_site']:.0f} / {r['lambda_bio']:.0f}",
+            cohorts,
+            r["target"],
+        )
+    console.print(tbl)
 
 
 @app.command("extract-volumetrics")

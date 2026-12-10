@@ -1,0 +1,1055 @@
+{
+  "benchmark": "13e_aging_invariant_qabs_audit",
+  "cohorts": {
+    "abide1_n": 1101,
+    "ixi_bio_ref_n": 563,
+    "ds030_n": 265,
+    "mrart_n": 436,
+    "fastsurfer_n": 30,
+    "oasis2_cn_n": 188,
+    "ds004392_t1w_n": 58,
+    "ds000245_t1w_n": 45,
+    "stage3a_wmh_n": 315
+  },
+  "results": [
+    {
+      "label": "std_lam0",
+      "feature_set": "t1w_standard",
+      "n_features": 17,
+      "bio_mode": "none",
+      "lambda_bio": 0.0,
+      "artifact_metrics": {
+        "abide_17site_loso_auc": 0.7715,
+        "ds030_ext_auc_ea": 0.712,
+        "mrart_1v3_auc": 0.9603,
+        "mrart_1v23_auc": 0.8851,
+        "fastsurfer_euler_pearson_r": 0.9125
+      },
+      "site_invariance": {
+        "ixi_3site_eta2": 0.2228,
+        "abide_clean_oof_site_eta2": 0.7094
+      },
+      "aging_metrics": {
+        "ixi_20_86": {
+          "n": 563,
+          "rho": -0.2183,
+          "pts_per_decade": -1.69
+        },
+        "ixi_gt59": {
+          "n": 192,
+          "rho": -0.2531,
+          "pts_per_decade": -5.78
+        },
+        "oasis2_cn_60_97": {
+          "n": 188,
+          "rho": -0.3997,
+          "pts_per_decade": -7.54
+        },
+        "ds004392_55_89": {
+          "n": 58,
+          "rho": -0.5135,
+          "pts_per_decade": -11.03
+        },
+        "ds000245_52_78": {
+          "n": 45,
+          "rho": -0.3541,
+          "pts_per_decade": -6.39
+        }
+      },
+      "lesion_metrics": {
+        "all_315_rho_vol": -0.2519,
+        "wmh_170_rho_vol": -0.4339
+      },
+      "weights": {
+        "rpve_wm": 0.4092,
+        "intensity_clip_fraction": 0.2052,
+        "wm2max": -0.1963,
+        "laplacian_var": -0.1871,
+        "cjv": 0.1459,
+        "gibbs_ringing_index": 0.0939,
+        "rpve_csf": 0.0795,
+        "kspace_spike_ratio": 0.0656,
+        "rpve_gm": 0.0633,
+        "gsr_y": 0.0353,
+        "tenengrad": -0.0183,
+        "edge_clip_fraction": 0.0,
+        "cnr": 0.0,
+        "gsr_x": 0.0,
+        "cat_ncr": 0.0,
+        "cat_icr": 0.0,
+        "high_freq_energy_ratio": 0.0
+      }
+    },
+    {
+      "label": "std_ixi_age_lam10",
+      "feature_set": "t1w_standard",
+      "n_features": 17,
+      "bio_mode": "ixi_age",
+      "lambda_bio": 10.0,
+      "artifact_metrics": {
+        "abide_17site_loso_auc": 0.7763,
+        "ds030_ext_auc_ea": 0.7067,
+        "mrart_1v3_auc": 0.9528,
+        "mrart_1v23_auc": 0.8779,
+        "fastsurfer_euler_pearson_r": 0.935
+      },
+      "site_invariance": {
+        "ixi_3site_eta2": 0.3131,
+        "abide_clean_oof_site_eta2": 0.7067
+      },
+      "aging_metrics": {
+        "ixi_20_86": {
+          "n": 563,
+          "rho": -0.0795,
+          "pts_per_decade": -0.48
+        },
+        "ixi_gt59": {
+          "n": 192,
+          "rho": -0.1784,
+          "pts_per_decade": -4.22
+        },
+        "oasis2_cn_60_97": {
+          "n": 188,
+          "rho": -0.361,
+          "pts_per_decade": -6.25
+        },
+        "ds004392_55_89": {
+          "n": 58,
+          "rho": -0.4596,
+          "pts_per_decade": -8.6
+        },
+        "ds000245_52_78": {
+          "n": 45,
+          "rho": -0.3033,
+          "pts_per_decade": -4.57
+        }
+      },
+      "lesion_metrics": {
+        "all_315_rho_vol": -0.2089,
+        "wmh_170_rho_vol": -0.4099
+      },
+      "weights": {
+        "rpve_wm": 0.4192,
+        "intensity_clip_fraction": 0.2049,
+        "laplacian_var": -0.1936,
+        "wm2max": -0.19,
+        "gibbs_ringing_index": 0.1336,
+        "cjv": 0.1205,
+        "rpve_csf": 0.0859,
+        "tenengrad": -0.0504,
+        "kspace_spike_ratio": 0.0487,
+        "rpve_gm": 0.0467,
+        "gsr_y": 0.0415,
+        "edge_clip_fraction": 0.0,
+        "cnr": 0.0,
+        "gsr_x": 0.0,
+        "cat_ncr": 0.0,
+        "cat_icr": 0.0,
+        "high_freq_energy_ratio": 0.0
+      }
+    },
+    {
+      "label": "std_ixi_age_lam25",
+      "feature_set": "t1w_standard",
+      "n_features": 17,
+      "bio_mode": "ixi_age",
+      "lambda_bio": 25.0,
+      "artifact_metrics": {
+        "abide_17site_loso_auc": 0.7763,
+        "ds030_ext_auc_ea": 0.7058,
+        "mrart_1v3_auc": 0.9512,
+        "mrart_1v23_auc": 0.8759,
+        "fastsurfer_euler_pearson_r": 0.9392
+      },
+      "site_invariance": {
+        "ixi_3site_eta2": 0.331,
+        "abide_clean_oof_site_eta2": 0.7053
+      },
+      "aging_metrics": {
+        "ixi_20_86": {
+          "n": 563,
+          "rho": -0.0497,
+          "pts_per_decade": -0.24
+        },
+        "ixi_gt59": {
+          "n": 192,
+          "rho": -0.163,
+          "pts_per_decade": -3.91
+        },
+        "oasis2_cn_60_97": {
+          "n": 188,
+          "rho": -0.3517,
+          "pts_per_decade": -5.98
+        },
+        "ds004392_55_89": {
+          "n": 58,
+          "rho": -0.4409,
+          "pts_per_decade": -8.09
+        },
+        "ds000245_52_78": {
+          "n": 45,
+          "rho": -0.2948,
+          "pts_per_decade": -4.21
+        }
+      },
+      "lesion_metrics": {
+        "all_315_rho_vol": -0.2007,
+        "wmh_170_rho_vol": -0.4028
+      },
+      "weights": {
+        "rpve_wm": 0.4207,
+        "intensity_clip_fraction": 0.2046,
+        "laplacian_var": -0.1947,
+        "wm2max": -0.1886,
+        "gibbs_ringing_index": 0.1415,
+        "cjv": 0.1152,
+        "rpve_csf": 0.087,
+        "tenengrad": -0.0568,
+        "kspace_spike_ratio": 0.0453,
+        "rpve_gm": 0.0433,
+        "gsr_y": 0.0427,
+        "edge_clip_fraction": 0.0,
+        "cnr": 0.0,
+        "gsr_x": 0.0,
+        "cat_ncr": 0.0,
+        "cat_icr": 0.0,
+        "high_freq_energy_ratio": 0.0
+      }
+    },
+    {
+      "label": "std_ixi_quad_lam10",
+      "feature_set": "t1w_standard",
+      "n_features": 17,
+      "bio_mode": "ixi_age_quad",
+      "lambda_bio": 10.0,
+      "artifact_metrics": {
+        "abide_17site_loso_auc": 0.776,
+        "ds030_ext_auc_ea": 0.7064,
+        "mrart_1v3_auc": 0.9393,
+        "mrart_1v23_auc": 0.8624,
+        "fastsurfer_euler_pearson_r": 0.9369
+      },
+      "site_invariance": {
+        "ixi_3site_eta2": 0.2924,
+        "abide_clean_oof_site_eta2": 0.6987
+      },
+      "aging_metrics": {
+        "ixi_20_86": {
+          "n": 563,
+          "rho": -0.0633,
+          "pts_per_decade": -0.35
+        },
+        "ixi_gt59": {
+          "n": 192,
+          "rho": -0.1321,
+          "pts_per_decade": -3.05
+        },
+        "oasis2_cn_60_97": {
+          "n": 188,
+          "rho": -0.3436,
+          "pts_per_decade": -5.54
+        },
+        "ds004392_55_89": {
+          "n": 58,
+          "rho": -0.4395,
+          "pts_per_decade": -7.64
+        },
+        "ds000245_52_78": {
+          "n": 45,
+          "rho": -0.2723,
+          "pts_per_decade": -3.91
+        }
+      },
+      "lesion_metrics": {
+        "all_315_rho_vol": -0.1816,
+        "wmh_170_rho_vol": -0.405
+      },
+      "weights": {
+        "rpve_wm": 0.4179,
+        "intensity_clip_fraction": 0.2077,
+        "wm2max": -0.1899,
+        "laplacian_var": -0.1844,
+        "gibbs_ringing_index": 0.1699,
+        "rpve_csf": 0.1149,
+        "cjv": 0.0827,
+        "rpve_gm": 0.0709,
+        "tenengrad": -0.0564,
+        "kspace_spike_ratio": 0.0552,
+        "gsr_y": 0.0223,
+        "edge_clip_fraction": 0.0,
+        "cnr": 0.0,
+        "gsr_x": 0.0,
+        "cat_ncr": 0.0,
+        "cat_icr": 0.0,
+        "high_freq_energy_ratio": 0.0
+      }
+    },
+    {
+      "label": "std_ixi_quad_lam25",
+      "feature_set": "t1w_standard",
+      "n_features": 17,
+      "bio_mode": "ixi_age_quad",
+      "lambda_bio": 25.0,
+      "artifact_metrics": {
+        "abide_17site_loso_auc": 0.7782,
+        "ds030_ext_auc_ea": 0.7028,
+        "mrart_1v3_auc": 0.9213,
+        "mrart_1v23_auc": 0.8418,
+        "fastsurfer_euler_pearson_r": 0.9373
+      },
+      "site_invariance": {
+        "ixi_3site_eta2": 0.2751,
+        "abide_clean_oof_site_eta2": 0.6895
+      },
+      "aging_metrics": {
+        "ixi_20_86": {
+          "n": 563,
+          "rho": -0.0332,
+          "pts_per_decade": -0.13
+        },
+        "ixi_gt59": {
+          "n": 192,
+          "rho": -0.0735,
+          "pts_per_decade": -1.83
+        },
+        "oasis2_cn_60_97": {
+          "n": 188,
+          "rho": -0.3129,
+          "pts_per_decade": -4.77
+        },
+        "ds004392_55_89": {
+          "n": 58,
+          "rho": -0.4121,
+          "pts_per_decade": -6.53
+        },
+        "ds000245_52_78": {
+          "n": 45,
+          "rho": -0.2422,
+          "pts_per_decade": -3.15
+        }
+      },
+      "lesion_metrics": {
+        "all_315_rho_vol": -0.147,
+        "wmh_170_rho_vol": -0.3895
+      },
+      "weights": {
+        "rpve_wm": 0.4147,
+        "intensity_clip_fraction": 0.2087,
+        "gibbs_ringing_index": 0.2046,
+        "wm2max": -0.1878,
+        "laplacian_var": -0.1755,
+        "rpve_csf": 0.1408,
+        "rpve_gm": 0.0907,
+        "tenengrad": -0.0639,
+        "kspace_spike_ratio": 0.0592,
+        "cjv": 0.0461,
+        "gsr_y": 0.0053,
+        "edge_clip_fraction": 0.0,
+        "cnr": 0.0,
+        "gsr_x": 0.0,
+        "cat_ncr": 0.0,
+        "cat_icr": 0.0,
+        "high_freq_energy_ratio": 0.0
+      }
+    },
+    {
+      "label": "std_ixi_quad_lam50",
+      "feature_set": "t1w_standard",
+      "n_features": 17,
+      "bio_mode": "ixi_age_quad",
+      "lambda_bio": 50.0,
+      "artifact_metrics": {
+        "abide_17site_loso_auc": 0.7803,
+        "ds030_ext_auc_ea": 0.6966,
+        "mrart_1v3_auc": 0.9009,
+        "mrart_1v23_auc": 0.8218,
+        "fastsurfer_euler_pearson_r": 0.9383
+      },
+      "site_invariance": {
+        "ixi_3site_eta2": 0.2428,
+        "abide_clean_oof_site_eta2": 0.6878
+      },
+      "aging_metrics": {
+        "ixi_20_86": {
+          "n": 563,
+          "rho": -0.0202,
+          "pts_per_decade": -0.05
+        },
+        "ixi_gt59": {
+          "n": 192,
+          "rho": -0.0223,
+          "pts_per_decade": -0.91
+        },
+        "oasis2_cn_60_97": {
+          "n": 188,
+          "rho": -0.2888,
+          "pts_per_decade": -4.23
+        },
+        "ds004392_55_89": {
+          "n": 58,
+          "rho": -0.388,
+          "pts_per_decade": -5.76
+        },
+        "ds000245_52_78": {
+          "n": 45,
+          "rho": -0.2103,
+          "pts_per_decade": -2.6
+        }
+      },
+      "lesion_metrics": {
+        "all_315_rho_vol": -0.1249,
+        "wmh_170_rho_vol": -0.3786
+      },
+      "weights": {
+        "rpve_wm": 0.4127,
+        "gibbs_ringing_index": 0.2369,
+        "intensity_clip_fraction": 0.2088,
+        "wm2max": -0.1796,
+        "laplacian_var": -0.1628,
+        "rpve_csf": 0.1615,
+        "rpve_gm": 0.1113,
+        "tenengrad": -0.0699,
+        "kspace_spike_ratio": 0.0638,
+        "cjv": 0.0163,
+        "high_freq_energy_ratio": 0.0005,
+        "edge_clip_fraction": 0.0,
+        "cnr": 0.0,
+        "gsr_x": 0.0,
+        "gsr_y": 0.0,
+        "cat_ncr": 0.0,
+        "cat_icr": 0.0
+      }
+    },
+    {
+      "label": "std_ixi_old55_lam25",
+      "feature_set": "t1w_standard",
+      "n_features": 17,
+      "bio_mode": "ixi_old55_age",
+      "lambda_bio": 25.0,
+      "artifact_metrics": {
+        "abide_17site_loso_auc": 0.7716,
+        "ds030_ext_auc_ea": 0.6975,
+        "mrart_1v3_auc": 0.9219,
+        "mrart_1v23_auc": 0.844,
+        "fastsurfer_euler_pearson_r": 0.9453
+      },
+      "site_invariance": {
+        "ixi_3site_eta2": 0.2617,
+        "abide_clean_oof_site_eta2": 0.6894
+      },
+      "aging_metrics": {
+        "ixi_20_86": {
+          "n": 563,
+          "rho": 0.0147,
+          "pts_per_decade": 0.19
+        },
+        "ixi_gt59": {
+          "n": 192,
+          "rho": -0.0548,
+          "pts_per_decade": -1.59
+        },
+        "oasis2_cn_60_97": {
+          "n": 188,
+          "rho": -0.3123,
+          "pts_per_decade": -4.87
+        },
+        "ds004392_55_89": {
+          "n": 58,
+          "rho": -0.3841,
+          "pts_per_decade": -6.27
+        },
+        "ds000245_52_78": {
+          "n": 45,
+          "rho": -0.2292,
+          "pts_per_decade": -2.93
+        }
+      },
+      "lesion_metrics": {
+        "all_315_rho_vol": -0.1592,
+        "wmh_170_rho_vol": -0.3992
+      },
+      "weights": {
+        "rpve_wm": 0.4395,
+        "intensity_clip_fraction": 0.2064,
+        "gibbs_ringing_index": 0.1996,
+        "laplacian_var": -0.1829,
+        "wm2max": -0.164,
+        "rpve_csf": 0.1331,
+        "rpve_gm": 0.0855,
+        "tenengrad": -0.0727,
+        "kspace_spike_ratio": 0.0589,
+        "cjv": 0.0468,
+        "gsr_y": 0.0185,
+        "edge_clip_fraction": 0.0,
+        "cnr": 0.0,
+        "gsr_x": 0.0,
+        "cat_ncr": 0.0,
+        "cat_icr": 0.0,
+        "high_freq_energy_ratio": 0.0
+      }
+    },
+    {
+      "label": "std_ixi_old55_lam50",
+      "feature_set": "t1w_standard",
+      "n_features": 17,
+      "bio_mode": "ixi_old55_age",
+      "lambda_bio": 50.0,
+      "artifact_metrics": {
+        "abide_17site_loso_auc": 0.7713,
+        "ds030_ext_auc_ea": 0.6921,
+        "mrart_1v3_auc": 0.9112,
+        "mrart_1v23_auc": 0.8328,
+        "fastsurfer_euler_pearson_r": 0.9481
+      },
+      "site_invariance": {
+        "ixi_3site_eta2": 0.2625,
+        "abide_clean_oof_site_eta2": 0.6897
+      },
+      "aging_metrics": {
+        "ixi_20_86": {
+          "n": 563,
+          "rho": 0.053,
+          "pts_per_decade": 0.45
+        },
+        "ixi_gt59": {
+          "n": 192,
+          "rho": -0.0183,
+          "pts_per_decade": -1.01
+        },
+        "oasis2_cn_60_97": {
+          "n": 188,
+          "rho": -0.2964,
+          "pts_per_decade": -4.49
+        },
+        "ds004392_55_89": {
+          "n": 58,
+          "rho": -0.3606,
+          "pts_per_decade": -5.61
+        },
+        "ds000245_52_78": {
+          "n": 45,
+          "rho": -0.1989,
+          "pts_per_decade": -2.46
+        }
+      },
+      "lesion_metrics": {
+        "all_315_rho_vol": -0.1461,
+        "wmh_170_rho_vol": -0.393
+      },
+      "weights": {
+        "rpve_wm": 0.4424,
+        "gibbs_ringing_index": 0.2138,
+        "intensity_clip_fraction": 0.2059,
+        "laplacian_var": -0.1818,
+        "wm2max": -0.1589,
+        "rpve_csf": 0.1402,
+        "rpve_gm": 0.0884,
+        "tenengrad": -0.0801,
+        "kspace_spike_ratio": 0.0578,
+        "cjv": 0.0327,
+        "gsr_y": 0.0161,
+        "edge_clip_fraction": 0.0,
+        "cnr": 0.0,
+        "gsr_x": 0.0,
+        "cat_ncr": 0.0,
+        "cat_icr": 0.0,
+        "high_freq_energy_ratio": 0.0
+      }
+    },
+    {
+      "label": "clin_lam0",
+      "feature_set": "t1w_clinical",
+      "n_features": 13,
+      "bio_mode": "none",
+      "lambda_bio": 0.0,
+      "artifact_metrics": {
+        "abide_17site_loso_auc": 0.7167,
+        "ds030_ext_auc_ea": 0.6942,
+        "mrart_1v3_auc": 0.8874,
+        "mrart_1v23_auc": 0.8054,
+        "fastsurfer_euler_pearson_r": 0.606
+      },
+      "site_invariance": {
+        "ixi_3site_eta2": 0.6908,
+        "abide_clean_oof_site_eta2": 0.797
+      },
+      "aging_metrics": {
+        "ixi_20_86": {
+          "n": 563,
+          "rho": -0.2468,
+          "pts_per_decade": -1.44
+        },
+        "ixi_gt59": {
+          "n": 192,
+          "rho": -0.2236,
+          "pts_per_decade": -5.47
+        },
+        "oasis2_cn_60_97": {
+          "n": 188,
+          "rho": -0.2724,
+          "pts_per_decade": -2.71
+        },
+        "ds004392_55_89": {
+          "n": 58,
+          "rho": -0.4397,
+          "pts_per_decade": -5.85
+        },
+        "ds000245_52_78": {
+          "n": 45,
+          "rho": -0.4128,
+          "pts_per_decade": -5.24
+        }
+      },
+      "lesion_metrics": {
+        "all_315_rho_vol": 0.0075,
+        "wmh_170_rho_vol": -0.1116
+      },
+      "weights": {
+        "wm2max": -0.4266,
+        "cnr": -0.2836,
+        "intensity_clip_fraction": 0.2735,
+        "laplacian_var": -0.1137,
+        "gibbs_ringing_index": 0.0871,
+        "high_freq_energy_ratio": 0.063,
+        "gsr_x": 0.0273,
+        "tenengrad": -0.0116,
+        "edge_clip_fraction": 0.0,
+        "gsr_y": 0.0,
+        "cat_ncr": 0.0,
+        "cat_icr": 0.0,
+        "kspace_spike_ratio": 0.0
+      }
+    },
+    {
+      "label": "clin_ixi_age_lam25",
+      "feature_set": "t1w_clinical",
+      "n_features": 13,
+      "bio_mode": "ixi_age",
+      "lambda_bio": 25.0,
+      "artifact_metrics": {
+        "abide_17site_loso_auc": 0.7179,
+        "ds030_ext_auc_ea": 0.6981,
+        "mrart_1v3_auc": 0.8813,
+        "mrart_1v23_auc": 0.7983,
+        "fastsurfer_euler_pearson_r": 0.6589
+      },
+      "site_invariance": {
+        "ixi_3site_eta2": 0.7632,
+        "abide_clean_oof_site_eta2": 0.8069
+      },
+      "aging_metrics": {
+        "ixi_20_86": {
+          "n": 563,
+          "rho": -0.1885,
+          "pts_per_decade": -0.62
+        },
+        "ixi_gt59": {
+          "n": 192,
+          "rho": -0.1868,
+          "pts_per_decade": -4.79
+        },
+        "oasis2_cn_60_97": {
+          "n": 188,
+          "rho": -0.1685,
+          "pts_per_decade": -1.32
+        },
+        "ds004392_55_89": {
+          "n": 58,
+          "rho": -0.3622,
+          "pts_per_decade": -4.59
+        },
+        "ds000245_52_78": {
+          "n": 45,
+          "rho": -0.3046,
+          "pts_per_decade": -3.7
+        }
+      },
+      "lesion_metrics": {
+        "all_315_rho_vol": 0.0299,
+        "wmh_170_rho_vol": -0.0934
+      },
+      "weights": {
+        "wm2max": -0.443,
+        "intensity_clip_fraction": 0.3205,
+        "cnr": -0.2311,
+        "gibbs_ringing_index": 0.111,
+        "tenengrad": -0.0966,
+        "high_freq_energy_ratio": 0.0815,
+        "laplacian_var": -0.0773,
+        "cat_icr": 0.0407,
+        "gsr_x": 0.0101,
+        "edge_clip_fraction": 0.0,
+        "gsr_y": 0.0,
+        "cat_ncr": 0.0,
+        "kspace_spike_ratio": 0.0
+      }
+    },
+    {
+      "label": "clin_ixi_quad_lam25",
+      "feature_set": "t1w_clinical",
+      "n_features": 13,
+      "bio_mode": "ixi_age_quad",
+      "lambda_bio": 25.0,
+      "artifact_metrics": {
+        "abide_17site_loso_auc": 0.7242,
+        "ds030_ext_auc_ea": 0.7001,
+        "mrart_1v3_auc": 0.8752,
+        "mrart_1v23_auc": 0.7944,
+        "fastsurfer_euler_pearson_r": 0.676
+      },
+      "site_invariance": {
+        "ixi_3site_eta2": 0.7469,
+        "abide_clean_oof_site_eta2": 0.817
+      },
+      "aging_metrics": {
+        "ixi_20_86": {
+          "n": 563,
+          "rho": -0.1743,
+          "pts_per_decade": -0.67
+        },
+        "ixi_gt59": {
+          "n": 192,
+          "rho": -0.1661,
+          "pts_per_decade": -4.19
+        },
+        "oasis2_cn_60_97": {
+          "n": 188,
+          "rho": -0.1508,
+          "pts_per_decade": -1.11
+        },
+        "ds004392_55_89": {
+          "n": 58,
+          "rho": -0.3042,
+          "pts_per_decade": -3.75
+        },
+        "ds000245_52_78": {
+          "n": 45,
+          "rho": -0.2865,
+          "pts_per_decade": -3.28
+        }
+      },
+      "lesion_metrics": {
+        "all_315_rho_vol": 0.0408,
+        "wmh_170_rho_vol": -0.0698
+      },
+      "weights": {
+        "wm2max": -0.4207,
+        "intensity_clip_fraction": 0.3148,
+        "cnr": -0.2308,
+        "gibbs_ringing_index": 0.1428,
+        "tenengrad": -0.1148,
+        "high_freq_energy_ratio": 0.0923,
+        "laplacian_var": -0.0646,
+        "cat_icr": 0.0107,
+        "gsr_x": 0.0067,
+        "edge_clip_fraction": 0.0,
+        "gsr_y": 0.0,
+        "cat_ncr": 0.0,
+        "kspace_spike_ratio": 0.0
+      }
+    },
+    {
+      "label": "clin_ixi_quad_lam50",
+      "feature_set": "t1w_clinical",
+      "n_features": 13,
+      "bio_mode": "ixi_age_quad",
+      "lambda_bio": 50.0,
+      "artifact_metrics": {
+        "abide_17site_loso_auc": 0.7261,
+        "ds030_ext_auc_ea": 0.6993,
+        "mrart_1v3_auc": 0.8667,
+        "mrart_1v23_auc": 0.7872,
+        "fastsurfer_euler_pearson_r": 0.701
+      },
+      "site_invariance": {
+        "ixi_3site_eta2": 0.7558,
+        "abide_clean_oof_site_eta2": 0.8237
+      },
+      "aging_metrics": {
+        "ixi_20_86": {
+          "n": 563,
+          "rho": -0.1423,
+          "pts_per_decade": -0.43
+        },
+        "ixi_gt59": {
+          "n": 192,
+          "rho": -0.1394,
+          "pts_per_decade": -3.65
+        },
+        "oasis2_cn_60_97": {
+          "n": 188,
+          "rho": -0.1031,
+          "pts_per_decade": -0.58
+        },
+        "ds004392_55_89": {
+          "n": 58,
+          "rho": -0.2573,
+          "pts_per_decade": -2.91
+        },
+        "ds000245_52_78": {
+          "n": 45,
+          "rho": -0.2316,
+          "pts_per_decade": -2.55
+        }
+      },
+      "lesion_metrics": {
+        "all_315_rho_vol": 0.0551,
+        "wmh_170_rho_vol": -0.0528
+      },
+      "weights": {
+        "wm2max": -0.4125,
+        "intensity_clip_fraction": 0.3248,
+        "cnr": -0.2119,
+        "gibbs_ringing_index": 0.1671,
+        "tenengrad": -0.1491,
+        "high_freq_energy_ratio": 0.1045,
+        "laplacian_var": -0.0468,
+        "cat_icr": 0.0097,
+        "gsr_x": 0.0001,
+        "edge_clip_fraction": 0.0,
+        "gsr_y": 0.0,
+        "cat_ncr": 0.0,
+        "kspace_spike_ratio": 0.0
+      }
+    }
+  ],
+  "candidate_presets": {
+    "std_ixi_age_lam25": {
+      "feature_names": [
+        "cnr",
+        "cjv",
+        "wm2max",
+        "gsr_x",
+        "gsr_y",
+        "rpve_wm",
+        "rpve_gm",
+        "rpve_csf",
+        "cat_ncr",
+        "cat_icr",
+        "laplacian_var",
+        "tenengrad",
+        "intensity_clip_fraction",
+        "gibbs_ringing_index",
+        "edge_clip_fraction",
+        "high_freq_energy_ratio",
+        "kspace_spike_ratio"
+      ],
+      "med": [
+        2.21967,
+        0.54013,
+        0.5042,
+        0.17727,
+        0.06603,
+        0.39551,
+        0.40105,
+        0.99599,
+        0.08964,
+        0.24728,
+        0.118146,
+        0.013567,
+        0.0,
+        1.2186,
+        0.0,
+        0.022429,
+        79.6062
+      ],
+      "scale": [
+        0.304274,
+        0.065056,
+        0.089935,
+        0.10519,
+        0.052736,
+        0.055064,
+        0.085383,
+        0.278165,
+        0.028125,
+        0.113271,
+        0.05206,
+        0.00411,
+        2e-06,
+        0.168275,
+        1.0,
+        0.008366,
+        25.377812
+      ],
+      "weights": [
+        0.0,
+        0.115227,
+        -0.188569,
+        0.0,
+        0.042748,
+        0.420731,
+        0.043301,
+        0.087033,
+        0.0,
+        0.0,
+        -0.194653,
+        -0.056833,
+        0.204644,
+        0.141459,
+        0.0,
+        0.0,
+        0.045267
+      ],
+      "bias": -1.045137,
+      "link": "cloglog",
+      "clip_z": 6.0,
+      "lambda_ridge": 1.0,
+      "lambda_site": 5.0,
+      "lambda_bio": 25.0
+    },
+    "std_ixi_quad_lam25": {
+      "feature_names": [
+        "cnr",
+        "cjv",
+        "wm2max",
+        "gsr_x",
+        "gsr_y",
+        "rpve_wm",
+        "rpve_gm",
+        "rpve_csf",
+        "cat_ncr",
+        "cat_icr",
+        "laplacian_var",
+        "tenengrad",
+        "intensity_clip_fraction",
+        "gibbs_ringing_index",
+        "edge_clip_fraction",
+        "high_freq_energy_ratio",
+        "kspace_spike_ratio"
+      ],
+      "med": [
+        2.21967,
+        0.54013,
+        0.5042,
+        0.17727,
+        0.06603,
+        0.39551,
+        0.40105,
+        0.99599,
+        0.08964,
+        0.24728,
+        0.118146,
+        0.013567,
+        0.0,
+        1.2186,
+        0.0,
+        0.022429,
+        79.6062
+      ],
+      "scale": [
+        0.304274,
+        0.065056,
+        0.089935,
+        0.10519,
+        0.052736,
+        0.055064,
+        0.085383,
+        0.278165,
+        0.028125,
+        0.113271,
+        0.05206,
+        0.00411,
+        2e-06,
+        0.168275,
+        1.0,
+        0.008366,
+        25.377812
+      ],
+      "weights": [
+        0.0,
+        0.046127,
+        -0.187828,
+        0.0,
+        0.005342,
+        0.414671,
+        0.090675,
+        0.140753,
+        0.0,
+        0.0,
+        -0.175492,
+        -0.063875,
+        0.208661,
+        0.204563,
+        0.0,
+        0.0,
+        0.059197
+      ],
+      "bias": -1.055716,
+      "link": "cloglog",
+      "clip_z": 6.0,
+      "lambda_ridge": 1.0,
+      "lambda_site": 5.0,
+      "lambda_bio": 25.0
+    },
+    "clin_ixi_quad_lam25": {
+      "feature_names": [
+        "cnr",
+        "wm2max",
+        "gsr_x",
+        "gsr_y",
+        "cat_ncr",
+        "cat_icr",
+        "laplacian_var",
+        "tenengrad",
+        "intensity_clip_fraction",
+        "gibbs_ringing_index",
+        "edge_clip_fraction",
+        "high_freq_energy_ratio",
+        "kspace_spike_ratio"
+      ],
+      "med": [
+        2.21967,
+        0.5042,
+        0.17727,
+        0.06603,
+        0.08964,
+        0.24728,
+        0.118146,
+        0.013567,
+        0.0,
+        1.2186,
+        0.0,
+        0.022429,
+        79.6062
+      ],
+      "scale": [
+        0.304274,
+        0.089935,
+        0.10519,
+        0.052736,
+        0.028125,
+        0.113271,
+        0.05206,
+        0.00411,
+        2e-06,
+        0.168275,
+        1.0,
+        0.008366,
+        25.377812
+      ],
+      "weights": [
+        -0.230792,
+        -0.420659,
+        0.006704,
+        0.0,
+        0.0,
+        0.010668,
+        -0.064617,
+        -0.114763,
+        0.314784,
+        0.142809,
+        0.0,
+        0.092282,
+        0.0
+      ],
+      "bias": -0.84365,
+      "link": "cloglog",
+      "clip_z": 6.0,
+      "lambda_ridge": 1.0,
+      "lambda_site": 5.0,
+      "lambda_bio": 25.0
+    }
+  },
+  "figure_path": "benchmark_output/13e_aging_invariant_qabs_audit/fig1_aging_invariant_qabs.png"
+}

@@ -159,6 +159,7 @@ def score_quality_table(
     subject_col: str | None = None,
     time_col: str | None = None,
     q_abs_model: ScannerInvariantQualityModel | None = None,
+    preset_name: str | None = None,
     clinical_lesion_robust: bool = False,
     link: Literal["cloglog", "logit"] = "cloglog",
     calibration_mode: Literal["loo_log_t", "chi2"] = "loo_log_t",
@@ -177,11 +178,15 @@ def score_quality_table(
 
     # Optionally join participants.tsv covariates (e.g., age, sex, diagnosis)
     if participants_tsv is not None and Path(participants_tsv).exists() and "subject" in df.columns:
-        pdf = pd.read_csv(participants_tsv, sep="\t")
+        pdf = pd.read_csv(participants_tsv, sep="\t", dtype={"participant_id": str})
         if "participant_id" in pdf.columns:
             pdf = pdf.copy()
             pdf["_sub_key"] = pdf["participant_id"].astype(str).str.replace(r"^sub-", "", regex=True)
             df["_sub_key"] = df["subject"].astype(str).str.replace(r"^sub-", "", regex=True)
+            # Fall back to stripped leading zeros when exact match finds nothing (e.g., 0202 vs 202)
+            if not df["_sub_key"].isin(set(pdf["_sub_key"])).any():
+                pdf["_sub_key"] = pdf["_sub_key"].str.lstrip("0")
+                df["_sub_key"] = df["_sub_key"].str.lstrip("0")
             new_cols = [c for c in pdf.columns if c not in df.columns and c != "participant_id"]
             if new_cols:
                 df = df.merge(pdf[["_sub_key"] + new_cols].drop_duplicates("_sub_key"), on="_sub_key", how="left")
@@ -224,7 +229,10 @@ def score_quality_table(
             mod_norm = str(mod_name).strip().lower()
             if mod_norm in {"t1w", "t2w", "flair", "bold", "dwi"}:
                 mod_abs = load_default_q_abs_model(
-                    modality=mod_name, clinical_lesion_robust=clinical_lesion_robust, link=link
+                    modality=mod_name,
+                    clinical_lesion_robust=clinical_lesion_robust,
+                    link=link,
+                    preset_name=preset_name,
                 )
                 q_abs_arr[m_mask] = mod_abs.predict_q_abs(df.loc[m_mask])
                 z_abs_arr[m_mask] = mod_abs.predict_z_abs(df.loc[m_mask])
@@ -335,6 +343,7 @@ def score_bids_quality(
     subject_col: str | None = None,
     time_col: str | None = None,
     preset_json: str | Path | None = None,
+    preset_name: str | None = None,
     clinical_lesion_robust: bool = False,
     link: Literal["cloglog", "logit"] = "cloglog",
     calibration_mode: Literal["loo_log_t", "chi2"] = "loo_log_t",
@@ -377,6 +386,7 @@ def score_bids_quality(
         subject_col=subject_col,
         time_col=time_col,
         q_abs_model=custom_mod,
+        preset_name=preset_name,
         clinical_lesion_robust=clinical_lesion_robust,
         link=link,
         calibration_mode=calibration_mode,

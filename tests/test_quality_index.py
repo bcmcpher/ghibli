@@ -592,9 +592,130 @@ def test_hpc_subject_sharding_sidecar_site_and_merge_iqms(tmp_path: Path) -> Non
         ],
     )
     assert r_m.exit_code == 0, r_m.output
-    mdf = pd.read_csv(merged_tsv, sep="\t")
+    mdf = pd.read_csv(merged_tsv, sep="\t", dtype={"subject": str})
     assert len(mdf) == 4
+    assert set(mdf["subject"]) == {"00", "01", "02", "03"}
     assert set(mdf["sidecar_site"]) == {"Siemens_Prisma_3T_SER1", "Siemens_Prisma_3T_SER2"}
+
+
+def test_bio_ref_df_reduces_external_age_drift() -> None:
+    rng = np.random.default_rng(42)
+    n_train = 180
+    fail = (rng.random(n_train) < 0.35).astype(int)
+    # Training cohort has narrow age range (10-25), so age confounding is invisible in-sample
+    train_df = pd.DataFrame(
+        {
+            "site": rng.choice(["S1", "S2", "S3"], size=n_train),
+            "iqm_cjv": rng.normal(0.50 + 0.35 * fail, 0.14, size=n_train),
+            "iqm_cat_ncr": rng.normal(0.20 + 0.35 * fail, 0.14, size=n_train),
+        }
+    )
+    # Unlabeled external lifespan cohort (ages 20-85) where cjv drifts strongly with healthy aging
+    # while cat_ncr stays age-invariant
+    n_bio = 240
+    age = rng.uniform(20.0, 85.0, size=n_bio)
+    age_z = (age - age.mean()) / age.std()
+    bio_df = pd.DataFrame(
+        {
+            "age": age,
+            "iqm_cjv": 0.50 + 0.30 * age_z + rng.normal(0.0, 0.08, size=n_bio),
+            "iqm_cat_ncr": 0.20 + rng.normal(0.0, 0.08, size=n_bio),
+        }
+    )
+    feats = ["iqm_cjv", "iqm_cat_ncr"]
+    m_base = ScannerInvariantQualityModel(lambda_ridge=1.0, lambda_site=0.0, lambda_bio=0.0).fit(
+        train_df, feats, fail
+    )
+    m_bio = ScannerInvariantQualityModel(lambda_ridge=1.0, lambda_site=0.0, lambda_bio=50.0).fit(
+        train_df, feats, fail, bio_covar_cols=["age"], bio_ref_df=bio_df
+    )
+    corr_base = abs(float(np.corrcoef(m_base.predict_q_abs(bio_df), age)[0, 1]))
+    corr_bio = abs(float(np.corrcoef(m_bio.predict_q_abs(bio_df), age)[0, 1]))
+    assert corr_bio < corr_base * 0.4
+    assert m_bio.predict_q_abs(train_df[fail == 0]).mean() > m_bio.predict_q_abs(train_df[fail == 1]).mean() + 20.0
+
+
+def test_leading_zero_subject_ids_preserved_in_merge_and_load_tsv(tmp_path: Path) -> None:
+    from ghibli.cli import _load_tsv
+    from ghibli.iqm import merge_iqm_shards
+
+    s0 = tmp_path / "s0.tsv"
+    s1 = tmp_path / "s1.tsv"
+    pd.DataFrame(
+        [
+            {"scan_id": "sub-0202_T1w", "subject": "0202", "session": "01", "sidecar_site": "001234", "iqm_cjv": 0.55},
+        ]
+    ).to_csv(s0, sep="\t", index=False)
+    pd.DataFrame(
+        [
+            {"scan_id": "sub-0005_T1w", "subject": "0005", "session": "02", "sidecar_site": "001234", "iqm_cjv": 0.61},
+        ]
+    ).to_csv(s1, sep="\t", index=False)
+
+    out = tmp_path / "merged.tsv"
+    merged = merge_iqm_shards([s0, s1], out_tsv=out)
+    assert list(merged["subject"]) == ["0005", "0202"]
+    assert list(merged["session"]) == ["02", "01"]
+    assert list(merged["sidecar_site"]) == ["001234", "001234"]
+
+    loaded = _load_tsv(out)
+    assert list(loaded["subject"]) == ["0005", "0202"]
+    assert list(loaded["session"]) == ["02", "01"]
+
+
+def test_q_abs_preset_registry_provenance_and_cli_selection(tmp_path: Path) -> None:
+    import json
+
+    from typer.testing import CliRunner
+
+    from ghibli.cli import app
+    from ghibli.iqm import Q_ABS_PRESET_REGISTRY, list_q_abs_presets, load_q_abs_preset
+
+    expected_names = {
+        "t1w_default",
+        "t1w_lifespan_linear",
+        "t1w_motion_sensitive",
+        "t1w_clinical",
+        "t1w_clinical_abide_only",
+        "t1w_legacy_logit",
+        "bold_default",
+        "dwi_default",
+    }
+    assert expected_names.issubset(set(Q_ABS_PRESET_REGISTRY))
+
+    rows = list_q_abs_presets()
+    assert len(rows) == len(Q_ABS_PRESET_REGISTRY)
+    for row in rows:
+        assert row["training_cohorts"] and row["target"]
+        mod = load_q_abs_preset(row["name"])
+        assert len(mod.feature_cols) == row["n_features"]
+
+    # CLI `list-presets --json` returns complete catalog
+    runner = CliRunner()
+    r_list = runner.invoke(app, ["list-presets", "--json"])
+    assert r_list.exit_code == 0, r_list.output
+    parsed = json.loads(r_list.output)
+    assert {p["name"] for p in parsed} == set(Q_ABS_PRESET_REGISTRY)
+
+    # CLI `qc-index --preset t1w_lifespan_linear` applies named preset to T1w while preserving BOLD dispatch
+    in_tsv = tmp_path / "mixed.tsv"
+    out_tsv = tmp_path / "scored.tsv"
+    pd.DataFrame(
+        [
+            {"scan_id": "sub-01_T1w", "subject": "01", "modality": "T1w", "site": "S1", "iqm_cjv": 0.48, "iqm_cnr": 2.4, "iqm_rpve_wm": 0.35, "iqm_wm2max": 0.55},
+            {"scan_id": "sub-01_bold", "subject": "01", "modality": "bold", "site": "S1", "iqm_fd_mean": 0.06, "iqm_fd_max": 0.18, "iqm_dvars_std": 1.08, "iqm_gsr_y": 0.03},
+        ]
+    ).to_csv(in_tsv, sep="\t", index=False)
+    r_qc = runner.invoke(
+        app,
+        ["qc-index", "--iqms-tsv", str(in_tsv), "--site-col", "site", "--preset", "t1w_lifespan_linear", "--out", str(out_tsv)],
+    )
+    assert r_qc.exit_code == 0, r_qc.output
+    out_df = pd.read_csv(out_tsv, sep="\t")
+    assert out_df["q_abs"].notna().all()
+    assert (out_df["q_abs"] > 50.0).all()
+
+
 
 
 

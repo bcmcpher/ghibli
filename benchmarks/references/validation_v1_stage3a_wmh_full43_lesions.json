@@ -1,0 +1,274 @@
+{
+  "benchmark": "13c_stage3a_wmh_full43_lesion_audit",
+  "n_total_scans": 315,
+  "wall_seconds": 985.6,
+  "workers": 8,
+  "overall": {
+    "n": 315,
+    "median_vol_cm3": 11.49,
+    "std_unmasked": {
+      "median": 43.54,
+      "pct_lt_50": 62.5,
+      "rho_vs_vol": -0.2528
+    },
+    "std_exclude_mask": {
+      "median": 44.8,
+      "pct_lt_50": 59.7,
+      "rho_vs_vol": -0.1929
+    },
+    "clinical_maskfree": {
+      "median": 39.69,
+      "pct_lt_50": 70.2,
+      "rho_vs_vol": 0.0061
+    },
+    "clinical_exclude_mask": {
+      "median": 40.34,
+      "pct_lt_50": 69.2,
+      "rho_vs_vol": 0.0324
+    }
+  },
+  "by_cohort": {
+    "ds001226_btc_preop": {
+      "n": 25,
+      "median_vol_cm3": 11.98,
+      "std_unmasked": {
+        "median": 46.07,
+        "pct_lt_50": 52.0,
+        "rho_vs_vol": -0.1377
+      },
+      "std_exclude_mask": {
+        "median": 50.66,
+        "pct_lt_50": 48.0,
+        "rho_vs_vol": 0.0023
+      },
+      "clinical_maskfree": {
+        "median": 36.86,
+        "pct_lt_50": 80.0,
+        "rho_vs_vol": -0.2238
+      },
+      "clinical_exclude_mask": {
+        "median": 38.57,
+        "pct_lt_50": 80.0,
+        "rho_vs_vol": -0.1854
+      }
+    },
+    "ds004199_bonn_fcd": {
+      "n": 40,
+      "median_vol_cm3": 2.44,
+      "std_unmasked": {
+        "median": 44.55,
+        "pct_lt_50": 67.5,
+        "rho_vs_vol": -0.1745
+      },
+      "std_exclude_mask": {
+        "median": 44.24,
+        "pct_lt_50": 65.0,
+        "rho_vs_vol": -0.1679
+      },
+      "clinical_maskfree": {
+        "median": 37.34,
+        "pct_lt_50": 90.0,
+        "rho_vs_vol": 0.0116
+      },
+      "clinical_exclude_mask": {
+        "median": 37.97,
+        "pct_lt_50": 90.0,
+        "rho_vs_vol": 0.0608
+      }
+    },
+    "ds004884_arc_stroke": {
+      "n": 40,
+      "median_vol_cm3": 106.97,
+      "std_unmasked": {
+        "median": 42.41,
+        "pct_lt_50": 72.5,
+        "rho_vs_vol": -0.1009
+      },
+      "std_exclude_mask": {
+        "median": 46.21,
+        "pct_lt_50": 60.0,
+        "rho_vs_vol": -0.0734
+      },
+      "clinical_maskfree": {
+        "median": 45.93,
+        "pct_lt_50": 65.0,
+        "rho_vs_vol": -0.1233
+      },
+      "clinical_exclude_mask": {
+        "median": 47.03,
+        "pct_lt_50": 60.0,
+        "rho_vs_vol": -0.0739
+      }
+    },
+    "episurg": {
+      "n": 40,
+      "median_vol_cm3": 11.07,
+      "std_unmasked": {
+        "median": 38.02,
+        "pct_lt_50": 75.0,
+        "rho_vs_vol": -0.2842
+      },
+      "std_exclude_mask": {
+        "median": 38.1,
+        "pct_lt_50": 75.0,
+        "rho_vs_vol": -0.2976
+      },
+      "clinical_maskfree": {
+        "median": 27.6,
+        "pct_lt_50": 92.5,
+        "rho_vs_vol": -0.2216
+      },
+      "clinical_exclude_mask": {
+        "median": 28.12,
+        "pct_lt_50": 92.5,
+        "rho_vs_vol": -0.2131
+      }
+    },
+    "wmh_2017": {
+      "n": 170,
+      "median_vol_cm3": 11.18,
+      "std_unmasked": {
+        "median": 43.66,
+        "pct_lt_50": 57.6,
+        "rho_vs_vol": -0.434
+      },
+      "std_exclude_mask": {
+        "median": 45.6,
+        "pct_lt_50": 56.5,
+        "rho_vs_vol": -0.3701
+      },
+      "clinical_maskfree": {
+        "median": 43.72,
+        "pct_lt_50": 60.0,
+        "rho_vs_vol": -0.1137
+      },
+      "clinical_exclude_mask": {
+        "median": 44.28,
+        "pct_lt_50": 59.4,
+        "rho_vs_vol": -0.0875
+      }
+    }
+  },
+  "wmh_by_scanner": {
+    "Amsterdam_GE1T5": {
+      "n": 10,
+      "median_vol_cm3": 8.5,
+      "std_unmasked": {
+        "median": 43.4,
+        "pct_lt_50": 70.0,
+        "rho_vs_vol": -0.0909
+      },
+      "std_exclude_mask": {
+        "median": 43.84,
+        "pct_lt_50": 70.0,
+        "rho_vs_vol": 0.1394
+      },
+      "clinical_maskfree": {
+        "median": 28.3,
+        "pct_lt_50": 100.0,
+        "rho_vs_vol": -0.5758
+      },
+      "clinical_exclude_mask": {
+        "median": 28.46,
+        "pct_lt_50": 100.0,
+        "rho_vs_vol": -0.5273
+      }
+    },
+    "Amsterdam_GE3T": {
+      "n": 50,
+      "median_vol_cm3": 6.28,
+      "std_unmasked": {
+        "median": 36.84,
+        "pct_lt_50": 68.0,
+        "rho_vs_vol": -0.7471
+      },
+      "std_exclude_mask": {
+        "median": 37.51,
+        "pct_lt_50": 68.0,
+        "rho_vs_vol": -0.7232
+      },
+      "clinical_maskfree": {
+        "median": 19.31,
+        "pct_lt_50": 98.0,
+        "rho_vs_vol": -0.6597
+      },
+      "clinical_exclude_mask": {
+        "median": 20.04,
+        "pct_lt_50": 98.0,
+        "rho_vs_vol": -0.6339
+      }
+    },
+    "Amsterdam_PhilipsPETMR": {
+      "n": 10,
+      "median_vol_cm3": 7.63,
+      "std_unmasked": {
+        "median": 64.18,
+        "pct_lt_50": 40.0,
+        "rho_vs_vol": 0.1515
+      },
+      "std_exclude_mask": {
+        "median": 62.98,
+        "pct_lt_50": 30.0,
+        "rho_vs_vol": 0.1515
+      },
+      "clinical_maskfree": {
+        "median": 61.47,
+        "pct_lt_50": 10.0,
+        "rho_vs_vol": 0.3697
+      },
+      "clinical_exclude_mask": {
+        "median": 61.58,
+        "pct_lt_50": 10.0,
+        "rho_vs_vol": 0.4545
+      }
+    },
+    "Singapore_Siemens3T": {
+      "n": 50,
+      "median_vol_cm3": 15.93,
+      "std_unmasked": {
+        "median": 35.86,
+        "pct_lt_50": 80.0,
+        "rho_vs_vol": -0.5294
+      },
+      "std_exclude_mask": {
+        "median": 37.15,
+        "pct_lt_50": 78.0,
+        "rho_vs_vol": -0.4878
+      },
+      "clinical_maskfree": {
+        "median": 44.88,
+        "pct_lt_50": 68.0,
+        "rho_vs_vol": -0.2737
+      },
+      "clinical_exclude_mask": {
+        "median": 45.5,
+        "pct_lt_50": 68.0,
+        "rho_vs_vol": -0.2479
+      }
+    },
+    "Utrecht_Philips3T": {
+      "n": 50,
+      "median_vol_cm3": 13.95,
+      "std_unmasked": {
+        "median": 61.23,
+        "pct_lt_50": 26.0,
+        "rho_vs_vol": -0.5646
+      },
+      "std_exclude_mask": {
+        "median": 62.73,
+        "pct_lt_50": 26.0,
+        "rho_vs_vol": -0.4905
+      },
+      "clinical_maskfree": {
+        "median": 57.24,
+        "pct_lt_50": 16.0,
+        "rho_vs_vol": -0.2633
+      },
+      "clinical_exclude_mask": {
+        "median": 58.09,
+        "pct_lt_50": 14.0,
+        "rho_vs_vol": -0.1714
+      }
+    }
+  }
+}

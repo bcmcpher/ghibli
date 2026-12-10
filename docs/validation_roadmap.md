@@ -51,8 +51,41 @@
   - Upgraded `DEFAULT_T1W_Q_ABS_PRESET` with `sign_constrained=True` (`ABIDE-I` 17-site LOSO `0.7630 → 0.7715`, `MR-ART 1v3 = 0.9603`, `FastSurfer` Euler Pearson `r: 0.882 → 0.913`, `tumor ρ(vol): -0.200 → -0.017`).
   - Added mask-free clinical pathology-tolerant **`DEFAULT_T1W_CLINICAL_Q_ABS_PRESET`** (`load_default_t1w_q_abs_model(clinical_lesion_robust=True)` & CLI `ghibli qc-index --clinical-lesion-robust`), trained strictly on `ABIDE-I` (zero lesion scans in training) excluding tissue-PVE/CJV features (`rpve_*`, `cjv`) violated by large focal strokes, WMH, and surgical cavities.
   - Benchmarked oracle `exclude_mask` (boosts full-43 `stroke` `Q_abs` median `43.0 → 60.4`, halves `tumor ρ -0.217 → -0.117`) and documented an honest negative control for un-aligned raw voxel midsagittal flipping (`Dice = 0.03` on tilted clinical stroke scans despite `0.00 cm³` healthy FPR).
-- **Verified results (`benchmarks/13b_multimodal_and_lesion_qabs_audit.py` → [`validation_v1_multimodal_and_lesion_qabs.json`](../benchmarks/references/validation_v1_multimodal_and_lesion_qabs.json)):**
-  - Mask-free `t1w_clinical` cuts all-pathology lesion confounding (`n=36`) **`3.6×`** (`ρ: -0.292 → -0.082`), cuts `WMH` **`3.8×`** (`-0.567 → -0.150`; 5-scanner `WMH n=170` `-0.279 → -0.130`), and halves `stroke` (`-0.833 → -0.450`) while retaining strong zero-shot QC (`ABIDE-I LOSO = 0.7167`, `DS030 = 0.6939`, `MR-ART 1v3 = 0.8874`).
+- **Verified results (`benchmarks/13b_multimodal_and_lesion_qabs_audit.py` + `benchmarks/13c_stage3a_wmh_full43_lesion_audit.py`):**
+  - *Full-43 5-cohort clinical re-extraction (`n = 315`: `145` Stage 3A focal + `170` 5-scanner `WMH 2017`, [`validation_v1_stage3a_wmh_full43_lesions.json`](../benchmarks/references/validation_v1_stage3a_wmh_full43_lesions.json)):*
+    - Overall across all `315` real clinical patients: `std_unmasked ρ(vol) = -0.2528` → `std_exclude_mask -0.1929` (eliminating `BTC tumor` bias `-0.1377 → +0.0023` and lifting `ARC stroke` median `42.4 → 46.2`, `<50: 72.5% → 60.0%`) → **mask-free `t1w_clinical ρ(vol) = +0.0061` (zero net volume bias!)**.
+    - `WMH 2017` 5-scanner (`n = 170`): `std_unmasked -0.4340` → `std_exclude_mask -0.3701` → **mask-free `t1w_clinical -0.1137` (`3.8×` reduction)** → `clinical_exclude_mask -0.0875` (`5.0×`).
+    - `Bonn FCD` (`n = 40`): `-0.1745` → **`+0.0116`** mask-free.
+  - *Matched `n = 36` multi-pathology panel ([`validation_v1_multimodal_and_lesion_qabs.json`](../benchmarks/references/validation_v1_multimodal_and_lesion_qabs.json)):* Mask-free `t1w_clinical` retains `ABIDE-I LOSO = 0.7167`, `DS030 = 0.6939`, `MR-ART 1v3 = 0.8874`.
+
+---
+
+## Compute & Disk Sizing Reference (Remaining Local Additions + HPC ADNI)
+
+Grounded in measured workstation timings (`RTX 5080`, 16 CPU cores, 123 GiB RAM, `1.7 TB` free on `/media/data`):
+- `ghibli` blind IQM extraction: `T1w ≈ 3.1–5.3 s/scan` effective on 4–8 CPU workers (`~1.2 s/scan` on GPU EVAC+), `BOLD ≈ 11.6 s/run` (4D), `DWI ≈ 6–12 s/scan`.
+- `FastSurfer` GPU (`recon-surf`, RTX 5080): `~5–8 min/scan`, `~300–450 MB/subject` permanent derivatives (`~200 MB` temp).
+- `QSIPrep 1.0.1 + FSL eddy_openmp` (CPU, 4 threads/job × 3 parallel jobs): `~4–6 min/scan`, `~200–300 MB/scan` derivatives + `~1 GB/scan` transient workdir (deleted after run).
+
+| Addition | Scale | Raw Disk | Derivatives + Scratch Disk | Compute (This Workstation) |
+| :--- | :--- | :---: | :---: | :--- |
+| **1. `FastSurfer` GPU (`DS030` + compound `ghibli`)** | `100–265` `DS030` + `30` compound | `0 GB` (staged) | `50–130 GB` perm + `15 GB` work | `11–35 h` on RTX 5080 (`~1–2` overnight runs) |
+| **2. `QSIPrep 1.0.1` + `MRtrix3`/`DTI` (DWI downstream)** | `24–36` DWI runs | `0 GB` (staged) | `8–12 GB` perm + `30–40 GB` work (purgeable) | `2.5–4 h` on 12 CPU cores |
+| **3. `HBN-POD2` (T1w + optional BOLD/DWI)** | `~2,600` T1w (`~4,500` w/ BOLD+DWI) | `25–35 GB` (T1w) / `180–250 GB` (all) | `< 1 GB` IQMs/scores | `~2.5–3.5 h` (T1w, 8 CPU) or `~45 min` (GPU); `+6–10 h` if BOLD+DWI |
+| **4. `MASiVar` (`OpenNeuro ds003416`, DWI)** | `~315` multi-vendor DWI runs | `15–25 GB` | `< 0.5 GB` IQMs/scores | `~35–50 min` on 8 CPU cores |
+| **5. `CoRR` (`n~1,500`) or `AOMIC` (`n~1,370`)** | `1,370–1,500` multimodal | `60–110 GB` (T1w+BOLD) / `~15 GB` (T1w only) | `< 1 GB` IQMs/scores | `~1.5–2 h` T1w (`+3–5 h` BOLD) on 8 CPU cores |
+| **6. `7T` (`AHEAD`/`ds002702`) + 5 messy OpenNeuro BIDS** | `~150–250` scans | `15–35 GB` | `< 0.5 GB` IQMs/scores | `~15–30 min` on 8 CPU cores |
+| **Total (All 6 local additions)** | — | **`~115–205 GB` (T1w+DWI+selected BOLD)** (up to `~420 GB` full) | **`~60–145 GB` perm** (fits easily in `1.7 TB` free) | **`~1–2` days** wall-clock |
+
+### Containerized `ghibli` on Work HPC Cluster (`ADNI`)
+- **Container footprint:** Single rootless Apptainer `.sif` image (`python:3.12` + `ghibli[cpu]` or `ghibli[cu128]` + pre-cached EVAC+ weights): **`~2.5 GB` (CPU-only)** or **`~6.5 GB` (CUDA)**.
+- **Per-job resource profile (SLURM array, e.g., `50–100` subjects/task):**
+  - *CPU array task (recommended for massive HPC throughput — zero GPU queue wait!):* `4` CPUs, `12–16 GB` RAM (`~2.5–3.5 GB/worker` peak for 3D N4+EVAC+ / 4D BOLD/DWI), `--workers 4 --device cpu`. Throughput: `~50–70` T1w/hour per array task (`~20–30` BOLD/DWI/hour).
+  - *GPU array task (optional if GPU queue is idle):* `1` GPU + `2` CPUs + `12 GB` RAM, `--workers 1 --device cuda` (`~1.2 s/T1w`, ~`2,500–3,000` T1w/hour/GPU).
+- **Total compute & disk for ADNI scales (read-only mount of existing HPC ADNI BIDS):**
+  - *`5,000` sessions (e.g., ADNI1/GO/2 T1w):* `50` SLURM array tasks × `4` CPUs → **`~1.5–2 h` wall-clock** (`~350` CPU-hours total); output TSVs + plots = **`< 25 MB`**!
+  - *`15,000` sessions (full ADNI1–4 longitudinal T1w + FLAIR):* `100` SLURM array tasks × `4` CPUs → **`~2.5–3.5 h` wall-clock** (`~1,000` CPU-hours total); output TSVs + plots = **`< 80 MB`**!
+  - *`30,000` multimodal scans (T1w + FLAIR + BOLD + DWI):* `150` SLURM array tasks × `4` CPUs → **`~4–6 h` wall-clock** (`~2,800` CPU-hours total); output TSVs + audit plots = **`< 200 MB`**, scratch = **`0 GB`** (streaming read-only NIfTI ingestion, no intermediate image writes!).
 
 ---
 

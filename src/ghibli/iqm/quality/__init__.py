@@ -1,0 +1,87 @@
+"""Dual-index scanner-invariant quality package (`Q_abs`, `Q_rel`, `B_abs`, BIDS triage)."""
+
+from ghibli.iqm.quality.b_abs import (
+    ScannerInvariantRegressor,
+    aggregate_federated_moments,
+    compute_site_moments,
+    fit_federated_b_abs,
+)
+from ghibli.iqm.quality.bids_scoring import (
+    infer_bids_site_labels,
+    plot_dual_quality_quadrants,
+    score_bids_quality,
+    score_quality_table,
+)
+from ghibli.iqm.quality.constants import (
+    _LOG_LN2,
+    ARTIFACT_DIRECTION,
+    BOLD_TIER1_SELF_NORMALIZED,
+    DWI_TIER1_SELF_NORMALIZED,
+    T1W_ARTIFACT_DIRECTION,
+    T1W_TIER1_SELF_NORMALIZED,
+    T1W_TIER2_SCANNER_COUPLED,
+    _robust_standardize_fit,
+    _robust_standardize_transform,
+    compute_between_site_covariance,
+    compute_covariate_covariance,
+    select_tier1_columns,
+    strip_iqm_prefix,
+)
+from ghibli.iqm.quality.presets import (
+    DEFAULT_BOLD_Q_ABS_PRESET,
+    DEFAULT_DWI_Q_ABS_PRESET,
+    DEFAULT_T1W_CLINICAL_Q_ABS_PRESET,
+    DEFAULT_T1W_Q_ABS_PRESET,
+    LEGACY_T1W_Q_ABS_PRESET_LOGIT,
+    load_default_bold_q_abs_model,
+    load_default_dwi_q_abs_model,
+    load_default_q_abs_model,
+    load_default_t1w_q_abs_model,
+)
+from ghibli.iqm.quality.q_abs import ScannerInvariantQualityModel
+from ghibli.iqm.quality.q_rel import (
+    SiteRelativeQualityCalibrator,
+    _fit_log_t_null,
+    _score_log_t_survival,
+    classify_dual_quality,
+    compute_longitudinal_qc_deltas,
+)
+
+__all__ = [
+    "_LOG_LN2",
+    "_fit_log_t_null",
+    "_robust_standardize_fit",
+    "_robust_standardize_transform",
+    "_score_log_t_survival",
+    "ARTIFACT_DIRECTION",
+    "BOLD_TIER1_SELF_NORMALIZED",
+    "DEFAULT_BOLD_Q_ABS_PRESET",
+    "DEFAULT_DWI_Q_ABS_PRESET",
+    "DEFAULT_T1W_CLINICAL_Q_ABS_PRESET",
+    "DEFAULT_T1W_Q_ABS_PRESET",
+    "DWI_TIER1_SELF_NORMALIZED",
+    "LEGACY_T1W_Q_ABS_PRESET_LOGIT",
+    "T1W_ARTIFACT_DIRECTION",
+    "T1W_TIER1_SELF_NORMALIZED",
+    "T1W_TIER2_SCANNER_COUPLED",
+    "ScannerInvariantQualityModel",
+    "ScannerInvariantRegressor",
+    "SiteRelativeQualityCalibrator",
+    "aggregate_federated_moments",
+    "classify_dual_quality",
+    "compute_between_site_covariance",
+    "compute_covariate_covariance",
+    "compute_longitudinal_qc_deltas",
+    "compute_site_moments",
+    "fit_federated_b_abs",
+    "infer_bids_site_labels",
+    "load_default_bold_q_abs_model",
+    "load_default_dwi_q_abs_model",
+    "load_default_q_abs_model",
+    "load_default_t1w_q_abs_model",
+    "plot_dual_quality_quadrants",
+    "score_bids_quality",
+    "score_quality_table",
+    "select_tier1_columns",
+    "strip_iqm_prefix",
+]

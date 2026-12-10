@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -101,9 +102,26 @@ def discover_bids_scans(
     allowed = set(modalities) if modalities else set(_MODALITY_FOLDERS.keys())
     scans: list[BIDSScan] = []
 
-    for path in sorted(root.rglob("*.nii*")):
-        if not (path.name.endswith(".nii.gz") or path.name.endswith(".nii")):
+    nifti_paths: list[Path] = []
+    seen_dirs: set[tuple[int, int]] = set()
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=True):
+        cur = Path(dirpath)
+        try:
+            st = os.stat(dirpath)
+            key = (st.st_dev, st.st_ino)
+            if key in seen_dirs:
+                dirnames[:] = []
+                continue
+            seen_dirs.add(key)
+        except OSError:
+            dirnames[:] = []
             continue
+        dirnames[:] = sorted(d for d in dirnames if d != "derivatives" and not d.startswith("."))
+        for fname in sorted(filenames):
+            if fname.endswith(".nii.gz") or fname.endswith(".nii"):
+                nifti_paths.append(cur / fname)
+
+    for path in sorted(nifti_paths):
         rel_parts = path.relative_to(root).parts
         if "derivatives" in rel_parts:
             continue

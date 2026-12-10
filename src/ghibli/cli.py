@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Optional, cast
+from typing import Literal, Optional, cast
 
 import nibabel as nib
 import numpy as np
@@ -297,6 +297,12 @@ def extract_iqms_cmd(
     modality: Optional[list[str]] = typer.Option(
         None, "--modality", help="Optional modality filter (repeatable: T1w, T2w, FLAIR, bold, dwi)."
     ),
+    exclude_mask_dir: Optional[Path] = typer.Option(
+        None,
+        "--exclude-mask-dir",
+        exists=True,
+        help="Optional BIDS/derivatives directory containing lesion exclusion masks (*_label-lesion_mask.nii.gz).",
+    ),
     workers: int = typer.Option(1, "--workers", min=1, help="Parallel worker processes."),
     device: str = typer.Option("auto", "--device", help="Device for neural brain extraction: auto | cpu | cuda."),
 ) -> None:
@@ -314,6 +320,7 @@ def extract_iqms_cmd(
         bids_dir=bids_dir,
         out_tsv=out,
         modalities=mods,
+        exclude_mask_dir=exclude_mask_dir,
         workers=workers,
         device=device,
     )
@@ -341,6 +348,12 @@ def qc_index_cmd(
     covar_cols: Optional[str] = typer.Option(
         None, "--covar-cols", help="Comma-separated arbitrary covariate columns for Q_rel adjustment (e.g. 'age,sex')."
     ),
+    subject_col: Optional[str] = typer.Option(
+        None, "--subject-col", help="Optional subject ID column enabling subject-clustered Q_rel and longitudinal ΔQ_abs / q_rel_delta_pct."
+    ),
+    time_col: Optional[str] = typer.Option(
+        None, "--time-col", help="Optional visit/session ordering column for longitudinal QC deltas."
+    ),
     preset_json: Optional[Path] = typer.Option(
         None, "--preset-json", exists=True, help="Optional custom Q_abs preset JSON (defaults to built-in modality-dispatched T1w/BOLD/DWI presets)."
     ),
@@ -349,10 +362,22 @@ def qc_index_cmd(
         "--clinical-lesion-robust",
         help="Use mask-free clinical pathology-tolerant T1w Q_abs preset (excludes tissue-PVE/CJV features confounded by large strokes/WMH/resections).",
     ),
+    link: str = typer.Option(
+        "cloglog", "--link", help="Q_abs link function for built-in T1w preset: cloglog (default, anti-ceiling) | logit (legacy)."
+    ),
+    calibration_mode: str = typer.Option(
+        "loo_log_t", "--calibration-mode", help="Q_rel_pct null calibration: loo_log_t (default) | chi2 (legacy)."
+    ),
+    exclude_mask_dir: Optional[Path] = typer.Option(
+        None, "--exclude-mask-dir", exists=True, help="Optional BIDS/derivatives directory containing lesion exclusion masks when using --bids-dir."
+    ),
     min_site_n: int = typer.Option(8, "--min-site-n", min=3, help="Minimum scans per site required to calibrate Q_rel."),
     q_abs_thresh: float = typer.Option(50.0, "--q-abs-thresh", help="Q_abs pass cutoff in [0, 100] (Option A default: 50.0)."),
     q_rel_pct_thresh: float = typer.Option(
         10.0, "--q-rel-pct-thresh", help="Q_rel survival percentile cutoff in [0, 100] (Option A default: 10.0)."
+    ),
+    longitudinal_drop_thresh: float = typer.Option(
+        -10.0, "--longitudinal-drop-thresh", help="ΔQ_abs cutoff flagging longitudinal QC drops (default: -10.0 pts)."
     ),
     out_components: Optional[Path] = typer.Option(
         None, "--out-components", help="Optional TSV path for per-IQM site-residualized Z-scores."
@@ -366,6 +391,13 @@ def qc_index_cmd(
     """Compute dual-index scanner-invariant quality scores (Q_abs, Q_rel_pct, z_abs, z_rel) and 4-quadrant triage."""
     if (bids_dir is None) == (iqms_tsv is None):
         raise typer.BadParameter("Provide exactly one of --bids-dir or --iqms-tsv.")
+
+    if link not in ("cloglog", "logit"):
+        raise typer.BadParameter("Expected --link to be 'cloglog' or 'logit'.")
+    if calibration_mode not in ("loo_log_t", "chi2"):
+        raise typer.BadParameter("Expected --calibration-mode to be 'loo_log_t' or 'chi2'.")
+    link_lit = cast(Literal["cloglog", "logit"], link)
+    cal_lit = cast(Literal["loo_log_t", "chi2"], calibration_mode)
 
     cov_list = [c.strip() for c in covar_cols.split(",") if c.strip()] if covar_cols else None
 
@@ -384,11 +416,17 @@ def qc_index_cmd(
             modalities=mods,
             site_col=site_col,
             covar_cols=cov_list,
+            subject_col=subject_col,
+            time_col=time_col,
             preset_json=preset_json,
             clinical_lesion_robust=clinical_lesion_robust,
+            link=link_lit,
+            calibration_mode=cal_lit,
+            exclude_mask_dir=exclude_mask_dir,
             min_site_n=min_site_n,
             q_abs_thresh=q_abs_thresh,
             q_rel_pct_thresh=q_rel_pct_thresh,
+            longitudinal_drop_thresh=longitudinal_drop_thresh,
             out_components_tsv=out_components,
             plot_out=plot_out,
             workers=workers,
@@ -408,11 +446,16 @@ def qc_index_cmd(
             participants_tsv=participants_tsv,
             site_col=site_col,
             covar_cols=cov_list,
+            subject_col=subject_col,
+            time_col=time_col,
             q_abs_model=custom_mod,
             clinical_lesion_robust=clinical_lesion_robust,
+            link=link_lit,
+            calibration_mode=cal_lit,
             min_site_n=min_site_n,
             q_abs_thresh=q_abs_thresh,
             q_rel_pct_thresh=q_rel_pct_thresh,
+            longitudinal_drop_thresh=longitudinal_drop_thresh,
         )
         out.parent.mkdir(parents=True, exist_ok=True)
         scored.to_csv(out, sep="\t", index=False)

@@ -457,3 +457,83 @@ def test_multimodal_bold_dwi_clinical_presets_and_auto_dispatch() -> None:
     assert (scored_mix["q_abs"] > 50.0).all()
 
 
+def test_extractor_exclude_mask_dir_and_cli_longitudinal_flags(tmp_path: Path) -> None:
+    import nibabel as nib
+    from typer.testing import CliRunner
+
+    from ghibli.cli import app
+    from ghibli.iqm.extractor import extract_iqms_for_bids_dir
+
+    # Minimal 1-subject BIDS + lesion mask dir check
+    bids = tmp_path / "bids"
+    anat = bids / "sub-01" / "anat"
+    anat.mkdir(parents=True)
+    rng = np.random.default_rng(7)
+    vol = np.zeros((32, 32, 32), dtype=np.float32)
+    vol[6:26, 6:26, 6:26] = 100.0 + rng.normal(0.0, 5.0, (20, 20, 20))
+    vol[10:15, 10:15, 10:15] = 20.0  # focal dark lesion
+    aff = np.eye(4, dtype=np.float64)
+    nib.save(nib.Nifti1Image(vol, aff), anat / "sub-01_T1w.nii.gz")
+
+    masks = tmp_path / "masks"
+    m_anat = masks / "sub-01" / "anat"
+    m_anat.mkdir(parents=True)
+    m = np.zeros((32, 32, 32), dtype=np.uint8)
+    m[10:15, 10:15, 10:15] = 1
+    nib.save(nib.Nifti1Image(m, aff), m_anat / "sub-01_label-lesion_mask.nii.gz")
+
+    df_unm = extract_iqms_for_bids_dir(bids, tmp_path / "unm.tsv", device="cpu")
+    df_msk = extract_iqms_for_bids_dir(bids, tmp_path / "msk.tsv", exclude_mask_dir=masks, device="cpu")
+    assert len(df_unm) == 1 and len(df_msk) == 1
+    assert np.isfinite(df_msk["iqm_cjv"].iloc[0])
+
+    # CLI qc-index longitudinal + clinical-lesion-robust + calibration-mode smoke test
+    rows = []
+    for s_i in range(10):
+        for v_i in range(2):
+            rows.append(
+                {
+                    "subject": f"sub-{s_i:02d}",
+                    "visit": v_i,
+                    "site": "SiteA",
+                    "modality": "T1w",
+                    "iqm_cjv": 0.50 + 0.02 * rng.normal(),
+                    "iqm_cnr": 2.30 + 0.10 * rng.normal(),
+                    "iqm_wm2max": 0.55 + 0.02 * rng.normal(),
+                    "iqm_rpve_wm": 0.35 + 0.02 * rng.normal(),
+                    "iqm_laplacian_var": 0.12 + 0.01 * rng.normal(),
+                }
+            )
+    in_tsv = tmp_path / "long_iqms.tsv"
+    pd.DataFrame(rows).to_csv(in_tsv, sep="\t", index=False)
+    out_tsv = tmp_path / "qc_out.tsv"
+    runner = CliRunner()
+    res = runner.invoke(
+        app,
+        [
+            "qc-index",
+            "--iqms-tsv",
+            str(in_tsv),
+            "--site-col",
+            "site",
+            "--subject-col",
+            "subject",
+            "--time-col",
+            "visit",
+            "--clinical-lesion-robust",
+            "--calibration-mode",
+            "loo_log_t",
+            "--link",
+            "cloglog",
+            "--out",
+            str(out_tsv),
+        ],
+    )
+    assert res.exit_code == 0, res.output
+    out_df = pd.read_csv(out_tsv, sep="\t")
+    assert {"q_abs", "q_rel_pct", "delta_q_abs_base", "q_rel_delta_pct", "longitudinal_qc_drop"}.issubset(
+        out_df.columns
+    )
+
+
+

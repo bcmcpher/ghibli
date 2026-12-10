@@ -36,6 +36,11 @@ def infer_bids_site_labels(
         if (vals != "").any():
             return vals.replace("", "unknown_site")
 
+    if "sidecar_site" in df.columns:
+        vals = df["sidecar_site"].fillna("").astype(str).str.strip()
+        if (vals != "").any():
+            return vals.replace("", "unknown_site")
+
     if bids_dir is not None and "nifti_path" in df.columns:
         root = Path(bids_dir)
         inferred: list[str] = []

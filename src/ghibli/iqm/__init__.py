@@ -1,7 +1,7 @@
 """NiPreps-aligned (MRIQC, fMRIPrep, QSIPrep) Image Quality Metric extractors."""
 
 from ghibli.iqm.diffusion import extract_diffusion_iqms
-from ghibli.iqm.extractor import extract_iqms, extract_iqms_for_bids_dir
+from ghibli.iqm.extractor import extract_iqms, extract_iqms_for_bids_dir, merge_iqm_shards
 from ghibli.iqm.functional import extract_functional_iqms
 from ghibli.iqm.quality_index import (
     BOLD_TIER1_SELF_NORMALIZED,
@@ -61,6 +61,7 @@ __all__ = [
     "load_default_dwi_q_abs_model",
     "load_default_q_abs_model",
     "load_default_t1w_q_abs_model",
+    "merge_iqm_shards",
     "plot_dual_quality_quadrants",
     "score_bids_quality",
     "score_quality_table",

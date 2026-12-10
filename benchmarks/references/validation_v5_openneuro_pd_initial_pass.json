@@ -1,0 +1,235 @@
+{
+  "benchmark": "13d_openneuro_pd_initial_pass",
+  "datasets": [
+    "ds001907",
+    "ds004392",
+    "ds000245"
+  ],
+  "n_total_scans": 367,
+  "modality_counts": {
+    "bold": 230,
+    "T1w": 121,
+    "dwi": 16
+  },
+  "wall_seconds": 0.4,
+  "by_cohort_modality": {
+    "ds000245_T1w": {
+      "n_scans": 45,
+      "n_subjects": 45,
+      "sidecar_sites": {
+        "none": 45
+      },
+      "q_abs_median": 61.02,
+      "q_abs_iqr": [
+        52.83,
+        67.08
+      ],
+      "q_abs_pct_lt_50": 22.2,
+      "q_rel_median": 50.0,
+      "q_rel_pct_lt_10": 15.6,
+      "quadrants": {
+        "pass_clean": 33,
+        "transient_artifact": 5,
+        "whole_site_degradation": 5,
+        "subtle_site_outlier": 2
+      },
+      "q_abs_clinical_median": 38.47,
+      "med_cjv": 0.6301,
+      "med_rpve_wm": 0.3691,
+      "med_cat_ncr": 0.0959,
+      "med_laplacian_var": 0.0823
+    },
+    "ds000245_bold": {
+      "n_scans": 45,
+      "n_subjects": 45,
+      "sidecar_sites": {
+        "none": 45
+      },
+      "q_abs_median": 58.32,
+      "q_abs_iqr": [
+        34.22,
+        70.01
+      ],
+      "q_abs_pct_lt_50": 33.3,
+      "q_rel_median": 50.0,
+      "q_rel_pct_lt_10": 17.8,
+      "quadrants": {
+        "pass_clean": 29,
+        "whole_site_degradation": 8,
+        "transient_artifact": 7,
+        "subtle_site_outlier": 1
+      },
+      "med_fd_mean": 0.0542,
+      "med_dvars_std": 1.1721,
+      "med_gsr_y": 0.0267,
+      "med_aqi": 0.011
+    },
+    "ds001907_T1w": {
+      "n_scans": 18,
+      "n_subjects": 9,
+      "sidecar_sites": {
+        "Philips_N/A": 18
+      },
+      "q_abs_median": 54.05,
+      "q_abs_iqr": [
+        52.41,
+        59.52
+      ],
+      "q_abs_pct_lt_50": 22.2,
+      "q_rel_median": 77.75,
+      "q_rel_pct_lt_10": 5.6,
+      "quadrants": {
+        "pass_clean": 13,
+        "whole_site_degradation": 4,
+        "subtle_site_outlier": 1
+      },
+      "q_abs_clinical_median": 31.34,
+      "med_cjv": 0.7277,
+      "med_rpve_wm": 0.3458,
+      "med_cat_ncr": 0.0954,
+      "med_laplacian_var": 0.0937
+    },
+    "ds001907_bold": {
+      "n_scans": 127,
+      "n_subjects": 10,
+      "sidecar_sites": {
+        "Philips_N/A": 105,
+        "Philips_Achieva_3T_17388": 19,
+        "Philips_Achieva_3T": 3
+      },
+      "q_abs_median": 66.35,
+      "q_abs_iqr": [
+        33.04,
+        78.93
+      ],
+      "q_abs_pct_lt_50": 36.2,
+      "q_rel_median": 82.75,
+      "q_rel_pct_lt_10": 15.3,
+      "quadrants": {
+        "pass_clean": 80,
+        "whole_site_degradation": 25,
+        "transient_artifact": 19,
+        "fail_abs_only": 2,
+        "pass_abs_only": 1
+      },
+      "med_fd_mean": 0.0511,
+      "med_dvars_std": 1.1619,
+      "med_gsr_y": 0.0143,
+      "med_aqi": 0.0067
+    },
+    "ds001907_dwi": {
+      "n_scans": 16,
+      "n_subjects": 9,
+      "sidecar_sites": {
+        "Philips_Achieva_3T_17388": 16
+      },
+      "q_abs_median": 55.58,
+      "q_abs_iqr": [
+        52.71,
+        58.03
+      ],
+      "q_abs_pct_lt_50": 12.5,
+      "q_rel_median": 72.46,
+      "q_rel_pct_lt_10": 6.2,
+      "quadrants": {
+        "pass_clean": 13,
+        "whole_site_degradation": 2,
+        "subtle_site_outlier": 1
+      },
+      "med_mean_fd": 0.5115,
+      "med_raw_neighbor_corr": 0.7364,
+      "med_gradient_table_ratio": 1.0,
+      "med_raw_num_bad_slices": 6.5
+    },
+    "ds004392_T1w": {
+      "n_scans": 58,
+      "n_subjects": 58,
+      "sidecar_sites": {
+        "Siemens_Skyra_3T_45890": 47,
+        "GE_Signa_HDxt_3T_0000000000001234": 11
+      },
+      "q_abs_median": 50.26,
+      "q_abs_iqr": [
+        38.11,
+        63.85
+      ],
+      "q_abs_pct_lt_50": 48.3,
+      "q_rel_median": 50.0,
+      "q_rel_pct_lt_10": 10.3,
+      "quadrants": {
+        "pass_clean": 26,
+        "whole_site_degradation": 26,
+        "subtle_site_outlier": 4,
+        "transient_artifact": 2
+      },
+      "q_abs_clinical_median": 31.74,
+      "med_cjv": 0.6923,
+      "med_rpve_wm": 0.3716,
+      "med_cat_ncr": 0.1039,
+      "med_laplacian_var": 0.1111
+    },
+    "ds004392_bold": {
+      "n_scans": 58,
+      "n_subjects": 58,
+      "sidecar_sites": {
+        "Siemens_Skyra_3T_45890": 47,
+        "GE_Signa_HDxt_3T_0000000000001234": 11
+      },
+      "q_abs_median": 31.52,
+      "q_abs_iqr": [
+        1.16,
+        52.31
+      ],
+      "q_abs_pct_lt_50": 74.1,
+      "q_rel_median": 50.0,
+      "q_rel_pct_lt_10": 12.1,
+      "quadrants": {
+        "whole_site_degradation": 37,
+        "pass_clean": 14,
+        "transient_artifact": 6,
+        "subtle_site_outlier": 1
+      },
+      "med_fd_mean": 0.0628,
+      "med_dvars_std": 1.1465,
+      "med_gsr_y": 0.0235,
+      "med_aqi": 0.0096
+    }
+  },
+  "pd_and_aging_audits": {
+    "ds000245_T1w": {
+      "control_q_abs_median": 59.84,
+      "pd_all_q_abs_median": 61.94,
+      "pd_odn_q_abs_median": 63.72,
+      "pd_odp_q_abs_median": 60.87,
+      "mwu_p_ctl_vs_pd": 0.6647,
+      "rho_q_abs_vs_age": -0.3556,
+      "rho_q_abs_vs_mmse": 0.2503
+    },
+    "ds000245_bold": {
+      "control_q_abs_median": 59.02,
+      "pd_all_q_abs_median": 57.08,
+      "pd_odn_q_abs_median": 60.1,
+      "pd_odp_q_abs_median": 55.83,
+      "mwu_p_ctl_vs_pd": 0.7,
+      "rho_q_abs_vs_age": -0.0021,
+      "rho_q_abs_vs_mmse": -0.0299
+    },
+    "ds004392_T1w": {
+      "n": 58,
+      "age_range": [
+        59.0,
+        89.0
+      ],
+      "rho_q_abs_vs_age": -0.6475,
+      "rho_q_abs_clinical_vs_age": -0.5177
+    },
+    "ds004392_bold": {
+      "n": 58,
+      "age_range": [
+        59.0,
+        89.0
+      ],
+      "rho_q_abs_vs_age": -0.4379
+    }
+  }
+}

@@ -24,7 +24,7 @@ from ghibli.eval.deterministic_qc import evaluate_deterministic_qc
 from ghibli.eval.sensitivity import run_sensitivity_analysis
 from ghibli.harmonization.audit import run_harmonization_audit
 from ghibli.io.orientation import canonicalize_to_ras
-from ghibli.iqm.extractor import extract_iqms_for_bids_dir
+from ghibli.iqm.extractor import extract_iqms_for_bids_dir, merge_iqm_shards
 from ghibli.iqm.quality_index import (
     ScannerInvariantQualityModel,
     plot_dual_quality_quadrants,
@@ -303,6 +303,15 @@ def extract_iqms_cmd(
         exists=True,
         help="Optional BIDS/derivatives directory containing lesion exclusion masks (*_label-lesion_mask.nii.gz).",
     ),
+    subject: Optional[list[str]] = typer.Option(
+        None, "--subject", help="Optional subject ID filter (repeatable, with or without 'sub-' prefix)."
+    ),
+    shard_index: Optional[int] = typer.Option(
+        None, "--shard-index", min=0, help="0-based HPC array shard index (e.g. $SLURM_ARRAY_TASK_ID)."
+    ),
+    num_shards: Optional[int] = typer.Option(
+        None, "--num-shards", min=1, help="Total number of HPC array shards (partitions deterministically by subject)."
+    ),
     workers: int = typer.Option(1, "--workers", min=1, help="Parallel worker processes."),
     device: str = typer.Option("auto", "--device", help="Device for neural brain extraction: auto | cpu | cuda."),
 ) -> None:
@@ -321,10 +330,40 @@ def extract_iqms_cmd(
         out_tsv=out,
         modalities=mods,
         exclude_mask_dir=exclude_mask_dir,
+        subjects=subject,
+        shard_index=shard_index,
+        num_shards=num_shards,
         workers=workers,
         device=device,
     )
     console.print(f"[green]Extracted blind IQMs for {len(df)} scans ->[/green] {out}")
+
+
+@app.command("merge-iqms")
+def merge_iqms_cmd(
+    inputs: list[str] = typer.Option(
+        ...,
+        "--inputs",
+        help="Shard TSV paths or glob patterns (repeatable, e.g. --inputs 'shards/iqms_*.tsv').",
+    ),
+    out: Path = typer.Option(..., "--out", help="Output merged TSV path."),
+    no_dedup: bool = typer.Option(False, "--no-dedup", help="Disable deduplication on (subject, session, modality, scan_id)."),
+) -> None:
+    """Merge sharded HPC `ghibli extract-iqms` TSV outputs into a single cohort IQM table."""
+    import glob as glob_mod
+
+    paths: list[Path] = []
+    for item in inputs:
+        matched = sorted(glob_mod.glob(item))
+        if matched:
+            paths.extend(Path(m) for m in matched)
+        elif Path(item).exists():
+            paths.append(Path(item))
+    if not paths:
+        raise typer.BadParameter(f"No existing shard TSV files matched: {inputs}")
+
+    merged = merge_iqm_shards(paths, out_tsv=out, deduplicate=not no_dedup)
+    console.print(f"[green]Merged {len(paths)} shards ({len(merged)} unique scans) ->[/green] {out}")
 
 
 @app.command("qc-index")

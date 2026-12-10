@@ -536,4 +536,66 @@ def test_extractor_exclude_mask_dir_and_cli_longitudinal_flags(tmp_path: Path) -
     )
 
 
+def test_hpc_subject_sharding_sidecar_site_and_merge_iqms(tmp_path: Path) -> None:
+    import json
+
+    import nibabel as nib
+    from typer.testing import CliRunner
+
+    from ghibli.cli import app
+
+    bids = tmp_path / "bids"
+    rng = np.random.default_rng(19)
+    aff = np.eye(4, dtype=np.float64)
+    for s_i, serial in enumerate(["SER1", "SER1", "SER2", "SER2"]):
+        anat = bids / f"sub-{s_i:02d}" / "anat"
+        anat.mkdir(parents=True)
+        vol = np.zeros((32, 32, 32), dtype=np.float32)
+        vol[6:26, 6:26, 6:26] = 100.0 + rng.normal(0.0, 5.0, (20, 20, 20))
+        nib.save(nib.Nifti1Image(vol, aff), anat / f"sub-{s_i:02d}_T1w.nii.gz")
+        (anat / f"sub-{s_i:02d}_T1w.json").write_text(
+            json.dumps({"Manufacturer": "Siemens", "ManufacturersModelName": "Prisma", "MagneticFieldStrength": 3, "DeviceSerialNumber": serial})
+        )
+
+    runner = CliRunner()
+    shards = tmp_path / "shards"
+    for idx in range(2):
+        r = runner.invoke(
+            app,
+            [
+                "extract-iqms",
+                "--bids-dir",
+                str(bids),
+                "--shard-index",
+                str(idx),
+                "--num-shards",
+                "2",
+                "--device",
+                "cpu",
+                "--out",
+                str(shards / f"iqms_{idx}.tsv"),
+            ],
+        )
+        assert r.exit_code == 0, r.output
+
+    merged_tsv = tmp_path / "merged.tsv"
+    r_m = runner.invoke(
+        app,
+        [
+            "merge-iqms",
+            "--inputs",
+            str(shards / "iqms_*.tsv"),
+            "--inputs",
+            str(shards / "iqms_0.tsv"),  # duplicate shard to test deduplication
+            "--out",
+            str(merged_tsv),
+        ],
+    )
+    assert r_m.exit_code == 0, r_m.output
+    mdf = pd.read_csv(merged_tsv, sep="\t")
+    assert len(mdf) == 4
+    assert set(mdf["sidecar_site"]) == {"Siemens_Prisma_3T_SER1", "Siemens_Prisma_3T_SER2"}
+
+
+
 

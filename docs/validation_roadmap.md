@@ -13,7 +13,8 @@
 | **2** | **Track V2 — External Multi-Site Human-Rated QC** | Zero-shot multi-vendor human-rated external validation + probability calibration (`HBN-POD2`, `CoRR`/`QAP`, `ADNI`/`ABCD`) | Requires dataset fetch |
 | **3** | **Track V3 — Blinded Human-Rater Realism & Triage Audit** | Blinded human QC rater study on mixed real + `ghibli` scans (Turing check, severity monotonicity, 4-quadrant agreement) | Uses existing `MR-ART`/`DS030`/lesions + `ghibli` |
 | **4** | **Track V4 — Expanded Downstream & Compound Artifacts** | Close DWI downstream loop (`QSIPrep` → DTI/tractography), scale `FastSurfer` (`n ≥ 100`), test non-motion & compound artifacts | Containerized pipelines ready locally |
-| **5** | **Track V5 — In-the-Wild BIDS & Deployment Hardening** | Messy OpenNeuro BIDS edge-case torture suite + packaged `Docker`/`Apptainer` BIDS-App & 1,000-scan scale test | Minimal new data needed |
+| **5** | **Track V5 — In-the-Wild BIDS & Deployment Hardening** | Messy OpenNeuro BIDS edge-case torture suite + packaged `Docker`/`Apptainer` BIDS-App & HPC `ADNI`/`PPMI` batching | HPC sharding/merge ready ([`hpc_batch_workflow.md`](hpc_batch_workflow.md)); container build deferred |
+| **6** | **Track V6 — Recoverable 4D Biological Signals & PD Tremor Physics** | Add definable, recoverable ground-truth effects to BOLD (RSFC / HRF task) & DWI (`fwDTI` free-water / tract FA) + calibrated PD `4–6 Hz` tremor preset | Design tracked below |
 
 ---
 
@@ -112,8 +113,39 @@ Grounded in measured workstation timings (`RTX 5080`, 16 CPU cores, 123 GiB RAM,
 ---
 
 ## Track V5 — In-the-Wild BIDS & Deployment Hardening
-- **Messy BIDS torture suite (`5–10` unseen OpenNeuro datasets):** Missing JSON sidecars (`infer_bids_site_labels` fallback), non-RAS orientations, 2D anisotropic clinical `T2w`/`FLAIR`, vendor air-masked / skull-stripped / defaced scans, multi-echo BOLD, multi-shell DWI.
-- **Containerized BIDS-App (`Docker`/`Apptainer`):** Clean-environment CPU vs. GPU `ghibli replay` bit-exact verification and `1,000+` scan end-to-end runtime/memory scaling benchmark.
+- **OpenNeuro PD Mini-Consortium (Active First Pass):** `ds001907` (`T1w` + `BOLD` + `DWI`, multi-session healthy aging + PD), `ds004392` (`n = 58` PD-CN/PD-MCI/PDD `T1w` + `BOLD`), `ds000245` (`n = 45` PD `T1w` + `BOLD`) — ~`9.7 GB` raw BIDS staged under `/media/data/qc-studio/data/external_cohorts/pd_openneuro/`.
+- **HPC `ADNI` & `PPMI` Batching Workflow:** Native subject-level array sharding (`ghibli extract-iqms --shard-index --num-shards`), embedded `sidecar_site` hardware fingerprinting, deduplicating `ghibli merge-iqms`, and chained SLURM workflow documented in [`docs/hpc_batch_workflow.md`](hpc_batch_workflow.md). Container build (`Apptainer.ghibli_cpu.def`) deferred until initial real-data pass is reviewed.
+- **Queued Candidate Datasets (Decision After Initial PD Pass):**
+  - **`OASIS-3`** (`n > 1,300`, ages `42–95`, multi-scanner `1.5T`/`3T` longitudinal `T1w`/`T2w`/`FLAIR`/`BOLD`/`DWI` + shipped FreeSurfer; also enables dedicated `T2w`/`FLAIR` `Q_abs` preset audit).
+  - **`MASiVar` (`OpenNeuro ds003416`)** (`319` multi-scanner repeat `3T` DWI scans; `10×` expansion of external `DWI Q_abs` + repeat-session ICC).
+  - **`AHEAD` (`7T` Adult Lifespan, `n = 105`, ages `19–80`)** (ultra-high-field `7T` $B_1^+$ + subcortical iron boundary test).
+  - **`HBN-POD2`** (`n ≈ 2,600+` multi-site `1.5T`/`3T` human-rated pediatric/high-motion `T1w` + `BOLD`/`DWI`), **`CoRR`** (`30+` scanners scan-rescan ICC) / **`AOMIC`** (`n ≈ 1,370` Philips 3T), and `4–5` messy clinical OpenNeuro BIDS datasets.
+
+---
+
+## Track V6 — Recoverable 4D Biological Signal Simulation & PD Tremor Physics
+
+> **Motivation:** While `Stage 3A` (lesions) and `Stage 3B` (ICV-conserving atrophy) inject definable, recoverable ground-truth biological effects into 3D structural scans, `ghibli`'s current 4D synthesis ([`src/ghibli/synthesis/modalities.py`](../src/ghibli/synthesis/modalities.py)) uses independent random smooth GM fields for BOLD and spatially uniform constant diffusivities (`d_par = 1.7e-3`, `d_perp = 0.25e-3`, zero free-water compartment) for DWI. Adding **definable, recoverable ground-truth 4D effects** (operable on *both* real and synthesized 4D scans via `PipelineStage.BIOLOGICAL_PRE`) enables exact end-to-end recovery benchmarks of artifacts, QC gating, denoising, and harmonization.
+
+### V6.1 — BOLD Recoverable Biological Signal Injection (`src/ghibli/biology/bold_signal.py`)
+- **Ground-truth Resting-State Functional Connectivity (`RSFC`) Injector:**
+  - Define an atlas-parcellated (e.g., Schaefer-100 / striato-cortical PD motor-network) target covariance/correlation matrix $\mathbf{\Sigma}_{\text{true}}$ with a controllable group/disease contrast $\Delta r_{\text{true}}$ (e.g., weakened posterior putamen ↔ SMA / motor-cortex coupling in PD, or aging DMN decoupling).
+  - Generate realistic **`1/f^α` pink-noise + bandpass (`0.01–0.10 Hz`)** correlated parcel timecourses via Cholesky factor $\mathbf{L}_{\text{true}}$ with realistic region-specific hemodynamic lag and spatially smooth GM PVE weighting; support additive/blended injection into *real* resting-state BOLD runs (`BIOLOGICAL_PRE`) as well as upgraded `synthesize_bold_4d()`.
+- **Ground-truth Task-Evoked HRF Activation Injector:**
+  - Inject known block/event-related boxcar designs convolved with a canonical double-gamma HRF (`β_true` amplitude in `%` signal change, `0.5%–3.0%`) inside anatomically defined ROIs (e.g., motor cortex / striatum / visual cortex) with exact `manifest.tsv` provenance.
+- **Validation benchmark:** Measure exact GLM `β̂` bias/SNR and RSFC `Δr̂` recovery error & statistical power before vs. after `motion_4d`, `nyquist_n2_ghost`, `temporal_drift`, `fMRIPrep`/`XCP-D` denoising, and `BOLD Q_abs` / `Q_rel_pct` gating.
+
+### V6.2 — DWI Recoverable Microstructure & Free-Water (`fwDTI`) Injection (`src/ghibli/biology/dwi_signal.py`)
+- **Bi-Tensor Free-Water (`fwDTI`) & Tract Microstructure Injector (PD & Aging Priority):**
+  - Upgrade both `synthesize_dwi_4d()` and a new real-DWI `BIOLOGICAL_PRE` perturbation operator to the **two-compartment free-water diffusion model**:
+    $$S(b, \mathbf{g}) = S_0 \Big[ f_{\text{FW}}(\mathbf{x})\, e^{-b D_{\text{iso}}} + \big(1 - f_{\text{FW}}(\mathbf{x})\big)\, e^{-b \mathbf{g}^\top \mathbf{D}_{\text{tissue}}(\mathbf{x}) \mathbf{g}} \Big]$$
+    with $D_{\text{iso}} = 3.0 \times 10^{-3}\,\text{mm}^2/\text{s}$, spatially varying baseline $f_{\text{FW}}(\mathbf{x})$, and controllable ROI/tract-specific ground-truth biological shifts **`Δf_FW`** (e.g., `+0.05` to `+0.15` posterior substantia nigra / striatal free-water elevation in PD!) and **`ΔFA` / `ΔMD`** along anatomically anchored WM tracts (e.g., `JHU-ICBM` / `HCP-1065` FOD atlas rather than uniform diffusivities + random crossing blobs).
+  - Support *real-DWI* signal-ratio perturbation (multiplying real baseline DWI volumes by the exact analytical attenuation ratio $S_{\text{target}}(b, \mathbf{g}) / S_{\text{base}}(b, \mathbf{g})$ estimated from the clean scan's local tensor fit!) so realistic scanner textures and anatomy are preserved while injecting a mathematically exact, bit-exact-replayable `Δf_FW` / `ΔFA` effect!
+- **Validation benchmark:** Measure exact `f̂_FW`, `FA`, `MD`, and tractography recovery bias across `motion_4d`, `eddy_currents_dwi`, `dwi_slice_dropout`, `rician_noise`, multi-site scanner effects, `QSIPrep` preprocessing, and `DWI Q_abs` gating.
+
+### V6.3 — Parkinson's Disease Periodic Resting-Tremor Motion Preset (`Motion3D` & `Motion4D`)
+- **Gap:** Current `Motion3D` (`MR-ART` calibrated) models `n = 6` discrete step-jerks (instructed healthy nodding). Real PD resting tremor (`4–6 Hz`) and dyskinesia produce **continuous, higher-frequency periodic/quasi-periodic oscillations** across k-space lines (and continuous inter-volume jitter in 4D BOLD/DWI), generating denser ringing/blurring along the phase-encoding direction.
+- **Deliverable:** Add a calibrated `motion_profile="tremor"` preset (with configurable frequency band / amplitude anchored to real OpenNeuro PD & `PPMI` IQM signatures) alongside the default `"step_jerks"` (`MR-ART`) profile, preserving bit-exact `ghibli replay` and testing whether `T1w`/`BOLD`/`DWI` `Q_abs` detects tremor across scanners.
 
 ---
 

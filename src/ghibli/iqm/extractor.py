@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -97,6 +98,27 @@ def _resolve_exclude_mask_path(scan: BIDSScan, exclude_mask_dir: Path | None) ->
     return None
 
 
+def _clean_sidecar_token(val: Any) -> str:
+    s = str(val).strip() if val is not None else ""
+    if s.lower() in {"", "n/a", "na", "none", "null", "unknown", "nan"}:
+        return ""
+    return s.replace(" ", "")
+
+
+def _sidecar_hardware_fingerprint(sidecar: dict[str, Any] | None) -> str:
+    """Build a compact hardware site fingerprint from an already-loaded BIDS JSON sidecar."""
+    if not sidecar:
+        return ""
+    fs_raw = _clean_sidecar_token(sidecar.get("MagneticFieldStrength"))
+    parts = [
+        _clean_sidecar_token(sidecar.get("Manufacturer")),
+        _clean_sidecar_token(sidecar.get("ManufacturersModelName")),
+        f"{fs_raw}T" if fs_raw else "",
+        _clean_sidecar_token(sidecar.get("DeviceSerialNumber")),
+    ]
+    return "_".join(p for p in parts if p)
+
+
 def _extract_single_bids_scan(
     scan: BIDSScan,
     bids_root: Path,
@@ -143,6 +165,7 @@ def _extract_single_bids_scan(
         "subject": scan.subject,
         "session": scan.session or "",
         "modality": scan.modality,
+        "sidecar_site": _sidecar_hardware_fingerprint(loaded.sidecar),
     }
     for k, v in iqms.items():
         row[f"iqm_{k}"] = v
@@ -154,15 +177,45 @@ def extract_iqms_for_bids_dir(
     out_tsv: str | Path,
     modalities: list[Modality] | None = None,
     exclude_mask_dir: str | Path | None = None,
+    subjects: list[str] | None = None,
+    shard_index: int | None = None,
+    num_shards: int | None = None,
     workers: int = 1,
     device: str = "auto",
 ) -> pd.DataFrame:
-    """Independently extract blind NiPreps IQMs from all BIDS scans on disk and save as TSV."""
+    """Independently extract blind NiPreps IQMs from BIDS scans on disk and save as TSV.
+
+    Supports HPC SLURM array sharding via `shard_index` (0-based) and `num_shards`:
+    partitions deterministically by unique sorted subject ID so all sessions and modalities
+    of a subject stay together across array tasks.
+    """
+    if (shard_index is None) != (num_shards is None):
+        raise ValueError("Provide both `shard_index` and `num_shards`, or neither.")
+    if shard_index is not None and num_shards is not None:
+        if num_shards < 1 or not (0 <= shard_index < num_shards):
+            raise ValueError(f"Expected 0 <= shard_index < num_shards; got {shard_index}/{num_shards}.")
+
     root = Path(bids_dir)
     mask_root = Path(exclude_mask_dir) if exclude_mask_dir is not None else None
     scans = discover_bids_scans(root, modalities=modalities)
     if not scans:
         raise ValueError(f"No matching BIDS scans found under {root}")
+
+    if subjects:
+        wanted = {s.strip().removeprefix("sub-") for s in subjects if s.strip()}
+        scans = [s for s in scans if s.subject in wanted]
+
+    if shard_index is not None and num_shards is not None:
+        uniq_subs = sorted({s.subject for s in scans})
+        shard_subs = {sub for i, sub in enumerate(uniq_subs) if i % num_shards == shard_index}
+        scans = [s for s in scans if s.subject in shard_subs]
+
+    out_path = Path(out_tsv)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    if not scans:
+        empty = pd.DataFrame(columns=["scan_id", "nifti_path", "subject", "session", "modality", "sidecar_site"])
+        empty.to_csv(out_path, sep="\t", index=False)
+        return empty
 
     if workers <= 1 or len(scans) <= 1:
         rows = [_extract_single_bids_scan(s, root, exclude_mask_dir=mask_root, device=device) for s in scans]
@@ -175,7 +228,33 @@ def extract_iqms_for_bids_dir(
         )
 
     df = pd.DataFrame(rows)
-    out_path = Path(out_tsv)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(out_path, sep="\t", index=False)
     return df
+
+
+def merge_iqm_shards(
+    shard_paths: Sequence[str | Path],
+    out_tsv: str | Path,
+    *,
+    deduplicate: bool = True,
+) -> pd.DataFrame:
+    """Merge sharded `extract-iqms` TSV files into a single deterministically ordered TSV."""
+    frames: list[pd.DataFrame] = []
+    for p in sorted(Path(x) for x in shard_paths):
+        if not p.exists() or p.stat().st_size == 0:
+            continue
+        part = pd.read_csv(p, sep="\t")
+        if len(part) > 0:
+            frames.append(part)
+    if not frames:
+        raise ValueError("No non-empty shard TSVs found to merge.")
+    merged = pd.concat(frames, ignore_index=True)
+    key_cols = [c for c in ["subject", "session", "modality", "scan_id"] if c in merged.columns]
+    if deduplicate and key_cols:
+        merged = merged.drop_duplicates(subset=key_cols, keep="last")
+    if key_cols:
+        merged = merged.sort_values(key_cols, kind="mergesort").reset_index(drop=True)
+    out_path = Path(out_tsv)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    merged.to_csv(out_path, sep="\t", index=False)
+    return merged

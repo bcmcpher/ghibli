@@ -222,11 +222,14 @@ class SiteRelativeQualityCalibrator:
         self.site_params_ = {}
 
         sites = fit_df[site_col].astype(str).to_numpy()
+        fit_idx_all = fit_df.index.to_numpy()
         for s in np.unique(sites):
             m = sites == s
             if int(m.sum()) >= self.min_site_n:
                 Cs = C_all[m] if C_all is not None else None
-                self.site_params_[str(s)] = self._fit_group(X_all[m], Cs)
+                sp = self._fit_group(X_all[m], Cs)
+                sp["_fit_index"] = fit_idx_all[m]
+                self.site_params_[str(s)] = sp
         return self
 
     def _pack_outputs(
@@ -323,8 +326,7 @@ class SiteRelativeQualityCalibrator:
             subject_col=subject_col,
             time_col=time_col,
         )
-        deduped = subject_col is not None and subject_col in df.columns and bool(df[subject_col].duplicated().any())
-        if self.calibration_mode != "loo_log_t" or deduped:
+        if self.calibration_mode != "loo_log_t":
             return self.transform(df, site_col=site_col, return_components=return_components)
 
         n = len(df)
@@ -342,12 +344,21 @@ class SiteRelativeQualityCalibrator:
             else None
         )
         sites = df[site_col].astype(str).to_numpy()
+        df_idx = df.index.to_numpy()
         for s in np.unique(sites):
             m = sites == s
             params = self.site_params_.get(str(s), self.global_params_)
             Cs = C_all[m] if C_all is not None else None
-            d2_in, Zr, maha_contrib = self._eval_core(X_all[m], Cs, params)
-            d2_use = params["_d2_loo"] if (str(s) in self.site_params_ and len(params.get("_d2_loo", ())) == int(m.sum())) else d2_in
+            d2_use, Zr, maha_contrib = self._eval_core(X_all[m], Cs, params)
+            if str(s) in self.site_params_ and "_d2_loo" in params and "_fit_index" in params:
+                # Substitute cross-fitted LOO/CV D^2 on exact rows that participated in fit()
+                # (zero self-leverage on baseline rows; non-baseline follow-ups keep OOS d2_use).
+                loo_map = dict(zip(params["_fit_index"], params["_d2_loo"], strict=True))
+                site_row_ids = df_idx[m]
+                d2_use = np.array(
+                    [float(loo_map[rid]) if rid in loo_map else float(d2_use[k]) for k, rid in enumerate(site_row_ids)],
+                    dtype=np.float64,
+                )
             q_pct[m], q_mag[m], q_dir[m], z_mat[m], c_mat[m] = self._summarize_from_d2(d2_use, Zr, maha_contrib, params)
 
         return self._pack_outputs(df, q_pct, q_mag, q_dir, z_mat, c_mat, return_components)

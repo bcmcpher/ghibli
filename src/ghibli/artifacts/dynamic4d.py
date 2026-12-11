@@ -30,9 +30,16 @@ def compute_power_fd(
 class Motion4D(BaseArtifactTransform):
     """Inter-volume 6-DOF head motion trajectory for 4D BOLD and DWI.
 
-    Uses Common-Random-Numbers (CRN) pre-sampled latent drift & jerk arrays so increasing
-    `severity` along a coupled trajectory preserves exact jerk timing/direction while
-    monotonically scaling motion amplitude and Power FD.
+    Supports two motion profiles via `params["motion_profile"]`:
+      - `"step_jerks"` (default): Smooth AR(1) postural drift + sparse discrete swallows/jerks
+        with 65% permanent posture shift and 35% transient recoil.
+      - `"tremor"`: Parkinson's disease continuous periodic/quasi-periodic resting tremor
+        (`4-6 Hz`, aliased at volume `TR` + slow waxing/waning envelope) combined with
+        continuous intra-TR interleaved-slice spin-history (BOLD) / slice-jitter (DWI)
+        modulation.
+
+    Both profiles use Common-Random-Numbers (CRN) pre-sampled latent arrays so increasing
+    `severity` produces strictly monotone motion amplitude and Power FD.
     """
 
     name = "motion_4d"
@@ -40,9 +47,162 @@ class Motion4D(BaseArtifactTransform):
     supported_modalities = ("bold", "dwi")
     qc_weight = 1.2
 
+    def _apply_tremor_impl(self, ctx: ScanContext) -> dict[str, Any]:
+        n_t = ctx.data.shape[3]
+        zooms = np.array(ctx.zooms, dtype=np.float64)
+        center = np.array(ctx.spatial_shape, dtype=np.float64) / 2.0
+        rotate_bvecs = bool(self.params.get("rotate_bvecs", ctx.rotate_dwi_bvecs))
+        tr_sec = float(self.params.get("tr_sec", ctx.metadata.get("tr_sec", 2.0)))
+
+        # Pre-sample CRN tremor frequency, waxing/waning envelope, axis directions & micro-jitter
+        tremor_hz = float(self.params.get("tremor_hz", ctx.rng.uniform(4.0, 6.0)))
+        phase0 = float(self.params.get("phase0_rad", ctx.rng.uniform(0.0, 2.0 * np.pi)))
+        mod_hz = float(self.params.get("mod_hz", ctx.rng.uniform(0.03, 0.10)))
+        mod_phase = float(ctx.rng.uniform(0.0, 2.0 * np.pi))
+
+        rot_axis = ctx.rng.normal(0.0, 1.0, size=3) * np.array([1.0, 0.40, 0.70])
+        rot_axis /= float(np.linalg.norm(rot_axis)) + 1e-8
+        trans_axis = ctx.rng.normal(0.0, 1.0, size=3) * np.array([0.45, 0.90, 1.0])
+        trans_axis /= float(np.linalg.norm(trans_axis)) + 1e-8
+
+        u_jitter_t = ctx.rng.normal(0.0, 1.0, size=(n_t, 3))
+        u_jitter_r = ctx.rng.normal(0.0, 1.0, size=(n_t, 3))
+        u_drift_t = ctx.rng.normal(0.0, 1.0, size=(n_t, 3))
+        u_drift_r = ctx.rng.normal(0.0, 1.0, size=(n_t, 3))
+        u_spin_sign = ctx.rng.choice([-1.0, 1.0], size=n_t)
+
+        amp_scale = max(0.0, float(self.params.get("amplitude_scale", 1.0)))
+        tremor_trans_mm = float(
+            self.params.get("tremor_trans_mm", (0.06 + 0.62 * self.severity) * amp_scale)
+        )
+        tremor_rot_deg = float(
+            self.params.get("tremor_rot_deg", (0.08 + 0.78 * self.severity) * amp_scale)
+        )
+        drift_trans_mm = float(
+            self.params.get("drift_trans_mm", (0.015 + 0.05 * self.severity) * amp_scale)
+        )
+        drift_rot_deg = float(
+            self.params.get("drift_rot_deg", (0.015 + 0.05 * self.severity) * amp_scale)
+        )
+
+        # Ensure non-degenerate inter-TR sampling even when tremor_hz * TR is near an integer
+        t_sec = np.arange(n_t, dtype=np.float64) * tr_sec
+        cycles_per_tr = tremor_hz * tr_sec
+        if abs(cycles_per_tr - round(cycles_per_tr)) < 0.04:
+            eff_hz = tremor_hz + 0.13 / max(tr_sec, 0.2)
+        else:
+            eff_hz = tremor_hz
+
+        env = 0.65 + 0.35 * np.sin(2.0 * np.pi * mod_hz * t_sec + mod_phase)
+        osc = env * np.sin(2.0 * np.pi * eff_hz * t_sec + phase0)
+        osc[0] = 0.0
+
+        drift_t = np.zeros((n_t, 3), dtype=np.float64)
+        drift_r = np.zeros((n_t, 3), dtype=np.float64)
+        for t in range(1, n_t):
+            drift_t[t] = 0.96 * drift_t[t - 1] + drift_trans_mm * u_drift_t[t]
+            drift_r[t] = 0.96 * drift_r[t - 1] + drift_rot_deg * u_drift_r[t]
+
+        trans_mm = (
+            osc[:, None] * (tremor_trans_mm * trans_axis[None, :])
+            + 0.25 * tremor_trans_mm * env[:, None] * u_jitter_t
+            + drift_t
+        )
+        rot_deg = (
+            osc[:, None] * (tremor_rot_deg * rot_axis[None, :])
+            + 0.25 * tremor_rot_deg * env[:, None] * u_jitter_r
+            + drift_r
+        )
+        trans_mm[0] = 0.0
+        rot_deg[0] = 0.0
+
+        rot_rad = np.deg2rad(rot_deg)
+        fd = compute_power_fd(trans_mm, rot_rad, radius_mm=50.0)
+
+        out = ctx.data.copy()
+        new_bvecs = ctx.bvecs.copy() if (ctx.bvecs is not None and rotate_bvecs) else None
+        bvals = ctx.bvals
+
+        for t in range(n_t):
+            rot_mat = Rotation.from_euler("xyz", rot_rad[t]).as_matrix()
+            trans_vox = trans_mm[t] / np.maximum(zooms, 1e-3)
+            inv_rot = rot_mat.T
+            offset = center - inv_rot @ center - inv_rot @ trans_vox
+            vol = ndimage.affine_transform(
+                ctx.data[..., t], matrix=inv_rot, offset=offset, order=1, mode="nearest"
+            )
+
+            # Continuous intra-TR tremor interleaved-slice spin-history / phase-dispersion effect
+            if t > 0:
+                if ctx.modality == "bold":
+                    spin_amp = float(np.clip(0.045 * self.severity * env[t] * amp_scale, 0.0, 0.14))
+                    if spin_amp > 1e-4:
+                        sign = float(u_spin_sign[t])
+                        vol = vol.copy()
+                        even_sel: list[Any] = [slice(None), slice(None), slice(None)]
+                        odd_sel: list[Any] = [slice(None), slice(None), slice(None)]
+                        even_sel[ctx.slice_axis] = slice(None, None, 2)
+                        odd_sel[ctx.slice_axis] = slice(1, None, 2)
+                        vol[tuple(even_sel)] *= 1.0 + sign * spin_amp
+                        vol[tuple(odd_sel)] *= 1.0 - 0.5 * sign * spin_amp
+                elif ctx.modality == "dwi" and (bvals is None or float(bvals[t]) > 150.0):
+                    # Intra-TR phase dispersion attenuates interleaved slices on high-b DWI
+                    atten_amp = float(np.clip(0.14 * self.severity * env[t] * amp_scale, 0.0, 0.35))
+                    if atten_amp > 1e-4:
+                        vol = vol.copy()
+                        sl_sel: list[Any] = [slice(None), slice(None), slice(None)]
+                        sl_sel[ctx.slice_axis] = slice(int(t % 2), None, 2)
+                        vol[tuple(sl_sel)] *= 1.0 - atten_amp
+
+            out[..., t] = vol
+
+            if new_bvecs is not None and new_bvecs.shape == (3, n_t):
+                bvec = new_bvecs[:, t]
+                norm = float(np.linalg.norm(bvec))
+                if norm > 1e-4:
+                    rotated = rot_mat @ bvec
+                    new_bvecs[:, t] = rotated / (float(np.linalg.norm(rotated)) + 1e-8) * norm
+
+        ctx.data = np.maximum(out.astype(np.float32), 0.0)
+        if new_bvecs is not None:
+            ctx.bvecs = new_bvecs.astype(np.float32)
+
+        ctx.metadata["gt_motion4d_profile"] = "tremor"
+        ctx.metadata["gt_motion4d_tremor_hz"] = round(tremor_hz, 3)
+        ctx.metadata["gt_fd_timeseries"] = [round(float(x), 4) for x in fd]
+        ctx.metadata["gt_spike_frames"] = [int(t) for t in range(1, n_t) if fd[t] > 0.5]
+        ctx.metadata["gt_max_rel_translation"] = float(
+            np.max(np.linalg.norm(np.diff(trans_mm, axis=0), axis=1)) if n_t > 1 else 0.0
+        )
+        ctx.metadata["gt_max_rel_rotation"] = float(
+            np.max(np.linalg.norm(np.diff(rot_rad, axis=0), axis=1)) if n_t > 1 else 0.0
+        )
+        ctx.metadata["rotate_bvecs"] = rotate_bvecs
+
+        fd_gt_02 = int(np.sum(fd > 0.2))
+        return {
+            "engine": "custom.Motion4D(tremor)",
+            "motion_profile": "tremor",
+            "tremor_hz": round(tremor_hz, 3),
+            "mod_hz": round(mod_hz, 3),
+            "tr_sec": round(tr_sec, 3),
+            "fd_mean_mm": round(float(np.mean(fd)), 4),
+            "fd_max_mm": round(float(np.max(fd)), 4),
+            "fd_num_gt_02": fd_gt_02,
+            "fd_perc_gt_02": round(100.0 * fd_gt_02 / max(1, n_t), 2),
+            "rotate_bvecs": rotate_bvecs,
+        }
+
     def _apply_impl(self, ctx: ScanContext) -> dict[str, Any]:
         if not ctx.is_4d:
             return {"skipped": True, "reason": "not_4d"}
+        profile = str(self.params.get("motion_profile", "step_jerks")).strip().lower()
+        if profile == "tremor":
+            return self._apply_tremor_impl(ctx)
+        if profile != "step_jerks":
+            raise ValueError(
+                f"Unknown Motion4D motion_profile={profile!r}. Choose 'step_jerks' or 'tremor'."
+            )
 
         n_t = ctx.data.shape[3]
         zooms = np.array(ctx.zooms, dtype=np.float64)

@@ -14,7 +14,7 @@
 | **3** | **Track V3 — Blinded Human-Rater Realism & Triage Audit** | Blinded human QC rater study on mixed real + `ghibli` scans (Turing check, severity monotonicity, 4-quadrant agreement) | Uses existing `MR-ART`/`DS030`/lesions + `ghibli` |
 | **4** | **Track V4 — Expanded Downstream & Compound Artifacts** | Close DWI downstream loop (`QSIPrep` → DTI/tractography), scale `FastSurfer` (`n ≥ 100`), test non-motion & compound artifacts | Containerized pipelines ready locally |
 | **5** | **Track V5 — In-the-Wild BIDS & Deployment Hardening** | Messy OpenNeuro BIDS edge-case torture suite + packaged `Docker`/`Apptainer` BIDS-App & HPC `ADNI`/`PPMI` batching | HPC sharding/merge ready ([`hpc_batch_workflow.md`](hpc_batch_workflow.md)); container build deferred |
-| **6** | **Track V6 — Recoverable 4D Biological Signals & PD Tremor Physics** | Add definable, recoverable ground-truth effects to BOLD (RSFC / HRF task) & DWI (`fwDTI` free-water / tract FA) + calibrated PD `4–6 Hz` tremor preset | Design tracked below |
+| **6 (Completed)** | **Track V6 — Recoverable 4D Biological Signals & PD Tremor Physics** | Recoverable BOLD (`RSFC`/HRF) & DWI (`fwDTI`/DTI) biological injectors, single-ref/population cohort API, targeted defect rules, & PD `4–6 Hz` tremor preset | **Completed (`14a` + `v6.3`)** |
 
 ---
 
@@ -140,25 +140,39 @@ Grounded in measured workstation timings (`RTX 5080`, 16 CPU cores, 123 GiB RAM,
 
 > **Motivation:** While `Stage 3A` (lesions) and `Stage 3B` (ICV-conserving atrophy) inject definable, recoverable ground-truth biological effects into 3D structural scans, `ghibli`'s current 4D synthesis ([`src/ghibli/synthesis/modalities.py`](../src/ghibli/synthesis/modalities.py)) uses independent random smooth GM fields for BOLD and spatially uniform constant diffusivities (`d_par = 1.7e-3`, `d_perp = 0.25e-3`, zero free-water compartment) for DWI. Adding **definable, recoverable ground-truth 4D effects** (operable on *both* real and synthesized 4D scans via `PipelineStage.BIOLOGICAL_PRE`) enables exact end-to-end recovery benchmarks of artifacts, QC gating, denoising, and harmonization.
 
-### V6.1 — BOLD Recoverable Biological Signal Injection (`src/ghibli/biology/bold_signal.py`)
-- **Ground-truth Resting-State Functional Connectivity (`RSFC`) Injector:**
-  - Define an atlas-parcellated (e.g., Schaefer-100 / striato-cortical PD motor-network) target covariance/correlation matrix $\mathbf{\Sigma}_{\text{true}}$ with a controllable group/disease contrast $\Delta r_{\text{true}}$ (e.g., weakened posterior putamen ↔ SMA / motor-cortex coupling in PD, or aging DMN decoupling).
-  - Generate realistic **`1/f^α` pink-noise + bandpass (`0.01–0.10 Hz`)** correlated parcel timecourses via Cholesky factor $\mathbf{L}_{\text{true}}$ with realistic region-specific hemodynamic lag and spatially smooth GM PVE weighting; support additive/blended injection into *real* resting-state BOLD runs (`BIOLOGICAL_PRE`) as well as upgraded `synthesize_bold_4d()`.
-- **Ground-truth Task-Evoked HRF Activation Injector:**
-  - Inject known block/event-related boxcar designs convolved with a canonical double-gamma HRF (`β_true` amplitude in `%` signal change, `0.5%–3.0%`) inside anatomically defined ROIs (e.g., motor cortex / striatum / visual cortex) with exact `manifest.tsv` provenance.
-- **Validation benchmark:** Measure exact GLM `β̂` bias/SNR and RSFC `Δr̂` recovery error & statistical power before vs. after `motion_4d`, `nyquist_n2_ghost`, `temporal_drift`, `fMRIPrep`/`XCP-D` denoising, and `BOLD Q_abs` / `Q_rel_pct` gating.
+### V6.1 — BOLD Recoverable Biological Signal Injection (`src/ghibli/biology/bold_signal.py`) — *Completed (Initial Pass)*
+- **Implemented (`src/ghibli/biology/bold_signal.py`, `src/ghibli/biology/recovery.py`, `src/ghibli/synthesis/modalities.py`):**
+  - Canonical template-free 12-ROI RAS+ functional parcellation (Motor/Striatal, DMN, Visual/Salience) + optional external `parcellation_nifti`.
+  - Upgraded `synthesize_bold_4d()` (`realism_mode="structured"` default) with `1/f^α` scale-free pink + smooth bandpass ZCA-whitened correlated timecourses, structured baseline correlation matrix, subtle global signal, and ventral T2* susceptibility shading.
+  - Added `BoldSignalConfig` to `BIOLOGICAL_PRE` (bit-exact `ghibli replay`): exact variance-preserving RSFC correlation-transport (`R_target^{1/2} R_0^{-1/2}`) and additive SPM double-gamma HRF task activation (`mode="rsfc" | "task_hrf" | "both"`).
+- **Verified (`benchmarks/14a_v6_4d_effect_recovery.py` → [`validation_v6_4d_effect_recovery.json`](../benchmarks/references/validation_v6_4d_effect_recovery.json)):**
+  - *Real resting-state BOLD (`ds000245` `sub-CTL01`, `198` TRs):* RSFC `Δr` `-0.15 → -0.1500`, `-0.30 → -0.2970`, unmodified DMN drift `0.00000`, `tSNR` conserved (`54.76 → 54.76`), `|ΔQ_abs| ≤ 0.027` pts; Task HRF `β` `0.5% → 0.486%`, `1.5% → 1.477%`, `2.5% → 2.460%` (`|ΔQ_abs| ≤ 0.173` pts).
 
-### V6.2 — DWI Recoverable Microstructure & Free-Water (`fwDTI`) Injection (`src/ghibli/biology/dwi_signal.py`)
-- **Bi-Tensor Free-Water (`fwDTI`) & Tract Microstructure Injector (PD & Aging Priority):**
-  - Upgrade both `synthesize_dwi_4d()` and a new real-DWI `BIOLOGICAL_PRE` perturbation operator to the **two-compartment free-water diffusion model**:
-    $$S(b, \mathbf{g}) = S_0 \Big[ f_{\text{FW}}(\mathbf{x})\, e^{-b D_{\text{iso}}} + \big(1 - f_{\text{FW}}(\mathbf{x})\big)\, e^{-b \mathbf{g}^\top \mathbf{D}_{\text{tissue}}(\mathbf{x}) \mathbf{g}} \Big]$$
-    with $D_{\text{iso}} = 3.0 \times 10^{-3}\,\text{mm}^2/\text{s}$, spatially varying baseline $f_{\text{FW}}(\mathbf{x})$, and controllable ROI/tract-specific ground-truth biological shifts **`Δf_FW`** (e.g., `+0.05` to `+0.15` posterior substantia nigra / striatal free-water elevation in PD!) and **`ΔFA` / `ΔMD`** along anatomically anchored WM tracts (e.g., `JHU-ICBM` / `HCP-1065` FOD atlas rather than uniform diffusivities + random crossing blobs).
-  - Support *real-DWI* signal-ratio perturbation (multiplying real baseline DWI volumes by the exact analytical attenuation ratio $S_{\text{target}}(b, \mathbf{g}) / S_{\text{base}}(b, \mathbf{g})$ estimated from the clean scan's local tensor fit!) so realistic scanner textures and anatomy are preserved while injecting a mathematically exact, bit-exact-replayable `Δf_FW` / `ΔFA` effect!
-- **Validation benchmark:** Measure exact `f̂_FW`, `FA`, `MD`, and tractography recovery bias across `motion_4d`, `eddy_currents_dwi`, `dwi_slice_dropout`, `rician_noise`, multi-site scanner effects, `QSIPrep` preprocessing, and `DWI Q_abs` gating.
+### V6.2 — DWI Recoverable Microstructure & Free-Water (`fwDTI`) Injection (`src/ghibli/biology/dwi_signal.py`) — *Completed (Initial Pass)*
+- **Implemented (`src/ghibli/biology/dwi_signal.py`, `src/ghibli/biology/recovery.py`, `src/ghibli/synthesis/modalities.py`):**
+  - Canonical RAS+ tract & deep-GM ROI masks (`corpus_callosum`, `cst_left/right`, `slf_left/right`, `substantia_nigra_left/right`, `striatum`) + optional `roi_mask_nifti`.
+  - Upgraded `synthesize_dwi_4d()` (`realism_mode="fw_tracts"` default) to the two-compartment bi-tensor free-water (`fwDTI`) forward model with tract-specific FA/MD, spatially realistic `f_FW`, and anatomically placed crossing zones.
+  - Added `DwiSignalConfig` to `BIOLOGICAL_PRE` (bit-exact `ghibli replay`) using analytical bi-tensor/DTI signal-ratio scaling (leaving `b=0` and non-ROI voxels untouched, with explicit multi-shell vs. single-shell `f_FW` identifiability guardrail).
+- **Verified (`benchmarks/14a_v6_4d_effect_recovery.py` → [`validation_v6_4d_effect_recovery.json`](../benchmarks/references/validation_v6_4d_effect_recovery.json)):**
+  - *Real multi-shell DWI (`ON-Harmony` `sub-03286`, `b=0/1000/2000`, `107` vols):* SN `Δf_FW` `+0.05 → +0.0419`, `+0.10 → +0.0823`, `+0.15 → +0.1224` (`|ΔQ_abs| ≤ 0.001` pts); CC `ΔFA_tissue` `-0.05 → -0.0524`, `-0.10 → -0.1004`, `-0.15 → -0.1437` (`|ΔQ_abs| ≤ 0.003` pts).
 
-### V6.3 — Parkinson's Disease Periodic Resting-Tremor Motion Preset (`Motion3D` & `Motion4D`)
-- **Gap:** Current `Motion3D` (`MR-ART` calibrated) models `n = 6` discrete step-jerks (instructed healthy nodding). Real PD resting tremor (`4–6 Hz`) and dyskinesia produce **continuous, higher-frequency periodic/quasi-periodic oscillations** across k-space lines (and continuous inter-volume jitter in 4D BOLD/DWI), generating denser ringing/blurring along the phase-encoding direction.
-- **Deliverable:** Add a calibrated `motion_profile="tremor"` preset (with configurable frequency band / amplitude anchored to real OpenNeuro PD & `PPMI` IQM signatures) alongside the default `"step_jerks"` (`MR-ART`) profile, preserving bit-exact `ghibli replay` and testing whether `T1w`/`BOLD`/`DWI` `Q_abs` detects tremor across scanners.
+### V6.2b — Single-Reference / Population Cohort Variability API & Bit-Exact Replay (`src/ghibli/synthesis/population.py`, `cohort.py`) — *Completed (Initial Pass)*
+- **Implemented:**
+  - `synthesize_cohort()` now accepts **either** a BIDS seed directory **or** a single reference T1w NIfTI file directly.
+  - Added `PopulationConfig` (`default`, `pd_case_control`, `aging_lifespan`, `custom`), `GroupPhenotypeConfig`, `SubjectSpec`, `sample_population_specs()`, `global_volume_scale` (sex-conditioned volumetric scaling + random affine/diffeomorphic warps), and `replay_synthesized_subject()` (`ghibli replay-subject`) backed by `subject_specs.json`.
+- **Verified (`benchmarks/14a_v6_4d_effect_recovery.py`, 1 real `ON-Harmony` T1w → `N = 20` `control` vs `pd`):**
+  - *Sex volume scaling:* Male `1.077` vs. Female `0.969` (`r = 0.9336`); *Bit-exact replay:* `100%` (`T1w`, `bold`, `dwi` bit-identical).
+  - *Per-subject blind recovery (`n = 20`):* BOLD `L_Putamen↔L_M1` `r = 0.947` (`RMSE 0.044`), DWI SN `f_FW` `r = 0.881` (`RMSE 0.051`), DWI SLF `FA_t` `r = 0.974` (`RMSE 0.018`).
+  - *Closed-loop group comparison under 30% severe artifacts:* BOLD FC `d = -3.33` (`p = 7.0e-7`) collapses to `d = -0.37` (`p = 0.416`) unfiltered, restored by `Q_abs ≥ 50` gating to **`d = -2.97` (`p = 1.2e-4`)**; DWI SN `f_FW` `d = +2.47` (`p = 3.1e-5`) collapses to `d = +0.60` (`p = 0.199`) unfiltered, restored by `Q_abs ≥ 50` gating to **`d = +3.68` (`p = 2.2e-5`)**.
+
+### V6.3 — Parkinson's Disease Periodic Resting-Tremor Motion Preset (`Motion3D` & `Motion4D`) & Targeted Cohort Defect API — *Completed*
+- **Implemented (`src/ghibli/artifacts/torchio_wrappers.py`, `src/ghibli/artifacts/dynamic4d.py`, `src/ghibli/pipeline/targeted.py`, `tutorials/v6_custom_cohort_and_targeted_defects.py`):**
+  - Added `motion_profile="tremor"` (`4–6 Hz` continuous periodic/quasi-periodic oscillation with slow waxing/waning modulation) to `Motion3D` (phase-binned line-by-line 3D k-space PE synthesis) and `Motion4D` (aliased continuous inter-TR oscillation + intra-TR interleaved-slice spin-history/phase-dispersion modulation), preserving CRN monotonicity and bit-exact `ghibli replay`.
+  - Added declarative `DefectRule` + `build_targeted_recipes()` + `apply_targeted_defects()` (plus `recipes_override` in `run_simulation_plan()`) so users can synthesize a clean cohort first and then layer combinations of site profiles and cohort-wide, group-targeted, or scan-specific session defects while preserving `participants.tsv` covariates and bit-exact `replay_scan()`.
+- **Verified ([`validation_v6_3_pd_tremor_qc.json`](../benchmarks/references/validation_v6_3_pd_tremor_qc.json)):**
+  - *Real T1w (`ON-Harmony` `sub-03286`, `5 Hz` tremor):* monotonic `Q_abs` `69.6 → 68.6 → 65.5 → 53.5` (`cjv 0.555 → 0.734`, `efc 0.503 → 0.524`).
+  - *Real BOLD (`ds000245` `sub-CTL01`, `5 Hz` tremor):* monotonic blind `fd_mean` `0.054 → 0.122 → 0.174 → 0.229 mm`, `BOLD Q_abs` `59.5 → 1.46 → 0.61`.
+  - *Multi-shell DWI (`5 Hz` tremor):* monotonic blind `mean_fd` `0.000 → 0.019 → 0.085 → 0.158 mm`, `DWI Q_abs` `81.1 → 77.9 → 74.2 → 70.1`.
 
 ---
 

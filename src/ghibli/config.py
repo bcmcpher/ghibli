@@ -18,6 +18,14 @@ BrainExtractionMode = Literal["auto", "evac", "morphological", "none"]
 AtrophyPattern = Literal["global", "medial_temporal", "frontal"]
 LesionType = Literal["wmh", "ms_plaque", "tumor", "resection_cavity", "stroke", "fcd"]
 LesionHemisphere = Literal["left", "right", "bilateral", "auto"]
+BoldSignalMode = Literal["rsfc", "task_hrf", "both"]
+BoldSignalPreset = Literal["none", "pd_striato_cortical", "aging_dmn", "motor_task", "custom"]
+BoldTaskDesign = Literal["block", "event"]
+DwiSignalPreset = Literal["none", "pd_substantia_nigra_fw", "wm_demyelination", "cc_degeneration", "custom"]
+BoldRealismMode = Literal["structured", "legacy"]
+DwiRealismMode = Literal["fw_tracts", "legacy"]
+PopulationPreset = Literal["default", "pd_case_control", "aging_lifespan", "custom"]
+BiologicalSex = Literal["F", "M"]
 
 
 def _default_modalities() -> list[Modality]:
@@ -206,11 +214,57 @@ class LesionConfig(BaseModel):
     seed: int | None = None
 
 
+class BoldSignalConfig(BaseModel):
+    """Pre-acquisition recoverable 4D BOLD functional signal specification (`BIOLOGICAL_PRE`).
+
+    Supports exact variance-preserving RSFC edge shifts (`mode="rsfc"`), additive double-gamma
+    HRF task activation (`mode="task_hrf"`), or both (`mode="both"`), operating on either real
+    or synthesized 4D BOLD scans strictly upstream of `SITE_PRE` and artifacts.
+    """
+
+    mode: BoldSignalMode = "rsfc"
+    preset: BoldSignalPreset = "none"
+    delta_r: float = Field(default=0.0, ge=-0.85, le=0.85)
+    target_edges: dict[str, float] = Field(default_factory=dict)
+    target_fc_matrix: list[list[float]] | None = None
+    beta_pct: float = Field(default=0.0, ge=-0.15, le=0.15)
+    task_betas: dict[str, float] = Field(default_factory=dict)
+    task_rois: list[str] = Field(default_factory=list)
+    task_design: BoldTaskDesign = "block"
+    block_period_sec: float = Field(default=30.0, gt=4.0, le=180.0)
+    parcellation_nifti: str | None = None
+    pink_alpha: float = Field(default=0.8, ge=0.0, le=2.0)
+    tr_sec: float | None = Field(default=None, gt=0.1, le=10.0)
+    seed: int | None = None
+
+
+class DwiSignalConfig(BaseModel):
+    """Pre-acquisition recoverable 4D DWI microstructural perturbation (`BIOLOGICAL_PRE`).
+
+    Uses analytical bi-tensor free-water (`fwDTI`) / DTI attenuation ratio scaling on real
+    DWI scans (leaving `b=0` and non-ROI voxels untouched) or exact tract-level targets during
+    synthesis. `delta_fw` is well-posed on multi-shell DWI (`>= 2` non-zero shells); `delta_fa`
+    and `delta_md` work on both single-shell and multi-shell DWI.
+    """
+
+    preset: DwiSignalPreset = "none"
+    target_rois: list[str] = Field(default_factory=list)
+    delta_fw: float = Field(default=0.0, ge=-0.50, le=0.60)
+    delta_fa: float = Field(default=0.0, ge=-0.60, le=0.50)
+    delta_md: float = Field(default=0.0, ge=-0.0015, le=0.0020)
+    preserve_md_on_fa_shift: bool = True
+    roi_deltas: dict[str, dict[str, float]] = Field(default_factory=dict)
+    roi_mask_nifti: str | None = None
+    seed: int | None = None
+
+
 class BiologicalTransformConfig(BaseModel):
     """Optional pre-acquisition biological phenotype transforms (`BIOLOGICAL_PRE`)."""
 
     atrophy: AtrophyConfig | None = None
     lesion: LesionConfig | None = None
+    bold_signal: BoldSignalConfig | None = None
+    dwi_signal: DwiSignalConfig | None = None
 
 
 class SimulationConfig(BaseModel):
@@ -242,6 +296,7 @@ class DiffeomorphicWarpConfig(BaseModel):
     strength: float = Field(default=0.5, ge=0.0, le=1.0)
     smooth_sigma_mm: float = Field(default=16.0, gt=2.0, le=60.0)
     affine_scale_range: tuple[float, float] = (0.94, 1.06)
+    global_volume_scale: float = Field(default=1.0, gt=0.5, lt=2.0)
     affine_rot_deg: float = Field(default=6.0, ge=0.0, le=25.0)
     affine_shear: float = Field(default=0.03, ge=0.0, le=0.15)
     flip_lr_prob: float = Field(default=0.5, ge=0.0, le=1.0)
@@ -296,6 +351,10 @@ class BoldSynthesisConfig(BaseModel):
     physio_pct: float = Field(default=0.015, ge=0.0, le=0.15)
     ar1_phi: float = Field(default=0.35, ge=0.0, le=0.9)
     baseline_snr: float = Field(default=65.0, ge=10.0, le=300.0)
+    realism_mode: BoldRealismMode = "structured"
+    pink_alpha: float = Field(default=0.8, ge=0.0, le=2.0)
+    global_signal_pct: float = Field(default=0.002, ge=0.0, le=0.05)
+    susceptibility_dropout_strength: float = Field(default=0.08, ge=0.0, le=0.5)
 
 
 class DwiSynthesisConfig(BaseModel):
@@ -308,6 +367,98 @@ class DwiSynthesisConfig(BaseModel):
     tr_sec: float = Field(default=4.2, gt=0.5, le=20.0)
     te_sec: float = Field(default=0.089, gt=0.01, le=0.25)
     baseline_snr: float = Field(default=55.0, ge=10.0, le=300.0)
+    realism_mode: DwiRealismMode = "fw_tracts"
+    baseline_fw_wm: float = Field(default=0.04, ge=0.0, le=0.40)
+    baseline_fw_gm: float = Field(default=0.14, ge=0.0, le=0.50)
+
+
+class GroupPhenotypeConfig(BaseModel):
+    """Population group-level mean + subject-level variability specification.
+
+    Controls demographic sampling (`age`, `sex`, sex-conditioned global brain volume scale),
+    group-average BOLD functional connectivity (`bold_fc_base_matrix` / `bold_fc_edge_mean` +
+    Fisher-z `bold_fc_edge_sd`), BOLD task activation (`bold_task_beta_mean` / `sd`),
+    and tract/ROI DWI microstructure (`dwi_roi_fa_mean`, `dwi_roi_md_mean`, `dwi_roi_fw_mean`
+    or deltas + per-subject SDs).
+    """
+
+    name: str = "control"
+    proportion: float = Field(default=1.0, gt=0.0)
+    n_subjects: int | None = Field(default=None, ge=1)
+    age_mean: float = Field(default=62.0, ge=5.0, le=100.0)
+    age_sd: float = Field(default=7.0, ge=0.0, le=30.0)
+    age_range: tuple[float, float] = (18.0, 92.0)
+    sex_male_prob: float = Field(default=0.5, ge=0.0, le=1.0)
+    male_volume_scale: float = Field(default=1.05, gt=0.6, lt=1.5)
+    female_volume_scale: float = Field(default=0.95, gt=0.6, lt=1.5)
+    volume_scale_sd: float = Field(default=0.03, ge=0.0, le=0.15)
+
+    # BOLD FC group mean & subject-level random variability
+    bold_fc_base_matrix: list[list[float]] | None = None
+    bold_fc_edge_mean: dict[str, float] = Field(default_factory=dict)
+    bold_fc_edge_sd: float = Field(default=0.08, ge=0.0, le=0.6)
+    bold_fc_edge_sd_overrides: dict[str, float] = Field(default_factory=dict)
+    bold_task_beta_mean: dict[str, float] = Field(default_factory=dict)
+    bold_task_beta_sd: float = Field(default=0.003, ge=0.0, le=0.05)
+    bold_task_design: BoldTaskDesign = "block"
+    bold_block_period_sec: float = Field(default=30.0, gt=4.0, le=180.0)
+
+    # DWI tract/ROI absolute means (optional overrides) or deltas + subject-level SDs
+    dwi_roi_fa_mean: dict[str, float] = Field(default_factory=dict)
+    dwi_roi_md_mean: dict[str, float] = Field(default_factory=dict)
+    dwi_roi_fw_mean: dict[str, float] = Field(default_factory=dict)
+    dwi_roi_delta_fa_mean: dict[str, float] = Field(default_factory=dict)
+    dwi_roi_delta_md_mean: dict[str, float] = Field(default_factory=dict)
+    dwi_roi_delta_fw_mean: dict[str, float] = Field(default_factory=dict)
+    dwi_fa_sd: float = Field(default=0.025, ge=0.0, le=0.20)
+    dwi_md_sd: float = Field(default=0.04e-3, ge=0.0, le=0.5e-3)
+    dwi_fw_sd: float = Field(default=0.02, ge=0.0, le=0.20)
+
+    # Optional covariate slopes (per decade above age_mean)
+    age_fc_slope_per_decade: float = Field(default=0.0, ge=-0.25, le=0.25)
+    age_fa_slope_per_decade: float = Field(default=0.0, ge=-0.15, le=0.15)
+    age_fw_slope_per_decade: float = Field(default=0.0, ge=-0.15, le=0.15)
+
+    # Optional structural biology conditioning
+    atrophy_gm_delta_pct_mean: float = Field(default=0.0, ge=-20.0, le=5.0)
+    atrophy_gm_delta_pct_sd: float = Field(default=0.0, ge=0.0, le=10.0)
+    atrophy_pattern: AtrophyPattern = "global"
+
+
+class PopulationConfig(BaseModel):
+    """Multi-group generative population model for conditioned synthetic cohorts."""
+
+    preset: PopulationPreset = "default"
+    groups: list[GroupPhenotypeConfig] = Field(default_factory=list)
+    reference_sex_volume_scaling: bool = True
+
+
+class SubjectSpec(BaseModel):
+    """Complete, frozen, JSON-serializable specification for one synthesized individual.
+
+    Can be auto-sampled via `sample_population_specs(...)`, customized directly in Python
+    scripts, passed to `synthesize_cohort(..., subject_specs=specs)`, and replayed bit-for-bit
+    via `replay_synthesized_subject(...)`.
+    """
+
+    participant_id: str
+    seed: int
+    source_seed_index: int = 0
+    source_seed_path: str | None = None
+    group: str = "control"
+    sex: BiologicalSex = "F"
+    age: float = 62.0
+    global_volume_scale: float = Field(default=1.0, gt=0.5, lt=2.0)
+    warp: DiffeomorphicWarpConfig | None = None
+    bold_fc_matrix: list[list[float]] | None = None
+    bold_fc_edges: dict[str, float] = Field(default_factory=dict)
+    bold_task_betas: dict[str, float] = Field(default_factory=dict)
+    bold_task_design: BoldTaskDesign = "block"
+    bold_block_period_sec: float = Field(default=30.0, gt=4.0, le=180.0)
+    dwi_roi_targets: dict[str, dict[str, float]] = Field(default_factory=dict)
+    atrophy: AtrophyConfig | None = None
+    lesion: LesionConfig | None = None
+    extra_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class CohortSynthesisConfig(BaseModel):
@@ -327,6 +478,7 @@ class CohortSynthesisConfig(BaseModel):
     structural: StructuralSynthesisConfig = Field(default_factory=StructuralSynthesisConfig)
     bold: BoldSynthesisConfig = Field(default_factory=BoldSynthesisConfig)
     dwi: DwiSynthesisConfig = Field(default_factory=DwiSynthesisConfig)
+    population: PopulationConfig | None = None
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> CohortSynthesisConfig:

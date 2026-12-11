@@ -90,23 +90,111 @@ def _run_torchio_transform(
     return np.ascontiguousarray(out_arr[0])
 
 
+class _PEAlignedTremorMotion:
+    """Continuous periodic/quasi-periodic k-space tremor simulator along `pe_axis`.
+
+    Synthesizes `n_phase_bins` rigid 3D pose volumes spanning one full elliptical tremor
+    oscillation cycle (cubic B-spline SimpleITK resampling), transforms each to 3D k-space,
+    and splices every individual phase-encoding line `k_pe` according to the instantaneous
+    4-6 Hz resting-tremor phase modulated by a slow waxing/waning envelope.
+    """
+
+    def __init__(
+        self,
+        peak_degrees: np.ndarray,
+        peak_translation_mm: np.ndarray,
+        orth_degrees: np.ndarray,
+        orth_translation_mm: np.ndarray,
+        tremor_hz: float,
+        phase0_rad: float,
+        mod_hz: float,
+        mod_phase_rad: float,
+        scan_duration_sec: float,
+        pe_axis: int = 1,
+        n_phase_bins: int = 12,
+        image_interpolation: str = "bspline",
+    ) -> None:
+        self.peak_degrees = np.asarray(peak_degrees, dtype=np.float64)
+        self.peak_translation_mm = np.asarray(peak_translation_mm, dtype=np.float64)
+        self.orth_degrees = np.asarray(orth_degrees, dtype=np.float64)
+        self.orth_translation_mm = np.asarray(orth_translation_mm, dtype=np.float64)
+        self.tremor_hz = float(tremor_hz)
+        self.phase0_rad = float(phase0_rad)
+        self.mod_hz = float(mod_hz)
+        self.mod_phase_rad = float(mod_phase_rad)
+        self.scan_duration_sec = float(scan_duration_sec)
+        self.pe_axis = int(pe_axis)
+        self.n_phase_bins = max(4, int(n_phase_bins))
+        self.image_interpolation = str(image_interpolation)
+
+    def apply_array(self, data: np.ndarray, affine: np.ndarray) -> np.ndarray:
+        tensor = torch.from_numpy(np.ascontiguousarray(data[None, ...], dtype=np.float32))
+        image = tio.ScalarImage(tensor=tensor, affine=affine)
+        sitk_img = image.as_sitk()
+
+        # Build phase-binned transforms along the tremor ellipse + baseline stationary pose
+        phases = np.linspace(0.0, 2.0 * np.pi, self.n_phase_bins, endpoint=False)
+        deg_bins = (
+            np.sin(phases)[:, None] * self.peak_degrees[None, :]
+            + np.cos(phases)[:, None] * self.orth_degrees[None, :]
+        )
+        trans_bins = (
+            np.sin(phases)[:, None] * self.peak_translation_mm[None, :]
+            + np.cos(phases)[:, None] * self.orth_translation_mm[None, :]
+        )
+        helper = tio.Motion(
+            degrees=deg_bins,
+            translation=trans_bins,
+            times=np.linspace(0.05, 0.95, self.n_phase_bins),
+            image_interpolation=self.image_interpolation,
+        )
+        transforms = helper.get_rigid_transforms(deg_bins, trans_bins, sitk_img)
+        resampled = helper.resample_images(sitk_img, transforms, self.image_interpolation)
+
+        # Stationary spectrum (index 0 in TorchIO resample_images) and M tremor phase spectra
+        spectra: list[torch.Tensor] = []
+        for img in resampled:
+            arr = sitk.GetArrayFromImage(img).transpose()  # (Z,Y,X) -> (X,Y,Z)
+            spectra.append(helper.fourier_transform(torch.from_numpy(arr)))
+
+        base_spec = spectra[0]
+        phase_specs = spectra[1:]
+        m_bins = len(phase_specs)
+
+        ax = self.pe_axis
+        n_pe = int(base_spec.shape[ax])
+        # Linear phase-encoding acquisition timeline across k-space
+        t_lines = np.linspace(0.0, self.scan_duration_sec, n_pe, dtype=np.float64)
+        inst_phase = (2.0 * np.pi * self.tremor_hz * t_lines + self.phase0_rad) % (2.0 * np.pi)
+        bin_idx = (np.rint(inst_phase / (2.0 * np.pi) * m_bins).astype(int)) % m_bins
+
+        # Waxing/waning resting-tremor amplitude envelope in [0.45, 1.0]
+        env = 0.725 + 0.275 * np.sin(2.0 * np.pi * self.mod_hz * t_lines + self.mod_phase_rad)
+
+        result_spec = torch.empty_like(base_spec)
+        for k in range(n_pe):
+            sel: list[Any] = [slice(None), slice(None), slice(None)]
+            sel[ax] = k
+            w = float(env[k])
+            b = int(bin_idx[k])
+            result_spec[tuple(sel)] = (1.0 - w) * base_spec[tuple(sel)] + w * phase_specs[b][
+                tuple(sel)
+            ]
+
+        result_img: torch.Tensor = helper.inv_fourier_transform(result_spec).real.float()
+        return np.asarray(result_img.detach().cpu().numpy(), dtype=np.float32)
+
+
 class Motion3D(BaseArtifactTransform):
     """3D k-space intra-scan rigid head motion via deterministic CRN-scaled TorchIO Motion.
 
-    Pre-samples unit rotation/translation directions and stratified k-space segment times
-    from `ctx.rng`, then scales pose amplitudes smoothly from zero with a power-law curve
-    (`4.4 * s^2.25` deg, `3.5 * s^2.25` mm) using cubic B-spline resampling (`bspline`)
-    to avoid trilinear low-pass denoising/blur at mild-to-moderate displacements.
-
-    Empirical calibration note:
-        Default interior severities are anchored to MR-ART (Naras et al., 2022) clinical
-        ratings (`s ≈ 0.40–0.50` → Score 2 moderate motion; `s ≈ 0.70–0.85` → Score 3
-        severe motion) while intentionally preserving sub-clinical headroom below Score 2
-        (`s < 0.30`) and extreme-motion headroom above Score 3 (`s > 0.85`). Because
-        MR-ART is a single-site 3T Siemens Prisma instructed-motion study, all physical
-        parameters remain directly overridable via `params` (`degrees`, `translation`,
-        `amplitude_scale`, `num_transforms`, `times`, `image_interpolation`) so users can
-        simulate regimes well outside MR-ART's observed bounds.
+    Supports two motion profiles via `params["motion_profile"]`:
+      - `"step_jerks"` (default): MR-ART calibrated discrete k-space segment transitions
+        (`4.4 * s^2.25` deg, `3.5 * s^2.25` mm, cubic B-spline).
+      - `"tremor"`: Parkinson's disease continuous periodic/quasi-periodic resting tremor
+        (`4-6 Hz`, default `tremor_hz ~ Uniform(4.0, 6.0)` Hz) with slow waxing/waning
+        modulation applied continuously line-by-line across k-space `pe_axis` via
+        phase-binned 3D Fourier synthesis, producing dense phase-encoding ringing and blur.
     """
 
     name = "motion_3d"
@@ -119,7 +207,100 @@ class Motion3D(BaseArtifactTransform):
     DEFAULT_MAX_TRANSLATION_MM: float = 3.5
     DEFAULT_SEVERITY_EXPONENT: float = 2.25
 
+    # PD resting tremor amplitude caps (smaller peak displacement, continuous across all PE lines)
+    TREMOR_MAX_DEGREES: float = 2.4
+    TREMOR_MAX_TRANSLATION_MM: float = 2.0
+    TREMOR_SEVERITY_EXPONENT: float = 1.75
+
+    def _apply_tremor_impl(self, ctx: ScanContext) -> dict[str, Any]:
+        amp_scale = max(0.0, float(self.params.get("amplitude_scale", 1.0)))
+        interp = str(self.params.get("image_interpolation", "bspline"))
+        pe_axis = int(self.params.get("pe_axis", ctx.pe_axis))
+        n_phase_bins = max(6, int(self.params.get("n_phase_bins", 12)))
+        scan_dur = max(10.0, float(self.params.get("scan_duration_sec", 240.0)))
+
+        # Pre-sample CRN tremor frequency, phases, and coupled nodding/yaw axis directions
+        sampled_hz = float(ctx.rng.uniform(4.0, 6.0))
+        tremor_hz = float(self.params.get("tremor_hz", sampled_hz))
+        phase0 = float(self.params.get("phase0_rad", ctx.rng.uniform(0.0, 2.0 * np.pi)))
+        mod_hz = float(self.params.get("mod_hz", ctx.rng.uniform(0.08, 0.25)))
+        mod_phase = float(ctx.rng.uniform(0.0, 2.0 * np.pi))
+
+        # Dominant pitch/yaw nodding tremor + smaller orthogonal coupling (elliptical trajectory)
+        rot_dir = ctx.rng.normal(0.0, 1.0, size=3) * np.array([1.0, 0.45, 0.70])
+        rot_dir /= float(np.linalg.norm(rot_dir)) + 1e-8
+        orth_rot_dir = np.cross(rot_dir, np.array([0.0, 1.0, 0.0]))
+        if float(np.linalg.norm(orth_rot_dir)) < 1e-4:
+            orth_rot_dir = np.array([0.0, 0.0, 1.0])
+        orth_rot_dir /= float(np.linalg.norm(orth_rot_dir)) + 1e-8
+
+        trans_dir = ctx.rng.normal(0.0, 1.0, size=3) * np.array([0.45, 0.90, 1.0])
+        trans_dir /= float(np.linalg.norm(trans_dir)) + 1e-8
+        orth_trans_dir = np.cross(trans_dir, np.array([1.0, 0.0, 0.0]))
+        if float(np.linalg.norm(orth_trans_dir)) < 1e-4:
+            orth_trans_dir = np.array([0.0, 1.0, 0.0])
+        orth_trans_dir /= float(np.linalg.norm(orth_trans_dir)) + 1e-8
+
+        scale_curve = self.severity**self.TREMOR_SEVERITY_EXPONENT
+        deg_param = self.params.get("degrees")
+        trans_param = self.params.get("translation")
+        max_deg = (
+            float(deg_param) * amp_scale
+            if isinstance(deg_param, (int, float, np.integer, np.floating))
+            else self.TREMOR_MAX_DEGREES * scale_curve * amp_scale
+        )
+        max_trans = (
+            float(trans_param) * amp_scale
+            if isinstance(trans_param, (int, float, np.integer, np.floating))
+            else self.TREMOR_MAX_TRANSLATION_MM * scale_curve * amp_scale
+        )
+
+        peak_deg = rot_dir * max_deg
+        orth_deg = orth_rot_dir * (0.30 * max_deg)
+        peak_trans = trans_dir * max_trans
+        orth_trans = orth_trans_dir * (0.30 * max_trans)
+
+        tfm = _PEAlignedTremorMotion(
+            peak_degrees=peak_deg,
+            peak_translation_mm=peak_trans,
+            orth_degrees=orth_deg,
+            orth_translation_mm=orth_trans,
+            tremor_hz=tremor_hz,
+            phase0_rad=phase0,
+            mod_hz=mod_hz,
+            mod_phase_rad=mod_phase,
+            scan_duration_sec=scan_dur,
+            pe_axis=pe_axis,
+            n_phase_bins=n_phase_bins,
+            image_interpolation=interp,
+        )
+        ctx.data = np.maximum(tfm.apply_array(ctx.data, ctx.affine), 0.0)
+        ctx.metadata["gt_motion3d_profile"] = "tremor"
+        ctx.metadata["gt_motion3d_tremor_hz"] = round(tremor_hz, 3)
+        ctx.metadata["gt_motion3d_peak_degrees"] = np.round(peak_deg, 3).tolist()
+        ctx.metadata["gt_motion3d_peak_translation_mm"] = np.round(peak_trans, 3).tolist()
+        return {
+            "engine": "custom.PEAlignedTremorMotion",
+            "motion_profile": "tremor",
+            "pe_axis": pe_axis,
+            "tremor_hz": round(tremor_hz, 3),
+            "mod_hz": round(mod_hz, 3),
+            "scan_duration_sec": round(scan_dur, 1),
+            "n_phase_bins": n_phase_bins,
+            "degrees": round(max_deg, 3),
+            "translation_mm": round(max_trans, 3),
+            "amplitude_scale": round(amp_scale, 4),
+            "image_interpolation": interp,
+        }
+
     def _apply_impl(self, ctx: ScanContext) -> dict[str, Any]:
+        profile = str(self.params.get("motion_profile", "step_jerks")).strip().lower()
+        if profile == "tremor":
+            return self._apply_tremor_impl(ctx)
+        if profile != "step_jerks":
+            raise ValueError(
+                f"Unknown Motion3D motion_profile={profile!r}. Choose 'step_jerks' or 'tremor'."
+            )
         amp_scale = max(0.0, float(self.params.get("amplitude_scale", 1.0)))
         interp = str(self.params.get("image_interpolation", "bspline"))
 

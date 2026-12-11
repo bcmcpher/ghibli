@@ -22,6 +22,7 @@ class DiffeomorphicField:
     max_disp_mm: float
     mean_jac_det: float
     min_jac_det: float
+    global_volume_scale: float = 1.0
 
 
 def _compose_displacement(
@@ -92,9 +93,11 @@ def sample_diffeomorphic_field(
         for _ in range(4):
             disp = _compose_displacement(disp, disp, base_grid)
 
-    # 2. Mild random global affine (anisotropic scale + small rotation + shear)
+    # 2. Mild random global affine (isotropic volume scaling + anisotropic jitter + rot + shear)
     lo_s, hi_s = cfg.affine_scale_range
-    scales = rng.uniform(lo_s, hi_s, size=3) if cfg.strength > 0.0 else np.ones(3)
+    vol_linear_scale = float(cfg.global_volume_scale) ** (1.0 / 3.0)
+    aniso_scales = rng.uniform(lo_s, hi_s, size=3) if cfg.strength > 0.0 else np.ones(3)
+    scales = vol_linear_scale * aniso_scales
     rot_deg = rng.uniform(-cfg.affine_rot_deg, cfg.affine_rot_deg, size=3) * cfg.strength
     rot_mat = Rotation.from_euler("xyz", np.deg2rad(rot_deg)).as_matrix()
 
@@ -133,6 +136,7 @@ def sample_diffeomorphic_field(
         max_disp_mm=round(float(np.max(disp_mm)), 3),
         mean_jac_det=round(float(np.mean(inner)), 4),
         min_jac_det=round(float(np.min(inner)), 4),
+        global_volume_scale=round(float(cfg.global_volume_scale), 4),
     )
 
 

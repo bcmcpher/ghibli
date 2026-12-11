@@ -18,6 +18,8 @@ from ghibli.config import (
     CohortSynthesisConfig,
     ContrastConversionConfig,
     Modality,
+    PopulationConfig,
+    PopulationPreset,
     SimulationConfig,
 )
 from ghibli.eval.deterministic_qc import evaluate_deterministic_qc
@@ -36,8 +38,9 @@ from ghibli.iqm.quality_index import (
 from ghibli.phantoms.synthetic import generate_synthetic_bids_cohort
 from ghibli.pipeline.engine import run_simulation_plan
 from ghibli.pipeline.replay import replay_scan
-from ghibli.synthesis.cohort import synthesize_cohort
+from ghibli.synthesis.cohort import replay_synthesized_subject, synthesize_cohort
 from ghibli.synthesis.contrast import ContrastTarget, invert_t1w_to_t2w
+from ghibli.synthesis.population import load_subject_specs
 
 app = typer.Typer(
     name="ghibli",
@@ -128,7 +131,7 @@ def synthesize_cohort_cmd(
         ...,
         "--seed-bids",
         exists=True,
-        help="Clean real BIDS directory (T1w required; optional T2w/FLAIR/bold/dwi/brain masks).",
+        help="Clean real BIDS directory OR a single reference T1w NIfTI file.",
     ),
     out: Path = typer.Option(..., "--out", help="Output clean synthesized multimodal BIDS directory."),
     config: Optional[Path] = typer.Option(
@@ -136,6 +139,17 @@ def synthesize_cohort_cmd(
     ),
     n_subjects: Optional[int] = typer.Option(
         None, "--n-subjects", min=1, help="Override number of synthetic subjects to generate."
+    ),
+    population_preset: Optional[str] = typer.Option(
+        None,
+        "--population-preset",
+        help="Optional population phenotype preset: default, pd_case_control, aging_lifespan.",
+    ),
+    subject_specs: Optional[Path] = typer.Option(
+        None,
+        "--subject-specs",
+        exists=True,
+        help="Optional serialized subject_specs.json for fully customized replayable individuals.",
     ),
     warp_strength: Optional[float] = typer.Option(
         None, "--warp-strength", min=0.0, max=1.0, help="Override diffeomorphic warp strength [0..1]."
@@ -177,6 +191,13 @@ def synthesize_cohort_cmd(
     cfg = CohortSynthesisConfig.from_yaml(config) if config is not None else CohortSynthesisConfig()
     if n_subjects is not None:
         cfg.n_subjects = n_subjects
+    if population_preset is not None:
+        valid_presets = ("default", "pd_case_control", "aging_lifespan", "custom")
+        if population_preset not in valid_presets:
+            raise typer.BadParameter(
+                f"Unknown population preset '{population_preset}'. Choose from {', '.join(valid_presets)}."
+            )
+        cfg.population = PopulationConfig(preset=cast(PopulationPreset, population_preset))
     if warp_strength is not None:
         cfg.warp.strength = warp_strength
     if allow_few_seeds:
@@ -196,18 +217,53 @@ def synthesize_cohort_cmd(
     if dti_template is not None:
         cfg.templates.dti_eigenvector_nifti = dti_template
 
+    loaded_specs = load_subject_specs(subject_specs) if subject_specs is not None else None
     res = synthesize_cohort(
         seed_bids_dir=seed_bids,
         config=cfg,
         out_dir=out,
         workers=workers,
         device=device,
+        subject_specs=loaded_specs,
     )
     mode_lbl = "Completed native real" if cfg.preserve_real_modalities else "Synthesized"
     console.print(
         f"[green]{mode_lbl} {res.n_subjects} multimodal subject(s) from {res.n_seed_subjects} seed(s) in:[/green] {res.out_dir}"
     )
     console.print(f"  synthesis manifest: {res.manifest_path}")
+    if res.specs_path is not None:
+        console.print(f"  subject specs: {res.specs_path}")
+
+
+@app.command("replay-subject")
+def replay_subject_cmd(
+    manifest: Path = typer.Option(
+        ..., "--manifest", exists=True, help="Path to synthesis_manifest.tsv."
+    ),
+    participant_id: str = typer.Option(
+        ..., "--participant-id", help="Synthesized participant ID (e.g. sub-001)."
+    ),
+    out_dir: Path = typer.Option(
+        ..., "--out-dir", help="Output directory to write replayed subject BIDS tree."
+    ),
+    seed_input: Optional[Path] = typer.Option(
+        None, "--seed-input", exists=True, help="Optional override path to source seed BIDS dir or T1w NIfTI."
+    ),
+    device: Optional[str] = typer.Option(
+        None, "--device", help="Optional PyTorch device override (defaults to manifest resolved_device)."
+    ),
+) -> None:
+    """Deterministically replay one synthesized cohort subject bit-for-bit."""
+    res = replay_synthesized_subject(
+        manifest_path=manifest,
+        participant_id=participant_id,
+        seed_input=seed_input,
+        out_dir=out_dir,
+        device=device,
+    )
+    console.print(
+        f"[green]Replayed {res.participant_id} ({', '.join(sorted(res.written_files))}) ->[/green] {out_dir}"
+    )
 
 
 @app.command("generate")

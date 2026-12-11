@@ -1,0 +1,128 @@
+{
+  "T1w_tremor_vs_step": [
+    {
+      "profile": "step_jerks",
+      "severity": 0.0,
+      "q_abs": 69.6,
+      "cjv": 0.5553,
+      "efc": 0.5031,
+      "fwhm": 5.814
+    },
+    {
+      "profile": "step_jerks",
+      "severity": 0.35,
+      "q_abs": 67.57,
+      "cjv": 0.5811,
+      "efc": 0.5075,
+      "fwhm": 6.115
+    },
+    {
+      "profile": "step_jerks",
+      "severity": 0.6,
+      "q_abs": 52.32,
+      "cjv": 0.7066,
+      "efc": 0.5181,
+      "fwhm": 6.378
+    },
+    {
+      "profile": "step_jerks",
+      "severity": 0.85,
+      "q_abs": 36.8,
+      "cjv": 0.7762,
+      "efc": 0.5385,
+      "fwhm": 6.377
+    },
+    {
+      "profile": "tremor",
+      "severity": 0.0,
+      "q_abs": 69.6,
+      "cjv": 0.5553,
+      "efc": 0.5031,
+      "fwhm": 5.814
+    },
+    {
+      "profile": "tremor",
+      "severity": 0.35,
+      "q_abs": 68.64,
+      "cjv": 0.5729,
+      "efc": 0.5061,
+      "fwhm": 6.006
+    },
+    {
+      "profile": "tremor",
+      "severity": 0.6,
+      "q_abs": 65.53,
+      "cjv": 0.637,
+      "efc": 0.5136,
+      "fwhm": 6.302
+    },
+    {
+      "profile": "tremor",
+      "severity": 0.85,
+      "q_abs": 53.46,
+      "cjv": 0.7341,
+      "efc": 0.524,
+      "fwhm": 6.155
+    }
+  ],
+  "BOLD_tremor": [
+    {
+      "severity": 0.0,
+      "gt_fd_mean": 0.0,
+      "blind_fd_mean": 0.0542,
+      "dvars_std": 1.199,
+      "q_abs": 59.49
+    },
+    {
+      "severity": 0.35,
+      "gt_fd_mean": 0.5238,
+      "blind_fd_mean": 0.1222,
+      "dvars_std": 1.113,
+      "q_abs": 1.46
+    },
+    {
+      "severity": 0.6,
+      "gt_fd_mean": 0.8061,
+      "blind_fd_mean": 0.1744,
+      "dvars_std": 1.052,
+      "q_abs": 0.61
+    },
+    {
+      "severity": 0.85,
+      "gt_fd_mean": 1.0888,
+      "blind_fd_mean": 0.229,
+      "dvars_std": 1.009,
+      "q_abs": 0.71
+    }
+  ],
+  "DWI_tremor": [
+    {
+      "severity": 0.0,
+      "gt_fd_mean": 0.0,
+      "blind_fd": 0.0,
+      "ndc": 0.9259,
+      "q_abs": 81.14
+    },
+    {
+      "severity": 0.35,
+      "gt_fd_mean": 0.4783,
+      "blind_fd": 0.0192,
+      "ndc": 0.9259,
+      "q_abs": 77.93
+    },
+    {
+      "severity": 0.6,
+      "gt_fd_mean": 0.7347,
+      "blind_fd": 0.0846,
+      "ndc": 0.9223,
+      "q_abs": 74.2
+    },
+    {
+      "severity": 0.85,
+      "gt_fd_mean": 0.9912,
+      "blind_fd": 0.1577,
+      "ndc": 0.9158,
+      "q_abs": 70.05
+    }
+  ]
+}

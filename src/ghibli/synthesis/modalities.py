@@ -13,8 +13,21 @@ from scipy import ndimage
 
 from ghibli.artifacts.base import resolve_device
 from ghibli.artifacts.noise import apply_noncentral_chi_noise
+from ghibli.biology.bold_signal import (
+    build_bold_roi_masks,
+    build_task_hrf_regressor,
+    build_ventral_susceptibility_field,
+    default_bold_baseline_fc_matrix,
+    generate_correlated_pink_bold_timecourses,
+)
+from ghibli.biology.dwi_signal import (
+    D_ISO_FREE_WATER,
+    build_dwi_microstructure_fields,
+    fa_md_to_cylindrical_evals,
+)
 from ghibli.config import (
     BoldSynthesisConfig,
+    BoldTaskDesign,
     ContrastConversionConfig,
     DwiSynthesisConfig,
     Modality,
@@ -312,6 +325,11 @@ def synthesize_bold_4d(
     epi_skull_strip: bool = True,
     epi_crop_to_brain: bool = True,
     epi_crop_pad_mm: float = 16.0,
+    fc_matrix: np.ndarray | None = None,
+    task_betas: dict[str, float] | None = None,
+    task_design: BoldTaskDesign = "block",
+    block_period_sec: float = 30.0,
+    task_seed: int = 42,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Synthesize a clean 4D BOLD EPI timeseries sequentially from high-res T2w/T2* contrast."""
     epi_pve, epi_affine = _resample_pve_to_spacing(pve, src_affine, src_zooms, cfg.voxel_size_mm)
@@ -346,13 +364,108 @@ def synthesize_bold_4d(
         ]:
             s0 += frac * float(params.rho[name] * np.exp(-te_ms / params.t2s_ms[name]))
 
+    # Mild anatomically placed ventral orbitofrontal / inferior temporal T2* susceptibility shading
+    if cfg.realism_mode == "structured" and cfg.susceptibility_dropout_strength > 0.0:
+        s0 = s0 * build_ventral_susceptibility_field(
+            epi_pve.brain_mask, strength=cfg.susceptibility_dropout_strength
+        )
+
     if np.any(epi_pve.brain_mask):
         p95 = max(float(np.percentile(s0[epi_pve.brain_mask], 95.0)), 1e-5)
         s0 = s0 * (950.0 / p95)
 
-    # 1. Spatially structured GM resting-state network (RSN) fluctuations (0.01 - 0.10 Hz)
+    # 1. Spatially structured GM resting-state network (RSN) fluctuations
     bold_mod = np.zeros((*shape, n_t), dtype=np.float32)
-    if cfg.gm_bold_pct > 0.0 and np.any(epi_pve.gm > 0.1):
+    use_structured = cfg.realism_mode == "structured" and rsn_template_path is None
+    if use_structured and cfg.gm_bold_pct > 0.0 and np.any(epi_pve.brain_mask):
+        roi_names, roi_maps = build_bold_roi_masks(
+            brain_mask=epi_pve.brain_mask,
+            affine=epi_affine,
+            gm_pve=epi_pve.gm,
+        )
+        eff_fc = (
+            np.asarray(fc_matrix, dtype=np.float64)
+            if fc_matrix is not None
+            else default_bold_baseline_fc_matrix()
+        )
+        tcs = generate_correlated_pink_bold_timecourses(
+            corr_matrix=eff_fc,
+            n_trs=n_t,
+            tr_sec=cfg.tr_sec,
+            rng=rng,
+            pink_alpha=cfg.pink_alpha,
+            lo_hz=0.01,
+            hi_hz=0.10,
+            hrf_lag_jitter_sec=0.20,
+        )
+        # Disjoint canonical ROIs carry exact correlated neural fluctuations
+        roi_union = np.zeros(shape, dtype=np.float32)
+        for idx, rname in enumerate(roi_names):
+            w = roi_maps[rname]
+            roi_union = np.maximum(roi_union, w)
+            sel = w > 0.0
+            if np.any(sel):
+                bold_mod[sel] += (cfg.gm_bold_pct * w[sel, None] * tcs[idx][None, :]).astype(
+                    np.float32
+                )
+
+        # Gentle background resting-state GM fluctuations outside canonical ROIs
+        outside_gm = np.clip(epi_pve.gm * (1.0 - np.clip(roi_union, 0.0, 1.0)), 0.0, 1.0)
+        if float(np.sum(outside_gm)) > 8.0:
+            bg_maps: list[np.ndarray] = []
+            for _ in range(4):
+                raw_f = rng.normal(0.0, 1.0, size=shape).astype(np.float32)
+                sm_f = ndimage.gaussian_filter(raw_f, sigma=2.8)
+                sd_f = float(np.std(sm_f[epi_pve.brain_mask])) + 1e-5
+                bg_maps.append((sm_f / sd_f) * outside_gm)
+            bg_tcs = generate_correlated_pink_bold_timecourses(
+                corr_matrix=np.eye(4, dtype=np.float64),
+                n_trs=n_t,
+                tr_sec=cfg.tr_sec,
+                rng=rng,
+                pink_alpha=cfg.pink_alpha,
+                hrf_lag_jitter_sec=0.0,
+            )
+            bg_4d = np.tensordot(np.stack(bg_maps, axis=0), bg_tcs, axes=([0], [0])).astype(
+                np.float32
+            )
+            bold_mod += (0.55 * cfg.gm_bold_pct / 2.0) * bg_4d
+
+        # Optional subtle global signal fluctuation
+        if cfg.global_signal_pct > 0.0:
+            gs_tc = generate_correlated_pink_bold_timecourses(
+                corr_matrix=np.ones((1, 1), dtype=np.float64),
+                n_trs=n_t,
+                tr_sec=cfg.tr_sec,
+                rng=rng,
+                pink_alpha=cfg.pink_alpha,
+                hrf_lag_jitter_sec=0.0,
+            )[0]
+            bold_mod += (
+                cfg.global_signal_pct * epi_pve.gm[..., None] * gs_tc[None, None, None, :]
+            ).astype(np.float32)
+
+        # Optional additive double-gamma HRF task activation
+        if task_betas:
+            hrf_reg = build_task_hrf_regressor(
+                n_trs=n_t,
+                tr_sec=cfg.tr_sec,
+                design=task_design,
+                block_period_sec=block_period_sec,
+                seed=task_seed,
+            )
+            for rname, beta in task_betas.items():
+                if rname not in roi_maps or abs(float(beta)) <= 1e-6:
+                    continue
+                w = roi_maps[rname]
+                sel = w > 0.0
+                if not np.any(sel):
+                    continue
+                wv = w[sel].astype(np.float64)
+                w_eff = float(np.sum(wv**2) / max(float(np.sum(wv)), 1e-6))
+                gain = (wv / max(w_eff, 1e-6)) * float(beta)
+                bold_mod[sel] += (gain[:, None] * hrf_reg[None, :]).astype(np.float32)
+    elif cfg.gm_bold_pct > 0.0 and np.any(epi_pve.gm > 0.1):
         spatial_maps: list[np.ndarray] = []
         if rsn_template_path is not None:
             src_shape = (int(pve.wm.shape[0]), int(pve.wm.shape[1]), int(pve.wm.shape[2]))
@@ -518,51 +631,69 @@ def synthesize_dwi_4d(
     epi_skull_strip: bool = True,
     epi_crop_to_brain: bool = True,
     epi_crop_pad_mm: float = 16.0,
+    roi_targets: dict[str, dict[str, float]] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Synthesize clean multi-shell 4D DWI sequentially from high-res T2w/b=0 contrast."""
     src_shape = (int(pve.wm.shape[0]), int(pve.wm.shape[1]), int(pve.wm.shape[2]))
-
-    if dti_template_path is not None:
-        v1_seed = _extract_primary_eigenvector_from_template(
-            dti_template_path, src_shape, src_affine
-        )
-    else:
-        v1_seed = _build_anatomical_wm_fiber_field(pve, rng)
-
-    v1_warped = warp_vector_field_ppd(v1_seed, warp_field)
-
     dwi_pve, dwi_affine = _resample_pve_to_spacing(pve, src_affine, src_zooms, cfg.voxel_size_mm)
     dwi_shape = dwi_pve.wm.shape
     zoom_dwi = tuple(float(dwi_shape[i]) / float(src_shape[i]) for i in range(3))
 
-    v1 = np.empty((*dwi_shape, 3), dtype=np.float32)
-    for k in range(3):
-        v1[..., k] = ndimage.zoom(v1_warped[..., k], zoom_dwi, order=1)
-    v1_norm = np.linalg.norm(v1, axis=-1, keepdims=True) + 1e-6
-    v1 = (v1 / v1_norm).astype(np.float32)
+    use_fw_tracts = cfg.realism_mode == "fw_tracts" and dti_template_path is None
+    fa_map: np.ndarray | None = None
+    md_map: np.ndarray | None = None
+    fw_map: np.ndarray | None = None
 
-    # Orthogonal crossing-fiber secondary direction v2
-    ref_ax = np.zeros_like(v1)
-    ref_ax[..., 2] = 1.0
-    nearly_z = np.abs(v1[..., 2]) > 0.9
-    ref_ax[nearly_z, 2] = 0.0
-    ref_ax[nearly_z, 0] = 1.0
-    v2 = np.cross(v1, ref_ax)
-    v2 = (v2 / (np.linalg.norm(v2, axis=-1, keepdims=True) + 1e-6)).astype(np.float32)
-
-    # Spatially smooth crossing-fiber mask inside white matter
-    cross_field = ndimage.gaussian_filter(
-        rng.normal(0.0, 1.0, size=dwi_shape).astype(np.float32), sigma=2.5
-    )
-    if cfg.crossing_fiber_fraction > 0.0 and np.any(dwi_pve.wm > 0.2):
-        thresh = float(
-            np.percentile(
-                cross_field[dwi_pve.wm > 0.2], 100.0 * (1.0 - cfg.crossing_fiber_fraction)
-            )
+    if use_fw_tracts:
+        fa_map, md_map, fw_map, v1, v2, w_cross = build_dwi_microstructure_fields(
+            brain_mask=dwi_pve.brain_mask,
+            wm_pve=dwi_pve.wm,
+            gm_pve=dwi_pve.gm,
+            csf_pve=dwi_pve.csf,
+            rng=rng,
+            baseline_fw_wm=cfg.baseline_fw_wm,
+            baseline_fw_gm=cfg.baseline_fw_gm,
+            roi_targets=roi_targets,
         )
-        w_cross = np.where(cross_field >= thresh, 0.42, 0.0).astype(np.float32)
+        if cfg.crossing_fiber_fraction <= 0.0:
+            w_cross = np.zeros(dwi_shape, dtype=np.float32)
     else:
-        w_cross = np.zeros(dwi_shape, dtype=np.float32)
+        if dti_template_path is not None:
+            v1_seed = _extract_primary_eigenvector_from_template(
+                dti_template_path, src_shape, src_affine
+            )
+        else:
+            v1_seed = _build_anatomical_wm_fiber_field(pve, rng)
+
+        v1_warped = warp_vector_field_ppd(v1_seed, warp_field)
+        v1 = np.empty((*dwi_shape, 3), dtype=np.float32)
+        for k in range(3):
+            v1[..., k] = ndimage.zoom(v1_warped[..., k], zoom_dwi, order=1)
+        v1_norm = np.linalg.norm(v1, axis=-1, keepdims=True) + 1e-6
+        v1 = (v1 / v1_norm).astype(np.float32)
+
+        # Orthogonal crossing-fiber secondary direction v2
+        ref_ax = np.zeros_like(v1)
+        ref_ax[..., 2] = 1.0
+        nearly_z = np.abs(v1[..., 2]) > 0.9
+        ref_ax[nearly_z, 2] = 0.0
+        ref_ax[nearly_z, 0] = 1.0
+        v2 = np.cross(v1, ref_ax)
+        v2 = (v2 / (np.linalg.norm(v2, axis=-1, keepdims=True) + 1e-6)).astype(np.float32)
+
+        # Spatially smooth crossing-fiber mask inside white matter
+        cross_field = ndimage.gaussian_filter(
+            rng.normal(0.0, 1.0, size=dwi_shape).astype(np.float32), sigma=2.5
+        )
+        if cfg.crossing_fiber_fraction > 0.0 and np.any(dwi_pve.wm > 0.2):
+            thresh = float(
+                np.percentile(
+                    cross_field[dwi_pve.wm > 0.2], 100.0 * (1.0 - cfg.crossing_fiber_fraction)
+                )
+            )
+            w_cross = np.where(cross_field >= thresh, 0.42, 0.0).astype(np.float32)
+        else:
+            w_cross = np.zeros(dwi_shape, dtype=np.float32)
 
     # Build multi-shell gradient table (bvals, bvecs) via DIPY electrostatic repulsion
     bval_parts: list[np.ndarray] = [np.zeros(cfg.n_b0, dtype=np.float32)]
@@ -604,37 +735,59 @@ def synthesize_dwi_4d(
         p95 = max(float(np.percentile(s0[dwi_pve.brain_mask], 95.0)), 1e-5)
         s0 = s0 * (900.0 / p95)
 
-    # Vectorized multi-compartment Stejskal-Tanner signal evaluation on PyTorch device
+    # Vectorized multi-compartment Stejskal-Tanner / bi-tensor free-water evaluation on PyTorch device
     dev = resolve_device(device)
     b_t = torch.from_numpy(bvals).to(dev)
     g_t = torch.from_numpy(bvecs).to(dev)
     v1_t = torch.from_numpy(v1).to(dev)
     v2_t = torch.from_numpy(v2).to(dev)
     w_cross_t = torch.from_numpy(w_cross).to(dev)[..., None]
-
-    f_wm = torch.from_numpy(dwi_pve.wm).to(dev)[..., None]
-    f_gm = torch.from_numpy(dwi_pve.gm).to(dev)[..., None]
-    f_csf = torch.from_numpy(dwi_pve.csf).to(dev)[..., None]
-    f_sc = torch.from_numpy(dwi_pve.scalp).to(dev)[..., None]
     s0_t = torch.from_numpy(s0).to(dev)[..., None]
-
-    d_par_wm, d_perp_wm = 1.7e-3, 0.25e-3
-    d_gm, d_csf, d_sc = 0.80e-3, 3.0e-3, 1.1e-3
+    b_bc = b_t.view(1, 1, 1, -1)
 
     cos2_1 = torch.einsum("xyzi,it->xyzt", v1_t, g_t) ** 2
     cos2_2 = torch.einsum("xyzi,it->xyzt", v2_t, g_t) ** 2
 
-    adc_1 = d_perp_wm + (d_par_wm - d_perp_wm) * cos2_1
-    adc_2 = d_perp_wm + (d_par_wm - d_perp_wm) * cos2_2
-    b_bc = b_t.view(1, 1, 1, -1)
+    if use_fw_tracts and fa_map is not None and md_map is not None and fw_map is not None:
+        l1_np, lp_np = fa_md_to_cylindrical_evals(fa_map, md_map)
+        l1_t = torch.from_numpy(l1_np.astype(np.float32)).to(dev)[..., None]
+        lp_t = torch.from_numpy(lp_np.astype(np.float32)).to(dev)[..., None]
+        fw_t = torch.from_numpy(fw_map.astype(np.float32)).to(dev)[..., None]
+        f_sc = torch.from_numpy(dwi_pve.scalp).to(dev)[..., None]
+        f_brain = torch.from_numpy(
+            np.clip(dwi_pve.wm + dwi_pve.gm + dwi_pve.csf, 0.0, 1.0)
+        ).to(dev)[..., None]
 
-    att_wm = (1.0 - w_cross_t) * torch.exp(-b_bc * adc_1) + w_cross_t * torch.exp(-b_bc * adc_2)
-    att_gm = torch.exp(-b_bc * d_gm)
-    att_csf = torch.exp(-b_bc * d_csf)
-    att_sc = torch.exp(-b_bc * d_sc)
+        adc_1 = lp_t + (l1_t - lp_t) * cos2_1
+        adc_2 = lp_t + (l1_t - lp_t) * cos2_2
+        att_tissue = (1.0 - w_cross_t) * torch.exp(-b_bc * adc_1) + w_cross_t * torch.exp(
+            -b_bc * adc_2
+        )
+        att_fw = torch.exp(-b_bc * float(D_ISO_FREE_WATER))
+        att_brain = fw_t * att_fw + (1.0 - fw_t) * att_tissue
+        att_sc = torch.exp(-b_bc * 1.1e-3)
+        denom_f = torch.clamp(f_brain + f_sc, min=1e-5)
+        att_total = (f_brain * att_brain + f_sc * att_sc) / denom_f
+    else:
+        f_wm = torch.from_numpy(dwi_pve.wm).to(dev)[..., None]
+        f_gm = torch.from_numpy(dwi_pve.gm).to(dev)[..., None]
+        f_csf = torch.from_numpy(dwi_pve.csf).to(dev)[..., None]
+        f_sc = torch.from_numpy(dwi_pve.scalp).to(dev)[..., None]
 
-    denom_f = torch.clamp(f_wm + f_gm + f_csf + f_sc, min=1e-5)
-    att_total = (f_wm * att_wm + f_gm * att_gm + f_csf * att_csf + f_sc * att_sc) / denom_f
+        d_par_wm, d_perp_wm = 1.7e-3, 0.25e-3
+        d_gm, d_csf, d_sc = 0.80e-3, 3.0e-3, 1.1e-3
+
+        adc_1 = d_perp_wm + (d_par_wm - d_perp_wm) * cos2_1
+        adc_2 = d_perp_wm + (d_par_wm - d_perp_wm) * cos2_2
+
+        att_wm = (1.0 - w_cross_t) * torch.exp(-b_bc * adc_1) + w_cross_t * torch.exp(-b_bc * adc_2)
+        att_gm = torch.exp(-b_bc * d_gm)
+        att_csf = torch.exp(-b_bc * d_csf)
+        att_sc = torch.exp(-b_bc * d_sc)
+
+        denom_f = torch.clamp(f_wm + f_gm + f_csf + f_sc, min=1e-5)
+        att_total = (f_wm * att_wm + f_gm * att_gm + f_csf * att_csf + f_sc * att_sc) / denom_f
+
     clean_dwi = (s0_t * att_total).detach().cpu().numpy().astype(np.float32)
 
     fg_med = float(np.median(s0[dwi_pve.brain_mask])) if np.any(dwi_pve.brain_mask) else 450.0

@@ -557,11 +557,18 @@ def apply_biological_pre(
 ) -> dict[str, Any]:
     """Execute Stage `BIOLOGICAL_PRE` strictly upstream of `SITE_PRE` (no-op if None).
 
-    Biological phenotype transforms (diffeomorphic atrophy and/or focal lesions) mutate
-    anatomy prior to scanner physics and are deliberately excluded from `ArtifactRecord` /
-    `defect_burden` provenance so true biology is never conflated with acquisition artifacts.
+    Biological phenotype transforms (diffeomorphic atrophy, focal lesions, recoverable
+    4D BOLD RSFC/task-HRF signals, and bi-tensor DWI free-water/microstructure shifts)
+    mutate biology prior to scanner physics and are deliberately excluded from
+    `ArtifactRecord` / `defect_burden` provenance so true biology is never conflated
+    with acquisition artifacts.
     """
-    if biology is None or (biology.atrophy is None and biology.lesion is None):
+    if biology is None or (
+        biology.atrophy is None
+        and biology.lesion is None
+        and biology.bold_signal is None
+        and biology.dwi_signal is None
+    ):
         return {"applied": False}
 
     explicit_icv = ctx.priors.brain_mask if ctx.priors.head_mask is not None else None
@@ -612,6 +619,42 @@ def apply_biological_pre(
             ctx.metadata["lesion_label_map"] = les_res.lesion_label_map
             meta["applied"] = True
         meta["lesion"] = les_res.to_metadata()
+
+    if biology.bold_signal is not None and ctx.modality == "bold" and ctx.is_4d:
+        from ghibli.biology.bold_signal import apply_bold_signal
+        from ghibli.iqm.functional import _compute_epi_automask
+
+        mean_vol = np.asarray(np.mean(ctx.data, axis=3, dtype=np.float32), dtype=np.float32)
+        epi_mask = _compute_epi_automask(mean_vol, ctx.priors.brain_mask)
+        tr_sec = float(ctx.metadata.get("tr_sec", 2.0))
+        bold_res = apply_bold_signal(
+            data_4d=ctx.data,
+            affine=ctx.affine,
+            brain_mask=epi_mask,
+            cfg=biology.bold_signal,
+            tr_sec=tr_sec,
+            seed=ctx.seed,
+        )
+        if bold_res.applied:
+            ctx.data = bold_res.data
+            meta["applied"] = True
+        meta["bold_signal"] = bold_res.to_metadata()
+
+    if biology.dwi_signal is not None and ctx.modality == "dwi" and ctx.is_4d:
+        from ghibli.biology.dwi_signal import apply_dwi_signal
+
+        dwi_res = apply_dwi_signal(
+            data_4d=ctx.data,
+            affine=ctx.affine,
+            brain_mask=ctx.priors.brain_mask,
+            bvals=ctx.bvals,
+            bvecs=ctx.bvecs,
+            cfg=biology.dwi_signal,
+        )
+        if dwi_res.applied:
+            ctx.data = dwi_res.data
+            meta["applied"] = True
+        meta["dwi_signal"] = dwi_res.to_metadata()
 
     ctx.metadata["biological_pre"] = meta
     return meta

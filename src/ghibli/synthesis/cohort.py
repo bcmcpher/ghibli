@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import shutil
-from dataclasses import dataclass
+import tempfile
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,13 @@ import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed
 
-from ghibli.config import CohortSynthesisConfig, DiffeomorphicWarpConfig, Modality
+from ghibli.artifacts.base import resolve_device
+from ghibli.config import (
+    CohortSynthesisConfig,
+    DiffeomorphicWarpConfig,
+    Modality,
+    SubjectSpec,
+)
 from ghibli.io.bids import (
     BIDSScan,
     discover_bids_scans,
@@ -29,6 +36,11 @@ from ghibli.synthesis.modalities import (
     synthesize_bold_4d,
     synthesize_dwi_4d,
     synthesize_structural_modality,
+)
+from ghibli.synthesis.population import (
+    load_subject_specs,
+    sample_population_specs,
+    save_subject_specs,
 )
 from ghibli.synthesis.tissue import (
     TissuePVEMaps,
@@ -67,6 +79,70 @@ class CohortSynthesisResult:
     n_seed_subjects: int
     manifest_path: Path
     rows: list[dict[str, Any]]
+    specs_path: Path | None = None
+    subject_specs: list[SubjectSpec] = field(default_factory=list)
+
+
+@dataclass
+class SynthesizedReplayResult:
+    """Output of bit-exact deterministic replay for one synthesized cohort subject."""
+
+    participant_id: str
+    spec: SubjectSpec
+    written_files: dict[str, Path] = field(default_factory=dict)
+    arrays: dict[str, np.ndarray] = field(default_factory=dict)
+    affines: dict[str, np.ndarray] = field(default_factory=dict)
+    bvals: np.ndarray | None = None
+    bvecs: np.ndarray | None = None
+    manifest_row: dict[str, Any] = field(default_factory=dict)
+
+
+def _seed_subject_from_single_t1w(t1_path: Path) -> SeedSubject:
+    """Wrap a standalone reference T1w NIfTI file as a `SeedSubject`."""
+    if not t1_path.exists():
+        raise FileNotFoundError(f"Reference T1w NIfTI not found: {t1_path}")
+    stem = t1_path.name
+    for ext in (".nii.gz", ".nii"):
+        if stem.endswith(ext):
+            stem = stem[: -len(ext)]
+            break
+    json_cand = t1_path.parent / f"{stem}.json"
+    scan = BIDSScan(
+        subject="ref01",
+        session=None,
+        modality="T1w",
+        datatype="anat",
+        nifti_path=t1_path.resolve(),
+        json_path=json_cand if json_cand.exists() else None,
+        bval_path=None,
+        bvec_path=None,
+        entities={"sub": "ref01"},
+    )
+    return SeedSubject(subject="ref01", t1_scan=scan, session=None)
+
+
+def discover_seed_inputs(
+    seed_input: str | Path,
+    brain_mask_suffix: str = "desc-brain_mask",
+    acq: str | None = None,
+    filename_glob: str | None = None,
+) -> tuple[list[SeedSubject], bool]:
+    """Discover seed subjects from either a BIDS directory OR a single reference T1w NIfTI.
+
+    Returns `(seeds, is_single_reference_file)`.
+    """
+    p = Path(seed_input)
+    if p.is_file():
+        return [_seed_subject_from_single_t1w(p)], True
+    return (
+        discover_structural_seeds(
+            p,
+            brain_mask_suffix=brain_mask_suffix,
+            acq=acq,
+            filename_glob=filename_glob,
+        ),
+        False,
+    )
 
 
 def discover_structural_seeds(
@@ -171,16 +247,23 @@ def _synthesize_single_subject(
     config: CohortSynthesisConfig,
     out_root: Path,
     device: str,
+    spec: SubjectSpec | None = None,
 ) -> dict[str, Any]:
     preserve_real = config.preserve_real_modalities
-    if preserve_real:
+    if spec is not None:
+        raw_pid = spec.participant_id
+        sub_id = raw_pid if raw_pid.startswith("sub-") else f"sub-{raw_pid}"
+        ses_id = seed_subj.session if preserve_real else None
+        seed = int(spec.seed)
+    elif preserve_real:
         sub_id = f"sub-{seed_subj.subject}"
         ses_id = seed_subj.session
+        seed = derive_seed(config.global_seed, f"synth:{sub_id}:{seed_subj.subject}")
     else:
         sub_id = f"sub-{synth_idx:03d}"
         ses_id = None
+        seed = derive_seed(config.global_seed, f"synth:{sub_id}:{seed_subj.subject}")
 
-    seed = derive_seed(config.global_seed, f"synth:{sub_id}:{seed_subj.subject}")
     rng = np.random.default_rng(seed)
 
     loaded_t1 = load_bids_scan(seed_subj.t1_scan)
@@ -244,7 +327,14 @@ def _synthesize_single_subject(
         warped_brain_mask = seed_brain_mask_arr
         warped_pve = seed_pve
     else:
-        warp_cfg: DiffeomorphicWarpConfig = config.warp
+        if spec is not None and spec.warp is not None:
+            warp_cfg: DiffeomorphicWarpConfig = spec.warp
+        elif spec is not None and abs(float(spec.global_volume_scale) - 1.0) > 1e-5:
+            warp_cfg = config.warp.model_copy(
+                update={"global_volume_scale": float(spec.global_volume_scale)}
+            )
+        else:
+            warp_cfg = config.warp
         field = sample_diffeomorphic_field(shape, zooms, warp_cfg, rng)
         warped_t1 = warp_volume(t1_data, field, order=1)
         warped_t2 = warp_volume(t2_data, field, order=1) if t2_data is not None else None
@@ -270,6 +360,34 @@ def _synthesize_single_subject(
             brain_mask=np.asarray((w_csf + w_gm + w_wm) > 0.35, dtype=bool),
             head_mask=np.asarray(head_mask, dtype=bool),
         )
+
+    # Optional pre-acquisition structural atrophy from SubjectSpec (applied coherently to base T1w/PVE)
+    if (
+        spec is not None
+        and spec.atrophy is not None
+        and abs(float(spec.atrophy.target_gm_delta_pct)) >= 1e-4
+        and not preserve_real
+    ):
+        from ghibli.biology.atrophy import apply_diffeomorphic_atrophy
+
+        atr = apply_diffeomorphic_atrophy(
+            data=warped_t1,
+            affine=affine,
+            zooms=zooms,
+            cfg=spec.atrophy,
+            modality="T1w",
+            icv_mask=warped_brain_mask,
+            device=device,
+        )
+        if atr.applied:
+            warped_t1 = atr.warped_data
+            warped_pve = estimate_tissue_pve(
+                warped_t1,
+                target_affine=affine,
+                t2_data=warped_t2,
+                brain_mask_array=warped_brain_mask,
+                seed=seed + 17,
+            )
 
     # 3. Sample subject-specific biological MRI tissue parameters
     mri_params = sample_tissue_mri_params(rng, jitter=config.structural.tissue_param_jitter)
@@ -374,6 +492,11 @@ def _synthesize_single_subject(
         elif mod == "bold":
             func_dir = sub_base / "func"
             func_dir.mkdir(parents=True, exist_ok=True)
+            spec_fc = (
+                np.asarray(spec.bold_fc_matrix, dtype=np.float64)
+                if (spec is not None and spec.bold_fc_matrix is not None)
+                else None
+            )
             bold_4d, bold_aff = synthesize_bold_4d(
                 warped_pve,
                 src_affine=affine,
@@ -390,6 +513,11 @@ def _synthesize_single_subject(
                 epi_skull_strip=config.contrast.epi_skull_strip,
                 epi_crop_to_brain=config.contrast.epi_crop_to_brain,
                 epi_crop_pad_mm=config.contrast.epi_crop_pad_mm,
+                fc_matrix=spec_fc,
+                task_betas=(spec.bold_task_betas if spec is not None and spec.bold_task_betas else None),
+                task_design=(spec.bold_task_design if spec is not None else "block"),
+                block_period_sec=(spec.bold_block_period_sec if spec is not None else 30.0),
+                task_seed=seed,
             )
             stem = f"{stem_prefix}_task-rest_bold"
             nib.save(nib.Nifti1Image(bold_4d, bold_aff), str(func_dir / f"{stem}.nii.gz"))
@@ -429,6 +557,9 @@ def _synthesize_single_subject(
                 epi_skull_strip=config.contrast.epi_skull_strip,
                 epi_crop_to_brain=config.contrast.epi_crop_to_brain,
                 epi_crop_pad_mm=config.contrast.epi_crop_pad_mm,
+                roi_targets=(
+                    spec.dwi_roi_targets if spec is not None and spec.dwi_roi_targets else None
+                ),
             )
             stem = f"{stem_prefix}_dwi"
             nib.save(nib.Nifti1Image(dwi_4d, dwi_aff), str(dwi_dir / f"{stem}.nii.gz"))
@@ -457,15 +588,18 @@ def _synthesize_single_subject(
     else:
         brain_vol_ratio = 1.0
 
-    return {
+    row: dict[str, Any] = {
         "participant_id": sub_id,
         "source_seed_subject": f"sub-{seed_subj.subject}",
+        "source_seed_nifti": str(seed_subj.t1_scan.nifti_path.resolve()),
         "preserve_real_modalities": preserve_real,
         "used_seed_t2": seed_subj.t2_scan is not None,
         "used_external_brain_mask": eff_brain_mask_path is not None,
         "brain_mask_method": brain_mask_method,
         "seed": seed,
+        "resolved_device": str(resolve_device(device)),
         "flipped_lr": field.flipped_lr,
+        "global_volume_scale": field.global_volume_scale,
         "warp_max_disp_mm": field.max_disp_mm,
         "warp_mean_jac_det": field.mean_jac_det,
         "warp_min_jac_det": field.min_jac_det,
@@ -473,6 +607,14 @@ def _synthesize_single_subject(
         "modalities": ",".join(written_mods),
         "modality_provenance_json": json.dumps(mod_provenance),
     }
+    if spec is not None:
+        row["group"] = spec.group
+        row["sex"] = spec.sex
+        row["age"] = spec.age
+        row["true_fc_edges_json"] = json.dumps(spec.bold_fc_edges)
+        row["true_task_betas_json"] = json.dumps(spec.bold_task_betas)
+        row["true_dwi_targets_json"] = json.dumps(spec.dwi_roi_targets)
+    return row
 
 
 def synthesize_cohort(
@@ -481,9 +623,19 @@ def synthesize_cohort(
     out_dir: str | Path,
     workers: int = 1,
     device: str = "auto",
+    subject_specs: list[SubjectSpec] | None = None,
 ) -> CohortSynthesisResult:
-    """Expand structural seeds into N multimodal subjects OR complete missing modalities on real subjects."""
-    seeds = discover_structural_seeds(
+    """Expand structural seeds (a BIDS directory OR a single reference T1w NIfTI) into N multimodal subjects.
+
+    Supports three ergonomic modes:
+      1. Default/legacy cohort synthesis from BIDS structural seeds (`population=None`, `subject_specs=None`).
+      2. Population-conditioned synthesis (`config.population = PopulationConfig(...)`) with
+         sex-conditioned volume scaling and group-mean + subject-level variability for BOLD FC,
+         task HRF, and DWI FA/MD/FW.
+      3. Full Python script customization via explicit `subject_specs: list[SubjectSpec]`,
+         serialized to `subject_specs.json` for bit-exact replay via `replay_synthesized_subject(...)`.
+    """
+    seeds, is_single_ref = discover_seed_inputs(
         seed_bids_dir,
         brain_mask_suffix=config.contrast.brain_mask_suffix,
         acq=config.seed_acq,
@@ -493,7 +645,8 @@ def synthesize_cohort(
         raise ValueError(f"No T1w seed scans found under {seed_bids_dir}")
 
     if (
-        not config.preserve_real_modalities
+        not is_single_ref
+        and not config.preserve_real_modalities
         and len(seeds) < config.min_seed_subjects
         and not config.allow_few_seeds
     ):
@@ -501,6 +654,7 @@ def synthesize_cohort(
             f"Found only {len(seeds)} structural seed subject(s), but min_seed_subjects="
             f"{config.min_seed_subjects} (3-5+ distinct clean subjects are recommended to prevent "
             f"texture overfitting). Provide more seeds, set allow_few_seeds=True / --allow-few-seeds, "
+            f"pass a single reference T1w NIfTI file directly, "
             f"or use preserve_real_modalities=True / --preserve-real for native modality completion."
         )
 
@@ -508,20 +662,53 @@ def synthesize_cohort(
     out_root.mkdir(parents=True, exist_ok=True)
     config.to_yaml(out_root / "synthesis_config_resolved.yaml")
 
-    if config.preserve_real_modalities:
-        assignments = [(i + 1, s) for i, s in enumerate(seeds)]
+    resolved_specs: list[SubjectSpec] = []
+    assignments: list[tuple[int, SeedSubject, SubjectSpec | None]] = []
+
+    if subject_specs is not None:
+        for idx, sp in enumerate(subject_specs, start=1):
+            if sp.source_seed_path is not None:
+                seed_obj = _seed_subject_from_single_t1w(Path(sp.source_seed_path))
+            else:
+                seed_obj = seeds[int(sp.source_seed_index) % len(seeds)]
+            sp_frozen = sp.model_copy(
+                update={"source_seed_path": str(seed_obj.t1_scan.nifti_path.resolve())}
+            )
+            resolved_specs.append(sp_frozen)
+            assignments.append((idx, seed_obj, sp_frozen))
+    elif config.population is not None and not config.preserve_real_modalities:
+        sampled = sample_population_specs(
+            population=config.population,
+            n_subjects=config.n_subjects,
+            global_seed=config.global_seed,
+            n_seeds=len(seeds),
+        )
+        for idx, sp in enumerate(sampled, start=1):
+            seed_obj = seeds[int(sp.source_seed_index) % len(seeds)]
+            sp_frozen = sp.model_copy(
+                update={"source_seed_path": str(seed_obj.t1_scan.nifti_path.resolve())}
+            )
+            resolved_specs.append(sp_frozen)
+            assignments.append((idx, seed_obj, sp_frozen))
+    elif config.preserve_real_modalities:
+        assignments = [(i + 1, s, None) for i, s in enumerate(seeds)]
     else:
-        assignments = [(i + 1, seeds[i % len(seeds)]) for i in range(config.n_subjects)]
+        assignments = [(i + 1, seeds[i % len(seeds)], None) for i in range(config.n_subjects)]
 
     if workers <= 1 or len(assignments) <= 1:
         rows = [
-            _synthesize_single_subject(idx, s, config, out_root, device) for idx, s in assignments
+            _synthesize_single_subject(idx, s, config, out_root, device, spec=sp)
+            for idx, s, sp in assignments
         ]
     else:
         rows = Parallel(n_jobs=workers, prefer="processes")(
-            delayed(_synthesize_single_subject)(idx, s, config, out_root, device)
-            for idx, s in assignments
+            delayed(_synthesize_single_subject)(idx, s, config, out_root, device, spec=sp)
+            for idx, s, sp in assignments
         )
+
+    specs_path: Path | None = None
+    if resolved_specs:
+        specs_path = save_subject_specs(resolved_specs, out_root / "subject_specs.json")
 
     (out_root / "dataset_description.json").write_text(
         json.dumps(
@@ -534,11 +721,29 @@ def synthesize_cohort(
         ),
         encoding="utf-8",
     )
-    pd.DataFrame([{"participant_id": r["participant_id"]} for r in rows]).to_csv(
-        out_root / "participants.tsv", sep="\t", index=False
-    )
+
+    if resolved_specs:
+        part_rows: list[dict[str, Any]] = []
+        for sp in resolved_specs:
+            pid = sp.participant_id if sp.participant_id.startswith("sub-") else f"sub-{sp.participant_id}"
+            pr: dict[str, Any] = {
+                "participant_id": pid,
+                "group": sp.group,
+                "sex": sp.sex,
+                "age": sp.age,
+            }
+            for k, v in sp.extra_metadata.items():
+                pr[k] = v
+            part_rows.append(pr)
+        pd.DataFrame(part_rows).to_csv(out_root / "participants.tsv", sep="\t", index=False)
+    else:
+        pd.DataFrame([{"participant_id": r["participant_id"]} for r in rows]).to_csv(
+            out_root / "participants.tsv", sep="\t", index=False
+        )
+
     (out_root / ".bidsignore").write_text(
-        "synthesis_manifest.tsv\nsynthesis_config_resolved.yaml\n", encoding="utf-8"
+        "synthesis_manifest.tsv\nsynthesis_config_resolved.yaml\nsubject_specs.json\n",
+        encoding="utf-8",
     )
 
     manifest_path = out_root / "synthesis_manifest.tsv"
@@ -550,4 +755,135 @@ def synthesize_cohort(
         n_seed_subjects=len(seeds),
         manifest_path=manifest_path,
         rows=rows,
+        specs_path=specs_path,
+        subject_specs=resolved_specs,
     )
+
+
+def replay_synthesized_subject(
+    manifest_path: str | Path,
+    participant_id: str,
+    seed_input: str | Path | None = None,
+    config_path: str | Path | None = None,
+    out_dir: str | Path | None = None,
+    device: str | None = None,
+) -> SynthesizedReplayResult:
+    """Bit-exact replay of one synthesized individual from `synthesis_manifest.tsv` + `subject_specs.json`."""
+    mpath = Path(manifest_path)
+    if not mpath.exists():
+        raise FileNotFoundError(f"Synthesis manifest not found: {mpath}")
+
+    root = mpath.parent
+    cfg_p = Path(config_path) if config_path is not None else (root / "synthesis_config_resolved.yaml")
+    if not cfg_p.exists():
+        raise FileNotFoundError(f"Synthesis config not found: {cfg_p}")
+    cfg = CohortSynthesisConfig.from_yaml(cfg_p)
+
+    df = pd.read_csv(mpath, sep="\t", dtype={"participant_id": str})
+    pid = participant_id if participant_id.startswith("sub-") else f"sub-{participant_id}"
+    matches = df.loc[df["participant_id"] == pid]
+    if matches.empty:
+        raise KeyError(f"participant_id={pid!r} not found in {mpath}")
+    row = matches.iloc[0]
+
+    # Resolve frozen SubjectSpec if present, else construct minimal replay spec from manifest row
+    specs_p = root / "subject_specs.json"
+    spec: SubjectSpec | None = None
+    if specs_p.exists():
+        for cand in load_subject_specs(specs_p):
+            cand_pid = cand.participant_id if cand.participant_id.startswith("sub-") else f"sub-{cand.participant_id}"
+            if cand_pid == pid:
+                spec = cand
+                break
+    if spec is None:
+        spec = SubjectSpec(
+            participant_id=pid,
+            seed=int(float(row["seed"])),
+            source_seed_path=(
+                str(row["source_seed_nifti"])
+                if ("source_seed_nifti" in row.index and pd.notna(row["source_seed_nifti"]))
+                else None
+            ),
+            global_volume_scale=(
+                float(row["global_volume_scale"])
+                if ("global_volume_scale" in row.index and pd.notna(row["global_volume_scale"]))
+                else 1.0
+            ),
+        )
+
+    # Resolve source seed scan
+    if seed_input is not None:
+        seeds_found, _ = discover_seed_inputs(
+            seed_input,
+            brain_mask_suffix=cfg.contrast.brain_mask_suffix,
+            acq=cfg.seed_acq,
+            filename_glob=cfg.seed_glob,
+        )
+        src_sub = str(row.get("source_seed_subject", "")).removeprefix("sub-")
+        matched_seed = next((s for s in seeds_found if s.subject == src_sub), seeds_found[0])
+    elif spec.source_seed_path is not None and Path(spec.source_seed_path).exists():
+        matched_seed = _seed_subject_from_single_t1w(Path(spec.source_seed_path))
+    else:
+        raise FileNotFoundError(
+            f"Could not locate source seed NIfTI for {pid}. Pass `seed_input=<path>` explicitly."
+        )
+
+    eff_device = device
+    if eff_device is None:
+        raw_dev = row.get("resolved_device")
+        eff_device = str(raw_dev) if (raw_dev is not None and pd.notna(raw_dev)) else "cpu"
+
+    def _run_into(target_root: Path) -> SynthesizedReplayResult:
+        m_row = _synthesize_single_subject(
+            synth_idx=1,
+            seed_subj=matched_seed,
+            config=cfg,
+            out_root=target_root,
+            device=eff_device,
+            spec=spec,
+        )
+        sub_dir = target_root / pid
+        written: dict[str, Path] = {}
+        arrays: dict[str, np.ndarray] = {}
+        affines: dict[str, np.ndarray] = {}
+        bvals_out: np.ndarray | None = None
+        bvecs_out: np.ndarray | None = None
+        for mod in cfg.modalities:
+            if mod in ("T1w", "T2w", "FLAIR"):
+                p_nii = sub_dir / "anat" / f"{pid}_{mod}.nii.gz"
+            elif mod == "bold":
+                p_nii = sub_dir / "func" / f"{pid}_task-rest_bold.nii.gz"
+            else:
+                p_nii = sub_dir / "dwi" / f"{pid}_dwi.nii.gz"
+            if p_nii.exists():
+                written[mod] = p_nii
+                img = nib.load(str(p_nii))
+                if not isinstance(img, nib.spatialimages.SpatialImage):
+                    raise ValueError(f"Unsupported NIfTI image type for {p_nii}: {type(img).__name__}")
+                arrays[mod] = np.asarray(img.get_fdata(dtype=np.float32), dtype=np.float32)
+                affines[mod] = np.asarray(img.affine, dtype=np.float64)
+                if mod == "dwi":
+                    p_bval = p_nii.with_name(f"{pid}_dwi.bval")
+                    p_bvec = p_nii.with_name(f"{pid}_dwi.bvec")
+                    if p_bval.exists():
+                        bvals_out = np.loadtxt(p_bval, dtype=np.float32)
+                    if p_bvec.exists():
+                        bvecs_out = np.loadtxt(p_bvec, dtype=np.float32)
+        return SynthesizedReplayResult(
+            participant_id=pid,
+            spec=spec,
+            written_files=written if out_dir is not None else {},
+            arrays=arrays,
+            affines=affines,
+            bvals=bvals_out,
+            bvecs=bvecs_out,
+            manifest_row=m_row,
+        )
+
+    if out_dir is not None:
+        out_p = Path(out_dir)
+        out_p.mkdir(parents=True, exist_ok=True)
+        return _run_into(out_p)
+
+    with tempfile.TemporaryDirectory(prefix="ghibli_replay_subj_") as tmpd:
+        return _run_into(Path(tmpd))

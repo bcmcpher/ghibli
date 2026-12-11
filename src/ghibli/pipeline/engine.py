@@ -134,6 +134,15 @@ def execute_recipe(
     )
 
     rng = np.random.default_rng(recipe.seed)
+    sidecar_tr = loaded.sidecar.get("RepetitionTime")
+    tr_sec = 2.0
+    if isinstance(sidecar_tr, (int, float)) and float(sidecar_tr) > 0.1:
+        tr_sec = float(sidecar_tr)
+    elif len(loaded.img.header.get_zooms()) >= 4:
+        z4 = float(loaded.img.header.get_zooms()[3])
+        if 0.1 < z4 < 30.0:
+            tr_sec = z4
+
     ctx = ScanContext(
         data=clean_data.copy(),
         affine=affine.copy(),
@@ -153,6 +162,7 @@ def execute_recipe(
         baseline_noise_sigma=baseline_sigma,
         noise_calibration=noise_calibration,
         site_seed=recipe.site_seed,
+        metadata={"tr_sec": tr_sec},
     )
 
     transforms = [create_artifact(a.name, a.severity, a.params) for a in recipe.artifacts]
@@ -436,15 +446,23 @@ def run_simulation_plan(
     device: str = "auto",
     manifest_out: str | Path | None = None,
     scans_override: list[BIDSScan] | None = None,
+    recipes_override: list[ScanRecipe] | None = None,
 ) -> SimulationResult:
     """Discover BIDS scans, expand recipes, simulate in parallel, and write manifest.tsv."""
-    scans = (
-        scans_override
-        if scans_override is not None
-        else discover_bids_scans(bids_dir, modalities=config.modalities, acq=config.acq)
-    )
-    if not scans:
-        raise ValueError(f"No matching BIDS scans found under {bids_dir} for {config.modalities}")
+    if recipes_override is not None:
+        recipes = list(recipes_override)
+        if not recipes:
+            raise ValueError("recipes_override must contain at least one ScanRecipe.")
+        scans = [r.scan for r in recipes]
+    else:
+        scans = (
+            scans_override
+            if scans_override is not None
+            else discover_bids_scans(bids_dir, modalities=config.modalities, acq=config.acq)
+        )
+        if not scans:
+            raise ValueError(f"No matching BIDS scans found under {bids_dir} for {config.modalities}")
+        recipes = build_recipes(scans, config)
 
     # Auto-discover optional per-subject brain/ICV masks once so structural priors & landmarks
     # anchor to the cranium instead of full head+neck without re-running extraction per recipe.
@@ -456,7 +474,6 @@ def run_simulation_plan(
                 bids_dir, subject=s.subject, session=s.session
             )
 
-    recipes = build_recipes(scans, config)
     out_root = Path(out_dir)
     out_root.mkdir(parents=True, exist_ok=True)
 
